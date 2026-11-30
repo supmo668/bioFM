@@ -60,10 +60,14 @@ sandbox = ["fhaviary"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# The sealed challenge suite (tests.sealed_dir) is run ONLY by scripts/sealed_suite_results.sh, the
+# referee command. The module loop must not collect it: the implementer never sees its results.
+norecursedirs = ["sealed", "*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules", "venv", "{arch}"]
 asyncio_mode = "auto"
 markers = [
     "network: hits a live remote endpoint (T19 UniProt verification); deselect with -m 'not network'",
     "integration: requires a human-gated artifact or the fetched snapshot on disk; deselect with -m 'not integration'",
+    "v2r_category(name): register category a sealed test reports under (scripts/referee_plugin.py)",
 ]
 
 [tool.ruff]
