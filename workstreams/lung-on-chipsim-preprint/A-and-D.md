@@ -140,8 +140,12 @@ Outline only. Prose is written in the build and stays a draft until the principa
    beside decisions; the derive-at-build-time discipline this paper itself uses.
 3. **Application (objective 2)** — the lung-on-chip question; the roster and how it was derived;
    the pre-registered P-gp grouping variable and its amended bar.
-4. **Results** — the adjudication outcome (table, figure); why the grouping is unpopulatable; that
-   the variable was reported, not swapped.
+4. **Results** — the adjudication outcome (table, figure): from the literature alone the grouping
+   is unpopulatable (3 yes / 0 no / 23 unknown); FDA review documents settle three more rows
+   (indacaterol yes; roflumilast, aclidinium no), giving 4 / 2 / 20 and a populated grouping. Each
+   verdict names its source class. All regulatory determinations are off-tissue (Caco-2 or
+   transfected cells). That the variable was reported, not swapped. *(Revised 2026-12-08, decision
+   card 85fa7539, approvals row 6.)*
 5. **Audit of the roster's own evidence** — evidence bars per row (table, figure), labelled per §5;
    the two retained wrong-source rows as part of the ruling.
 6. **Exploratory: OCT1** — labelled exploratory in its heading; unratified.

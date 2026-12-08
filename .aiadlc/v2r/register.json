@@ -63,21 +63,23 @@
     },
     {
       "id": "U-006",
-      "statement": "one generate command writes the adjudication-outcome table, the per-row evidence-bar table (26 rows, bar named, two wrong-source defects marked) and two pgfplots figures, byte-identical across runs",
+      "statement": "one generate command writes the adjudication-outcome table with each verdict's source class (literature DOI or FDA review NDA id), the literature-only and combined counts side by side (3/0/23 and 4/2/20), the per-row evidence-bar table (26 rows, bar named, two wrong-source defects marked) and two pgfplots figures, byte-identical across runs",
       "satisfies": "R6",
       "category": "paper/generate",
       "sealed_test": "projects/lung-on-chipsim/tests/sealed/test_u006_generate.py",
       "stub": "projects/lung-on-chipsim/chipsim/paper/generate.py, chipsim/paper/ledgers.py:evidence_bar_rows",
-      "state": "open"
+      "state": "open",
+      "revised": "2026-12-08, decision card 85fa7539 (HACA-158); approvals row 6"
     },
     {
       "id": "U-007",
-      "statement": "structure check: a limitations section stating zero simulation, fit and evaluation runs, and a scope statement limiting the claim to the literature and the method",
+      "statement": "structure check: a limitations section stating zero simulation, fit and evaluation runs, and that every regulatory P-gp determination is Caco-2 or transfected-cell (intestinal, off-tissue); a scope statement limiting the claim to the literature, the FDA review documents and the method, not lung P-gp biology",
       "satisfies": "R7",
       "category": "paper/structure",
       "sealed_test": "projects/lung-on-chipsim/tests/sealed/test_u007_structure.py",
       "stub": "projects/lung-on-chipsim/chipsim/paper/checks.py:check_structure",
-      "state": "open"
+      "state": "open",
+      "revised": "2026-12-08, decision card 85fa7539 (HACA-158); approvals row 6"
     },
     {
       "id": "U-008",
