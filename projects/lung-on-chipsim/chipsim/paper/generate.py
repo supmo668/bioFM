@@ -44,7 +44,7 @@ VERDICTS: tuple[tuple[str, str], ...] = (
     ("no", "Non-substrate (no)"),
     ("unknown", "Unknown"),
 )
-SOURCE_LABELS = {"literature": "literature DOI", "regulatory": "FDA review, NDA id"}
+SOURCE_LABELS = {"literature": "literature DOI", "regulatory": "FDA review NDA id"}
 
 
 @dataclass(frozen=True)
@@ -77,43 +77,63 @@ def settled_verdicts(project_root: Path) -> tuple[SettledVerdict, ...]:
     return tuple(sorted(out, key=lambda v: (v.verdict != "yes", v.compound.casefold())))
 
 
-def _v(manifest: ClaimsManifest, key: str) -> str:
-    return f"{manifest.get(key).value:,}"
+def _value(manifest: ClaimsManifest, key: str) -> int | None:
+    try:
+        return manifest.get(key).value
+    except KeyError:
+        return None
+
+
+def _cell(value: int | None) -> str:
+    return "--" if value is None else f"{value:,}"
 
 
 def adjudication_table(manifest: ClaimsManifest, settled: tuple[SettledVerdict, ...] = ()) -> str:
     """The P-gp adjudication outcome by verdict, every cell a manifest value.
 
-    Literature-only and combined (literature plus FDA review documents) counts side by side, and
-    the number of each combined verdict resting on an FDA review. ``settled`` lists each yes/no
-    verdict with its source class and source id (a DOI or an FDA NDA id).
+    The literature-only and combined (literature plus FDA review documents) counts side by side,
+    and how many combined verdicts rest on each source class: a literature DOI or an FDA review
+    NDA id. ``settled`` lists each yes/no verdict with its source class and source id. A manifest
+    without the literature-only keys (one predating approvals row 6) renders those cells ``--``
+    rather than inventing them.
     """
     lines = [
         GENERATED_HEADER,
+        "% Tables are booktabs; every count below is a manifest value.\n",
         "\\begin{table}[t]\n",
         "\\centering\n",
         (
-            "\\caption{P-gp substrate adjudication of the roster by verdict. \\emph{Literature only}: "
+            "\\caption{P-gp substrate adjudication of the roster by verdict, with each verdict's "
+            "source class: a literature DOI or an FDA review NDA id. \\emph{Literature only}: "
             "verdicts resting on a literature DOI, every other row unknown. \\emph{Combined}: the "
-            "tracked adjudication, where FDA review documents (cited by NDA id) settle further rows. "
-            "Every regulatory determination is Caco-2 or transfected-cell, i.e.\\ off-tissue. "
+            "tracked adjudication, in which FDA review documents settle further rows. Every "
+            "regulatory determination is Caco-2 or transfected-cell, i.e.\\ off-tissue. "
             "Generated from \\texttt{configs/pgp\\_adjudication.csv}.}\n"
         ),
         "\\label{tab:adjudication}\n",
-        "\\begin{tabular}{lrrr}\n",
+        "\\begin{tabular}{lrrrr}\n",
         "\\toprule\n",
-        "Verdict & Literature only & Combined & of which FDA review \\\\\n",
+        " & & & \\multicolumn{2}{c}{Combined, by source class} \\\\\n",
+        "Verdict & Literature only & Combined & literature DOI & FDA review NDA id \\\\\n",
         "\\midrule\n",
     ]
     for label, title in VERDICTS:
-        reg = _v(manifest, f"pgp_{label}_regulatory") if label != "unknown" else "--"
+        combined = _value(manifest, f"pgp_{label}")
+        literature = _value(manifest, f"pgp_{label}_literature")
+        if label == "unknown":
+            on_doi: int | None = None
+            on_nda: int | None = None
+        else:
+            on_nda = _value(manifest, f"pgp_{label}_regulatory")
+            on_doi = None if combined is None or on_nda is None else combined - on_nda
         lines.append(
-            f"{title} & {_v(manifest, f'pgp_{label}_literature')} & "
-            f"{_v(manifest, f'pgp_{label}')} & {reg} \\\\\n"
+            f"{title} & {_cell(literature)} & {_cell(combined)} & {_cell(on_doi)} & "
+            f"{_cell(on_nda)} \\\\\n"
         )
+    searched = _cell(_value(manifest, "roster_searched"))
     lines += [
         "\\midrule\n",
-        f"Searched & {_v(manifest, 'roster_searched')} & {_v(manifest, 'roster_searched')} & \\\\\n",
+        f"Searched & {searched} & {searched} & & \\\\\n",
         "\\bottomrule\n",
         "\\end{tabular}\n",
     ]
@@ -122,7 +142,7 @@ def adjudication_table(manifest: ClaimsManifest, settled: tuple[SettledVerdict, 
             "\n\\vspace{1ex}\n",
             "\\begin{tabular}{lll}\n",
             "\\toprule\n",
-            "Compound & Verdict & Source (class) \\\\\n",
+            "Compound & Verdict & Source (source class) \\\\\n",
             "\\midrule\n",
         ]
         for row in settled:
@@ -149,8 +169,8 @@ def evidence_bar_table(rows: tuple[EvidenceBarRow, ...]) -> str:
             "\\caption{\\unratified{Per-row verdicts drafted and unratified.} The evidence bar each "
             "roster row's own citation reaches, from the roster re-audit ledger. Only the count at "
             "the measured target-site bar is ratified (it was ruled); the per-row verdicts are the "
-            "ledger's drafts. Rows marked $\\dagger$ are disclosed wrong-source defects, retained "
-            "in the roster by ruling, not by evidence.}\n"
+            "ledger's drafts. Rows marked $\\dagger$ are the disclosed wrong-source defects, "
+            "retained by ruling, not by evidence.}\n"
         ),
         "\\label{tab:evidence-bars}\n",
         "\\begin{tabular}{llp{0.36\\linewidth}}\n",
@@ -169,17 +189,23 @@ def evidence_bar_table(rows: tuple[EvidenceBarRow, ...]) -> str:
 
 
 def adjudication_figure(manifest: ClaimsManifest) -> str:
-    """pgfplots source of the adjudication outcome."""
-    coords = []
-    for series in ("literature", None):
-        points = " ".join(
-            f"({label},{manifest.get(f'pgp_{label}_{series}' if series else f'pgp_{label}').value})"
-            for label, _ in VERDICTS
-        )
-        coords.append(points)
+    """pgfplots source of the adjudication outcome (literature only beside combined)."""
+    series: list[tuple[str, str]] = []
+    for suffix, legend in (("_literature", "Literature only"), ("", "Literature and FDA review")):
+        values = [_value(manifest, f"pgp_{label}{suffix}") for label, _ in VERDICTS]
+        if all(v is not None for v in values):
+            points = " ".join(
+                f"({label},{v})" for (label, _), v in zip(VERDICTS, values, strict=True)
+            )
+            series.append((points, legend))
+    if not series:
+        raise ValueError("the manifest holds no P-gp verdict counts to plot")
+    plots = "".join(f"\\addplot coordinates {{{points}}};\n" for points, _ in series)
+    legends = ", ".join(legend for _, legend in series)
     return "".join(
         [
             GENERATED_HEADER,
+            "% pgfplots source, compiled with the paper (no plotting dependency).\n",
             "\\begin{figure}[t]\n",
             "\\centering\n",
             "\\begin{tikzpicture}\n",
@@ -187,14 +213,13 @@ def adjudication_figure(manifest: ClaimsManifest) -> str:
             "  symbolic x coords={yes,no,unknown}, xtick=data, ymin=0,\n",
             "  ylabel={compounds}, nodes near coords,\n",
             "  legend style={at={(0.02,0.98)}, anchor=north west}]\n",
-            f"\\addplot coordinates {{{coords[0]}}};\n",
-            f"\\addplot coordinates {{{coords[1]}}};\n",
-            "\\legend{Literature only, Literature and FDA review}\n",
+            plots,
+            f"\\legend{{{legends}}}\n",
             "\\end{axis}\n",
             "\\end{tikzpicture}\n",
             (
-                "\\caption{P-gp verdicts over the roster, from the literature alone and with the FDA "
-                "review documents (Table~\\ref{tab:adjudication}).}\n"
+                "\\caption{P-gp verdicts over the roster, from the literature alone and with the "
+                "FDA review documents (Table~\\ref{tab:adjudication}).}\n"
             ),
             "\\label{fig:adjudication}\n",
             "\\end{figure}\n",
@@ -211,6 +236,7 @@ def evidence_bar_figure(rows: tuple[EvidenceBarRow, ...]) -> str:
     return "".join(
         [
             GENERATED_HEADER,
+            "% pgfplots source, compiled with the paper (no plotting dependency).\n",
             "\\begin{figure}[t]\n",
             "\\centering\n",
             "\\begin{tikzpicture}\n",
@@ -250,11 +276,16 @@ def render_all(project_root: Path) -> dict[Path, str]:
 
 
 def generate(project_root: Path, paper_dir: Path) -> list[Path]:
-    """Write the claims macros, both tables and both figures; return the written paths."""
+    """Write the claims macros, both tables and both figures; return the written paths.
+
+    The manifest itself (``data/claims.json``) is written beside them, since the macros are
+    rendered from it, but is not among the returned paths: it is the ``claims`` stage's output.
+    """
     written: list[Path] = []
     for rel, content in render_all(project_root).items():
         path = Path(paper_dir) / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8", newline="\n")
-        written.append(path)
+        if rel != CLAIMS_JSON:
+            written.append(path)
     return written

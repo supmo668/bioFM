@@ -282,7 +282,7 @@ def test_structure_refuses_nonzero_runs_and_missing_statements(tmp_path: Path) -
         "simulation_runs is 1, not zero: the limitations no longer hold"
     ]
     bare = _structure_paper(tmp_path / "b", limitations="\\section{Limitations}\nNone.\n")
-    assert len(checks.check_structure(bare)) == len(checks.RUN_KEYS) + 4
+    assert len(checks.check_structure(bare)) == len(checks.RUN_KEYS) + 3
     (tmp_path / "b/sections/intro.tex").write_text("\\section{Intro}\nNo scope.\n")
     assert any("scope" in f.message for f in checks.check_structure(tmp_path / "b"))
 

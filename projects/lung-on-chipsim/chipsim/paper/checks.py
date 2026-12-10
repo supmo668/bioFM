@@ -477,14 +477,16 @@ def check_labels(paper_dir: Path, ledgers: Iterable[Ledger]) -> list[Finding]:
 # --------------------------------------------------------------------------- R7 structure
 
 _LIMITATIONS = re.compile(r"limitations", re.IGNORECASE)
-#: Phrases R7 requires, each as alternatives (case-insensitive).
-_OFF_TISSUE = (("caco-2",), ("transfected",), ("off-tissue", "off tissue"), ("intestinal",))
-_SCOPE_TERMS = (
-    ("literature",),
-    ("fda review",),
-    ("method",),
+#: R7 (revised, approvals row 6): each regulatory determination is Caco-2 or transfected-cell, and
+#: the limitations say it is off-tissue (or intestinal). Each tuple is alternatives.
+_OFF_TISSUE = (("caco-2", "caco2"), ("transfected",), ("off-tissue", "off tissue", "intestinal"))
+#: The scope statement's subjects: the literature, the FDA review documents, the method.
+_SCOPE_TERMS = (("literature",), ("fda",), ("method",))
+#: ...and what it is not about: lung (P-gp) biology, under a negation.
+_SCOPE_NEGATION = re.compile(
+    r"\b(?:not|no|nor|never|rather than|instead of|without|beyond|excludes?)\b", re.IGNORECASE
 )
-_NEGATION = re.compile(r"\bnot\b[^.]*\blung\b[^.]*\bbiology\b", re.IGNORECASE | re.DOTALL)
+_VALUE_DEFINITION = re.compile(r"\\(?:re)?newcommand\{?\\(claim[A-Za-z]+Value)\}?\{([\d,]+)\}")
 
 
 def _load_manifest(paper_dir: Path) -> ClaimsManifest | None:
@@ -494,9 +496,35 @@ def _load_manifest(paper_dir: Path) -> ClaimsManifest | None:
     return ClaimsManifest.from_json(path.read_text(encoding="utf-8"))
 
 
+def _run_counts(paper_dir: Path) -> tuple[dict[str, int | None], str] | None:
+    r"""The three run counts the paper was generated with: from ``data/claims.json``, else from
+    the ``\claim<Key>Value`` definitions in any ``.tex`` of the paper; ``None`` when neither."""
+    manifest = _load_manifest(paper_dir)
+    if manifest is not None:
+        values = {c.key: c.value for c in manifest.claims}
+        return {k: values.get(k) for k in RUN_KEYS}, MANIFEST_PATH.as_posix()
+    defined: dict[str, int] = {}
+    source = ""
+    for path in _tex_files(paper_dir):
+        for name, value in _VALUE_DEFINITION.findall(path.read_text(encoding="utf-8")):
+            defined[name] = int(value.replace(",", ""))
+            source = source or _rel(path, paper_dir)
+    wanted = {k: macro_name(k).lstrip("\\") + "Value" for k in RUN_KEYS}
+    if not any(name in defined for name in wanted.values()):
+        return None
+    return {k: defined.get(name) for k, name in wanted.items()}, source
+
+
 def _plain(text: str) -> str:
     """Prose with TeX line breaks and ties flattened, for phrase search."""
     return " ".join(text.replace("~", " ").split())
+
+
+def _is_scope_statement(text: str) -> bool:
+    low = _plain(text).casefold()
+    if not all(any(t in low for t in terms) for terms in _SCOPE_TERMS):
+        return False
+    return "lung" in low and "biology" in low and bool(_SCOPE_NEGATION.search(low))
 
 
 def check_structure(paper_dir: Path) -> list[Finding]:
@@ -506,47 +534,64 @@ def check_structure(paper_dir: Path) -> list[Finding]:
     Revised 2026-12-08 (decision card 85fa7539, approvals row 6): the limitations section also
     states that every regulatory P-gp determination is Caco-2 or transfected-cell (intestinal,
     off-tissue), and the scope statement names the FDA review documents beside the literature.
-    The run counts are read from the generated manifest (``data/claims.json``).
+    The limitations section is any heading naming limitations (with its subordinate headings) or
+    a ``limitations.tex`` file. The run counts are read from the generated manifest or macros;
+    when neither is in the paper tree the counts cannot be shown zero, which is a finding.
     """
     paper_dir = Path(paper_dir)
     findings: list[Finding] = []
-    sections = [s for p in _tex_files(paper_dir) for s in split_sections(p, paper_dir)]
+    files = _tex_files(paper_dir)
+    sections = [s for p in files for s in split_sections(p, paper_dir)]
 
-    limitation_ix = [i for i, s in enumerate(sections) if _LIMITATIONS.search(s.heading)]
-    if not limitation_ix:
+    blocks: list[tuple[str, int | None, str]] = [
+        (s.path, s.line, block_text(sections, i))
+        for i, s in enumerate(sections)
+        if _LIMITATIONS.search(s.heading)
+    ]
+    for path in files:
+        if path.stem.casefold() == "limitations" and not any(
+            b[0] == _rel(path, paper_dir) for b in blocks
+        ):
+            text = "\n".join(
+                strip_comment(x) for x in path.read_text(encoding="utf-8").splitlines()
+            )
+            blocks.append((_rel(path, paper_dir), None, text))
+    if not blocks:
         findings.append(Finding("structure", "sections", None, "no limitations section"))
     else:
-        text = "\n".join(block_text(sections, i) for i in limitation_ix)
-        where = sections[limitation_ix[0]]
+        text = "\n".join(b[2] for b in blocks)
+        where_path, where_line = blocks[0][0], blocks[0][1]
         for key in RUN_KEYS:
             macro = macro_name(key)
             if not re.search(re.escape(macro) + r"(?![A-Za-z])", text):
                 findings.append(
                     Finding(
                         "structure",
-                        where.path,
-                        where.line,
+                        where_path,
+                        where_line,
                         f"limitations does not state {key} through {macro}",
                     )
                 )
-        manifest = _load_manifest(paper_dir)
-        if manifest is None:
+        counts = _run_counts(paper_dir)
+        if counts is None:
             findings.append(
-                Finding("structure", MANIFEST_PATH.as_posix(), None, "manifest is missing")
+                Finding(
+                    "structure",
+                    MANIFEST_PATH.as_posix(),
+                    None,
+                    "no generated manifest or claim macros: the run counts cannot be shown zero",
+                )
             )
         else:
+            values, source = counts
             for key in RUN_KEYS:
-                try:
-                    value = manifest.get(key).value
-                except KeyError:
-                    value = None
-                if value != 0:
+                if values[key] != 0:
                     findings.append(
                         Finding(
                             "structure",
-                            MANIFEST_PATH.as_posix(),
+                            source,
                             None,
-                            f"{key} is {value}, not zero: the limitations no longer hold",
+                            f"{key} is {values[key]}, not zero: the limitations no longer hold",
                         )
                     )
         flat = _plain(text).casefold()
@@ -555,27 +600,19 @@ def check_structure(paper_dir: Path) -> list[Finding]:
                 findings.append(
                     Finding(
                         "structure",
-                        where.path,
-                        where.line,
+                        where_path,
+                        where_line,
                         f"limitations does not say {alternatives[0]!r} of the regulatory P-gp "
                         "determinations",
                     )
                 )
 
-    scope_ok = False
-    for section in sections:
-        for sentence in re.split(r"(?<=[.!?])\s+", _plain(section.body)):
-            low = sentence.casefold()
-            if "scope" not in low and "claim" not in low:
-                continue
-            if all(any(t in low for t in terms) for terms in _SCOPE_TERMS) and _NEGATION.search(
-                sentence
-            ):
-                scope_ok = True
-                break
-        if scope_ok:
-            break
-    if not scope_ok:
+    paragraphs = [
+        para
+        for section in sections
+        for para in re.split(r"\n\s*\n", section.heading + "\n" + section.body)
+    ]
+    if not any(_is_scope_statement(para) for para in paragraphs):
         findings.append(
             Finding(
                 "structure",
