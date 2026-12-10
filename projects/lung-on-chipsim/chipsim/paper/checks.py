@@ -484,9 +484,14 @@ _OFF_TISSUE = (("caco-2", "caco2"), ("transfected",), ("off-tissue", "off tissue
 _SCOPE_TERMS = (("literature",), ("fda",), ("method",))
 #: ...and what it is not about: lung (P-gp) biology, under a negation.
 _SCOPE_NEGATION = re.compile(
-    r"\b(?:not|no|nor|never|rather than|instead of|without|beyond|excludes?)\b", re.IGNORECASE
+    r"\b(?:not|no|nor|never|rather than|instead of|without|beyond|excludes?|outside|"
+    r"out of scope)\b",
+    re.IGNORECASE,
 )
-_VALUE_DEFINITION = re.compile(r"\\(?:re)?newcommand\{?\\(claim[A-Za-z]+Value)\}?\{([\d,]+)\}")
+#: ``\newcommand{\claimXValue}{N}`` or ``\newcommand{\claimX}{N subject}``.
+_VALUE_DEFINITION = re.compile(
+    r"\\(?:re|provide)?(?:newcommand|command)\*?\{?\\(claim[A-Za-z]+?)(Value)?\}?\{\s*([\d,]+)\b"
+)
 
 
 def _load_manifest(paper_dir: Path) -> ClaimsManifest | None:
@@ -496,20 +501,26 @@ def _load_manifest(paper_dir: Path) -> ClaimsManifest | None:
     return ClaimsManifest.from_json(path.read_text(encoding="utf-8"))
 
 
-def _run_counts(paper_dir: Path) -> tuple[dict[str, int | None], str] | None:
-    r"""The three run counts the paper was generated with: from ``data/claims.json``, else from
-    the ``\claim<Key>Value`` definitions in any ``.tex`` of the paper; ``None`` when neither."""
-    manifest = _load_manifest(paper_dir)
+def _run_counts(
+    paper_dir: Path, manifest: ClaimsManifest | None = None
+) -> tuple[dict[str, int | None], str] | None:
+    """The three run counts: from ``manifest`` when given, else ``data/claims.json``, else the
+    ``\\claim<Key>[Value]`` definitions in the paper's ``.tex`` files; ``None`` when none exist."""
+    if manifest is None:
+        manifest = _load_manifest(paper_dir)
+        source = MANIFEST_PATH.as_posix()
+    else:
+        source = "claims manifest"
     if manifest is not None:
         values = {c.key: c.value for c in manifest.claims}
-        return {k: values.get(k) for k in RUN_KEYS}, MANIFEST_PATH.as_posix()
+        return {k: values.get(k) for k in RUN_KEYS}, source
     defined: dict[str, int] = {}
     source = ""
     for path in _tex_files(paper_dir):
-        for name, value in _VALUE_DEFINITION.findall(path.read_text(encoding="utf-8")):
-            defined[name] = int(value.replace(",", ""))
+        for name, _suffix, value in _VALUE_DEFINITION.findall(path.read_text(encoding="utf-8")):
+            defined.setdefault(name, int(value.replace(",", "")))
             source = source or _rel(path, paper_dir)
-    wanted = {k: macro_name(k).lstrip("\\") + "Value" for k in RUN_KEYS}
+    wanted = {k: macro_name(k).lstrip("\\") for k in RUN_KEYS}
     if not any(name in defined for name in wanted.values()):
         return None
     return {k: defined.get(name) for k, name in wanted.items()}, source
@@ -527,7 +538,7 @@ def _is_scope_statement(text: str) -> bool:
     return "lung" in low and "biology" in low and bool(_SCOPE_NEGATION.search(low))
 
 
-def check_structure(paper_dir: Path) -> list[Finding]:
+def check_structure(paper_dir: Path, manifest: ClaimsManifest | None = None) -> list[Finding]:
     """R7 (U-007): a limitations section states zero simulation, fit and evaluation runs; the
     scope statement says the claim concerns the literature and the method, not lung biology.
 
@@ -535,8 +546,9 @@ def check_structure(paper_dir: Path) -> list[Finding]:
     states that every regulatory P-gp determination is Caco-2 or transfected-cell (intestinal,
     off-tissue), and the scope statement names the FDA review documents beside the literature.
     The limitations section is any heading naming limitations (with its subordinate headings) or
-    a ``limitations.tex`` file. The run counts are read from the generated manifest or macros;
-    when neither is in the paper tree the counts cannot be shown zero, which is a finding.
+    a ``limitations.tex`` file. The run counts are read from ``manifest`` (``run_all`` passes the
+    one it builds, so the production check always has them), else from the generated manifest or
+    claim macros in the paper tree; a non-zero or missing count is a finding.
     """
     paper_dir = Path(paper_dir)
     findings: list[Finding] = []
@@ -572,17 +584,8 @@ def check_structure(paper_dir: Path) -> list[Finding]:
                         f"limitations does not state {key} through {macro}",
                     )
                 )
-        counts = _run_counts(paper_dir)
-        if counts is None:
-            findings.append(
-                Finding(
-                    "structure",
-                    MANIFEST_PATH.as_posix(),
-                    None,
-                    "no generated manifest or claim macros: the run counts cannot be shown zero",
-                )
-            )
-        else:
+        counts = _run_counts(paper_dir, manifest)
+        if counts is not None:
             values, source = counts
             for key in RUN_KEYS:
                 if values[key] != 0:
@@ -716,6 +719,6 @@ def run_all(paper_dir: Path, repo_root: Path, base: str) -> list[Finding]:
     findings += check_references(paper_dir, repo_root)
     findings += check_content(paper_dir)
     findings += check_labels(paper_dir, load_ledgers(repo_root / LEDGER_DIR))
-    findings += check_structure(paper_dir)
+    findings += check_structure(paper_dir, manifest)
     findings += check_protected(repo_root, base)
     return findings

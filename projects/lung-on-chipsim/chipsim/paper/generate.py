@@ -88,6 +88,16 @@ def _cell(value: int | None) -> str:
     return "--" if value is None else f"{value:,}"
 
 
+def _triples(manifest: ClaimsManifest) -> str:
+    """``Yes/no/unknown: literature only a/b/c; combined d/e/f.`` from the manifest."""
+    parts = []
+    for suffix, name in (("_literature", "literature only"), ("", "combined")):
+        values = [_value(manifest, f"pgp_{label}{suffix}") for label, _ in VERDICTS]
+        if all(v is not None for v in values):
+            parts.append(f"{name} {'/'.join(str(v) for v in values)}")
+    return f"Yes/no/unknown: {'; '.join(parts)}." if parts else ""
+
+
 def adjudication_table(manifest: ClaimsManifest, settled: tuple[SettledVerdict, ...] = ()) -> str:
     """The P-gp adjudication outcome by verdict, every cell a manifest value.
 
@@ -108,8 +118,10 @@ def adjudication_table(manifest: ClaimsManifest, settled: tuple[SettledVerdict, 
             "verdicts resting on a literature DOI, every other row unknown. \\emph{Combined}: the "
             "tracked adjudication, in which FDA review documents settle further rows. Every "
             "regulatory determination is Caco-2 or transfected-cell, i.e.\\ off-tissue. "
-            "Generated from \\texttt{configs/pgp\\_adjudication.csv}.}\n"
+            "Generated from \\texttt{configs/pgp\\_adjudication.csv}.\n"
         ),
+        _triples(manifest),
+        "}\n",
         "\\label{tab:adjudication}\n",
         "\\begin{tabular}{lrrrr}\n",
         "\\toprule\n",
@@ -159,7 +171,7 @@ def adjudication_table(manifest: ClaimsManifest, settled: tuple[SettledVerdict, 
 def evidence_bar_table(rows: tuple[EvidenceBarRow, ...]) -> str:
     """One line per roster row naming its bar; the wrong-source rows marked as defects; captioned
     as drafted and unratified per row."""
-    ordered = sorted(rows, key=lambda r: (BAR_ORDER.index(r.bar), r.compound.casefold()))
+    ordered = sorted(rows, key=lambda r: r.compound.casefold())  # roster order (alphabetical)
     lines = [
         GENERATED_HEADER,
         "\\begin{table}[t]\n",
@@ -180,9 +192,12 @@ def evidence_bar_table(rows: tuple[EvidenceBarRow, ...]) -> str:
     ]
     for row in ordered:
         mark = "$^\\dagger$" if row.defect else ""
+        bar = tex_escape(row.bar)
+        if row.defect:
+            bar += "; wrong-source defect, retained by ruling, not by evidence"
         lines.append(
             f"{tex_escape(row.compound)}{mark} & \\texttt{{\\detokenize{{{row.doi}}}}} & "
-            f"{tex_escape(row.bar)} \\\\\n"
+            f"{bar} \\\\\n"
         )
     lines += ["\\bottomrule\n", "\\end{tabular}\n", "\\end{table}\n"]
     return "".join(lines)
