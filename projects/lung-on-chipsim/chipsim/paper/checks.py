@@ -7,12 +7,15 @@ check`` and CI run.
 
 from __future__ import annotations
 
+import re
+import subprocess
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
 from chipsim.paper.claims import ClaimsManifest
 from chipsim.paper.ledgers import Ledger
+from chipsim.paper.render import macro_name
 
 #: Manuscript sections whose numerals must each resolve to a manifest entry (R1).
 RESULTS_SECTIONS: tuple[str, ...] = ("sections/results.tex", "sections/audit.tex")
@@ -32,6 +35,12 @@ EVIDENCE_FILES: tuple[str, ...] = (
     "workstreams/lung-on-chipsim/approvals.md",
 )
 
+#: The run-count keys the limitations section must state (R7).
+RUN_KEYS: tuple[str, ...] = ("simulation_runs", "fit_runs", "evaluation_runs")
+
+#: Where the manifest the paper was generated from lives, relative to the paper directory.
+MANIFEST_PATH = Path("data/claims.json")
+
 
 @dataclass(frozen=True)
 class Finding:
@@ -42,44 +51,591 @@ class Finding:
     line: int | None
     message: str
 
+    def __str__(self) -> str:
+        where = f"{self.path}:{self.line}" if self.line is not None else self.path
+        return f"[{self.check}] {where}: {self.message}"
+
+
+# --------------------------------------------------------------------------- TeX helpers
+
+_COMMENT = re.compile(r"(?<!\\)%.*$")
+
+
+def strip_comment(line: str) -> str:
+    r"""``line`` without its TeX comment (an escaped ``\%`` is kept)."""
+    return _COMMENT.sub("", line)
+
+
+def _tex_files(paper_dir: Path) -> list[Path]:
+    return sorted(p for p in paper_dir.rglob("*.tex") if p.is_file())
+
+
+def _rel(path: Path, root: Path) -> str:
+    try:
+        return path.relative_to(root).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def _brace_end(text: str, start: int) -> int:
+    """Index just past the group opening at ``text[start] == "{"``; ``len(text)`` if unclosed."""
+    depth = 0
+    i = start
+    while i < len(text):
+        ch = text[i]
+        if ch == "\\":
+            i += 2
+            continue
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+        i += 1
+    return len(text)
+
+
+# --------------------------------------------------------------------------- R1 numbers
+
+#: Commands whose (optional and mandatory) arguments are references, not quantities.
+_EXEMPT_ARGS = re.compile(
+    r"\\(?:cite[a-zA-Z]*|nocite|ref|eqref|autoref|cref|Cref|pageref|label|input|include|"
+    r"includegraphics|url|href|ledger|begin|end|usepackage|documentclass|hspace|vspace|"
+    r"setlength|addtolength|rule|resizebox|scalebox|newcommand|renewcommand)\*?"
+    r"(?:\s*\[[^\]]*\])*(?:\s*\{[^{}]*\})*"
+)
+_LENGTH = re.compile(
+    r"-?\d+(?:\.\d+)?\s*(?:pt|em|ex|cm|mm|in|bp|sp|pc|dd|cc|mu)\b"
+    r"|-?\d*\.?\d+\s*\\(?:textwidth|linewidth|columnwidth|textheight|baselineskip)"
+)
+_NUMBERING = re.compile(
+    r"\b(?:Section|Sections|Sec\.|Table|Tables|Figure|Figures|Fig\.|Appendix|Eq\.|Equation)"
+    r"[~\s]+\d+(?:\.\d+)*"
+)
+_ROW_SPACING = re.compile(r"\\\\\s*\[[^\]]*\]")
+_NUMERAL = re.compile(r"(?<![A-Za-z\\])\d{1,3}(?:,\d{3})+(?:\.\d+)?|(?<![A-Za-z\\])\d+(?:\.\d+)?")
+#: ``% claim: key`` (or ``keys`` separated by commas) declares the line's numerals against keys.
+_DECLARATION = re.compile(r"(?<!\\)%\s*claims?\s*:\s*([a-z_,\s]+)", re.IGNORECASE)
+_VALUE_MACRO = re.compile(r"\\claim[A-Za-z]+Value(?![A-Za-z])")
+_TABULAR = re.compile(r"\\(begin|end)\{(tabular\*?|tabularx|longtable)\}")
+
+
+def _numerals(line: str) -> list[str]:
+    text = strip_comment(line)
+    text = _EXEMPT_ARGS.sub(" ", text)
+    text = _LENGTH.sub(" ", text)
+    text = _NUMBERING.sub(" ", text)
+    text = _ROW_SPACING.sub(" ", text)
+    return _NUMERAL.findall(text)
+
+
+def _as_int(numeral: str) -> int | None:
+    plain = numeral.replace(",", "")
+    return int(plain) if plain.isdigit() else None
+
 
 def check_numbers(paper_dir: Path, manifest: ClaimsManifest) -> list[Finding]:
     """R1 (U-001): every numeral in a results section is a manifest macro or equals a manifest
     value it is declared against; a manifest value differing from the written number fails and
-    names the quantity; an unmanifested numeral fails and names the line."""
-    raise NotImplementedError("U-001")
+    names the quantity; an unmanifested numeral fails and names the line.
+
+    A line declares its numerals with a trailing ``% claim: <key>`` comment. A bare
+    ``\\claim<Key>Value`` outside a table is a finding too (R5: prose names the subject).
+    """
+    paper_dir = Path(paper_dir)
+    values = {c.key: c.value for c in manifest.claims}
+    findings: list[Finding] = []
+    for rel in RESULTS_SECTIONS:
+        path = paper_dir / rel
+        if not path.is_file():
+            findings.append(Finding("numbers", rel, None, "results section is missing"))
+            continue
+        in_table = 0
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            body = strip_comment(line)
+            for match in _TABULAR.finditer(body):
+                in_table += 1 if match.group(1) == "begin" else -1
+            if not in_table:
+                for macro in _VALUE_MACRO.findall(body):
+                    findings.append(
+                        Finding(
+                            "numbers",
+                            rel,
+                            lineno,
+                            f"{macro} is a bare value outside a table; prose uses the "
+                            "subject-carrying macro",
+                        )
+                    )
+            numerals = _numerals(line)
+            if not numerals:
+                continue
+            declared = _DECLARATION.search(line)
+            keys = (
+                [k.strip() for k in declared.group(1).split(",") if k.strip()] if declared else []
+            )
+            unknown = [k for k in keys if k not in values]
+            for key in unknown:
+                findings.append(
+                    Finding("numbers", rel, lineno, f"declared key {key!r} is not in the manifest")
+                )
+            known = [k for k in keys if k in values]
+            for numeral in numerals:
+                number = _as_int(numeral)
+                if not known:
+                    findings.append(
+                        Finding(
+                            "numbers",
+                            rel,
+                            lineno,
+                            f"numeral {numeral!r} is not a manifest macro and is declared "
+                            "against no manifest key",
+                        )
+                    )
+                elif number is None or number not in {values[k] for k in known}:
+                    expect = ", ".join(f"{k}={values[k]}" for k in known)
+                    findings.append(
+                        Finding(
+                            "numbers",
+                            rel,
+                            lineno,
+                            f"numeral {numeral!r} differs from the manifest ({expect})",
+                        )
+                    )
+    return findings
+
+
+# --------------------------------------------------------------------------- R2 references
+
+_BIB_ENTRY = re.compile(r"@([A-Za-z]+)\s*\{\s*([^,\s]+)\s*,")
+_BIB_DOI = re.compile(r"\bdoi\s*=\s*(?:\{([^{}]*)\}|\"([^\"]*)\")", re.IGNORECASE)
+_CITE = re.compile(r"\\(?:no)?cite[a-zA-Z]*\*?(?:\s*\[[^\]]*\]){0,2}\s*\{([^}]*)\}")
+
+
+def normalise_doi(doi: str) -> str:
+    """Case-folded, with any ``https://doi.org/`` / ``doi:`` prefix and whitespace removed."""
+    doi = doi.strip().casefold()
+    for prefix in ("https://doi.org/", "http://doi.org/", "https://dx.doi.org/", "doi:"):
+        doi = doi.removeprefix(prefix)
+    return doi.strip()
+
+
+def parse_bib(text: str) -> dict[str, tuple[int, str | None]]:
+    """``key -> (line, doi or None)`` for every entry (``@comment``/``@string`` skipped)."""
+    entries: dict[str, tuple[int, str | None]] = {}
+    for match in _BIB_ENTRY.finditer(text):
+        kind = match.group(1).lower()
+        if kind in ("comment", "string", "preamble"):
+            continue
+        brace = text.index("{", match.start())
+        body = text[brace : _brace_end(text, brace)]
+        doi = _BIB_DOI.search(body)
+        value = (doi.group(1) or doi.group(2) or "").strip() if doi else ""
+        line = text.count("\n", 0, match.start()) + 1
+        entries[match.group(2)] = (line, value or None)
+    return entries
 
 
 def check_references(paper_dir: Path, repo_root: Path) -> list[Finding]:
     """R2 (U-003): every bibliography entry has a DOI found in :data:`EVIDENCE_FILES`; every
     citation key used in the text has an entry."""
-    raise NotImplementedError("U-003")
+    paper_dir, repo_root = Path(paper_dir), Path(repo_root)
+    findings: list[Finding] = []
+    evidence_parts: list[str] = []
+    for rel in EVIDENCE_FILES:
+        path = repo_root / rel
+        if not path.is_file():
+            findings.append(Finding("references", rel, None, "evidence file is missing"))
+            continue
+        evidence_parts.append(path.read_text(encoding="utf-8").casefold())
+    evidence = "\n".join(evidence_parts)
+
+    bib_path = paper_dir / "references.bib"
+    entries: dict[str, tuple[int, str | None]] = {}
+    if not bib_path.is_file():
+        findings.append(Finding("references", "references.bib", None, "bibliography is missing"))
+    else:
+        entries = parse_bib(bib_path.read_text(encoding="utf-8"))
+        for key, (line, doi) in sorted(entries.items()):
+            if doi is None:
+                findings.append(
+                    Finding("references", "references.bib", line, f"entry {key!r} has no doi")
+                )
+            elif normalise_doi(doi) not in evidence:
+                findings.append(
+                    Finding(
+                        "references",
+                        "references.bib",
+                        line,
+                        f"entry {key!r}: doi {doi!r} occurs in no evidence file",
+                    )
+                )
+
+    for path in _tex_files(paper_dir):
+        rel = _rel(path, paper_dir)
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            for match in _CITE.finditer(strip_comment(line)):
+                for key in (k.strip() for k in match.group(1).split(",")):
+                    if key and key != "*" and key not in entries:
+                        findings.append(
+                            Finding("references", rel, lineno, f"cited key {key!r} has no entry")
+                        )
+    return findings
+
+
+# --------------------------------------------------------------------------- R3 content
+
+INCHIKEY = re.compile(r"\b[A-Z]{14}-[A-Z]{10}-[A-Z]\b")
+DRUGBANK_ACCESSION = re.compile(r"\bDB\d{5}\b")
+ARTIFACT_URL = re.compile(r"claude\.ai/", re.IGNORECASE)
+_FORBIDDEN = (
+    (INCHIKEY, "InChIKey-shaped string"),
+    (DRUGBANK_ACCESSION, "DrugBank accession"),
+    (ARTIFACT_URL, "claude.ai artifact URL"),
+)
 
 
 def check_content(paper_dir: Path) -> list[Finding]:
     """R3 (U-004): no InChIKey-shaped string, DrugBank accession or ``claude.ai`` artifact URL in
-    any file of the paper tree (text files; generated files included)."""
-    raise NotImplementedError("U-004")
+    any file of the paper tree (text files; generated files included).
+
+    A file that is not UTF-8 text is refused, not skipped, so nothing hides in a binary.
+    """
+    paper_dir = Path(paper_dir)
+    findings: list[Finding] = []
+    if not paper_dir.is_dir():
+        return [Finding("content", str(paper_dir), None, "paper directory is missing")]
+    for path in sorted(p for p in paper_dir.rglob("*") if p.is_file()):
+        rel = _rel(path, paper_dir)
+        raw = path.read_bytes()
+        try:
+            if b"\x00" in raw:
+                raise UnicodeDecodeError("utf-8", raw, 0, 1, "NUL byte")
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            findings.append(
+                Finding("content", rel, None, "binary file refused: its content cannot be checked")
+            )
+            continue
+        for lineno, line in enumerate(text.splitlines(), 1):
+            for pattern, what in _FORBIDDEN:
+                if pattern.search(line):
+                    findings.append(Finding("content", rel, lineno, f"{what} found"))
+    return findings
+
+
+# --------------------------------------------------------------------------- R4 labels
+
+_HEADING = re.compile(
+    r"\\(?:part|chapter|section|subsection|subsubsection|paragraph)\*?\s*(?=[\[{])"
+)
+_LEDGER_MACRO = re.compile(r"\\ledger\s*\{([^}]*)\}")
+_SENTENCE_END = re.compile(r"[.!?](?=\s|$)")
+
+
+@dataclass(frozen=True)
+class Section:
+    """One headed block of a ``.tex`` file (the text before the first heading is a block too)."""
+
+    path: str
+    line: int
+    heading: str
+    body: str
+
+    def first_sentence(self) -> str:
+        """The body up to its first sentence end outside braces (comments removed)."""
+        text = self.body.lstrip()
+        depth = 0
+        i = 0
+        while i < len(text):
+            ch = text[i]
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+            elif depth <= 0 and _SENTENCE_END.match(text, i):
+                return text[: i + 1]
+            i += 1
+        return text
+
+
+def split_sections(path: Path, root: Path) -> list[Section]:
+    """``path`` split at every heading command, comments removed, line numbers kept."""
+    raw = path.read_text(encoding="utf-8")
+    text = "\n".join(strip_comment(line) for line in raw.splitlines())
+    rel = _rel(path, root)
+    marks = list(_HEADING.finditer(text))
+    out: list[Section] = []
+    start_body = 0
+    if not marks or text[: marks[0].start()].strip():
+        end = marks[0].start() if marks else len(text)
+        out.append(Section(rel, 1, "", text[:end]))
+    for i, mark in enumerate(marks):
+        j = mark.end()
+        while j < len(text) and text[j] == "[":
+            j = text.index("]", j) + 1 if "]" in text[j:] else len(text)
+        if j < len(text) and text[j] == "{":
+            close = _brace_end(text, j)
+            heading = text[j + 1 : close - 1]
+        else:
+            close, heading = j, ""
+        start_body = close
+        end = marks[i + 1].start() if i + 1 < len(marks) else len(text)
+        line = text.count("\n", 0, mark.start()) + 1
+        out.append(Section(rel, line, heading, text[start_body:end]))
+    return out
+
+
+def _cites_ledger(section: Section, ledger: Ledger) -> bool:
+    whole = section.heading + "\n" + section.body
+    if ledger.path.name in whole:
+        return True
+    return any(slug.strip() == ledger.slug for slug in _LEDGER_MACRO.findall(whole))
 
 
 def check_labels(paper_dir: Path, ledgers: Iterable[Ledger]) -> list[Finding]:
     """R4 (U-005): a section that cites an unratified ledger carries an in-place label; the
-    exploratory OCT1 material says "exploratory" in its heading or first sentence."""
-    raise NotImplementedError("U-005")
+    exploratory OCT1 material says "exploratory" in its heading or first sentence.
+
+    The label is ``\\unratified{...}`` in the heading or the first sentence. A partly ratified
+    ledger needs it too: a reader must not take its unratified part for the ruled one.
+    """
+    paper_dir = Path(paper_dir)
+    ledgers = tuple(ledgers)
+    findings: list[Finding] = []
+    for path in _tex_files(paper_dir):
+        for section in split_sections(path, paper_dir):
+            lead = section.heading + "\n" + section.first_sentence()
+            for ledger in ledgers:
+                if not _cites_ledger(section, ledger):
+                    continue
+                if ledger.ratification != "ratified" and "\\unratified" not in lead:
+                    findings.append(
+                        Finding(
+                            "labels",
+                            section.path,
+                            section.line,
+                            f"section {section.heading or '(untitled)'!r} cites {ledger.slug} "
+                            f"({ledger.ratification}) with no \\unratified label in its heading "
+                            "or first sentence",
+                        )
+                    )
+                if ledger.exploratory and "exploratory" not in lead.casefold():
+                    findings.append(
+                        Finding(
+                            "labels",
+                            section.path,
+                            section.line,
+                            f"section {section.heading or '(untitled)'!r} draws on the "
+                            f"exploratory {ledger.slug} and does not say 'exploratory' in its "
+                            "heading or first sentence",
+                        )
+                    )
+    return findings
+
+
+# --------------------------------------------------------------------------- R7 structure
+
+_LIMITATIONS = re.compile(r"limitations", re.IGNORECASE)
+#: Phrases R7 requires, each as alternatives (case-insensitive).
+_OFF_TISSUE = (("caco-2",), ("transfected",), ("off-tissue", "off tissue"), ("intestinal",))
+_SCOPE_TERMS = (
+    ("literature",),
+    ("fda review",),
+    ("method",),
+)
+_NEGATION = re.compile(r"\bnot\b[^.]*\blung\b[^.]*\bbiology\b", re.IGNORECASE | re.DOTALL)
+
+
+def _load_manifest(paper_dir: Path) -> ClaimsManifest | None:
+    path = paper_dir / MANIFEST_PATH
+    if not path.is_file():
+        return None
+    return ClaimsManifest.from_json(path.read_text(encoding="utf-8"))
+
+
+def _plain(text: str) -> str:
+    """Prose with TeX line breaks and ties flattened, for phrase search."""
+    return " ".join(text.replace("~", " ").split())
 
 
 def check_structure(paper_dir: Path) -> list[Finding]:
     """R7 (U-007): a limitations section states zero simulation, fit and evaluation runs; the
-    scope statement says the claim concerns the literature and the method, not lung biology."""
-    raise NotImplementedError("U-007")
+    scope statement says the claim concerns the literature and the method, not lung biology.
+
+    Revised 2026-12-08 (decision card 85fa7539, approvals row 6): the limitations section also
+    states that every regulatory P-gp determination is Caco-2 or transfected-cell (intestinal,
+    off-tissue), and the scope statement names the FDA review documents beside the literature.
+    The run counts are read from the generated manifest (``data/claims.json``).
+    """
+    paper_dir = Path(paper_dir)
+    findings: list[Finding] = []
+    sections = [s for p in _tex_files(paper_dir) for s in split_sections(p, paper_dir)]
+
+    limitations = [s for s in sections if _LIMITATIONS.search(s.heading)]
+    if not limitations:
+        findings.append(Finding("structure", "sections", None, "no limitations section"))
+    else:
+        text = "\n".join(s.body for s in limitations)
+        where = limitations[0]
+        for key in RUN_KEYS:
+            macro = macro_name(key)
+            if not re.search(re.escape(macro) + r"(?![A-Za-z])", text):
+                findings.append(
+                    Finding(
+                        "structure",
+                        where.path,
+                        where.line,
+                        f"limitations does not state {key} through {macro}",
+                    )
+                )
+        manifest = _load_manifest(paper_dir)
+        if manifest is None:
+            findings.append(
+                Finding("structure", MANIFEST_PATH.as_posix(), None, "manifest is missing")
+            )
+        else:
+            for key in RUN_KEYS:
+                try:
+                    value = manifest.get(key).value
+                except KeyError:
+                    value = None
+                if value != 0:
+                    findings.append(
+                        Finding(
+                            "structure",
+                            MANIFEST_PATH.as_posix(),
+                            None,
+                            f"{key} is {value}, not zero: the limitations no longer hold",
+                        )
+                    )
+        flat = _plain(text).casefold()
+        for alternatives in _OFF_TISSUE:
+            if not any(a in flat for a in alternatives):
+                findings.append(
+                    Finding(
+                        "structure",
+                        where.path,
+                        where.line,
+                        f"limitations does not say {alternatives[0]!r} of the regulatory P-gp "
+                        "determinations",
+                    )
+                )
+
+    scope_ok = False
+    for section in sections:
+        for sentence in re.split(r"(?<=[.!?])\s+", _plain(section.body)):
+            low = sentence.casefold()
+            if "scope" not in low and "claim" not in low:
+                continue
+            if all(any(t in low for t in terms) for terms in _SCOPE_TERMS) and _NEGATION.search(
+                sentence
+            ):
+                scope_ok = True
+                break
+        if scope_ok:
+            break
+    if not scope_ok:
+        findings.append(
+            Finding(
+                "structure",
+                "sections",
+                None,
+                "no scope statement limiting the claim to the literature, the FDA review "
+                "documents and the method, not lung P-gp biology",
+            )
+        )
+    return findings
+
+
+# --------------------------------------------------------------------------- R9 protected
+
+
+def _git(repo_root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", "-C", str(repo_root), *args],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def _is_protected(path: str) -> bool:
+    return any(path == p or (p.endswith("/") and path.startswith(p)) for p in PROTECTED_PATHS)
 
 
 def check_protected(repo_root: Path, base: str) -> list[Finding]:
     """R9 (U-009): no path in :data:`PROTECTED_PATHS` differs between ``base`` and ``HEAD``.
-    An unresolvable ``base`` is a finding, never a pass."""
-    raise NotImplementedError("U-009")
+    An unresolvable ``base`` is a finding, never a pass.
+
+    Compared against the merge base of ``base`` and ``HEAD`` (what the branch changed), and the
+    working tree is included, so an uncommitted or untracked change is a finding too.
+    """
+    repo_root = Path(repo_root)
+    resolved = _git(repo_root, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}")
+    if resolved.returncode != 0 or not resolved.stdout.strip():
+        return [Finding("protected", base, None, f"base {base!r} does not resolve to a commit")]
+    merge_base = _git(repo_root, "merge-base", resolved.stdout.strip(), "HEAD")
+    if merge_base.returncode != 0 or not merge_base.stdout.strip():
+        return [Finding("protected", base, None, f"base {base!r} shares no history with HEAD")]
+    changed: set[str] = set()
+    for args in (
+        ("diff", "--name-only", "--no-renames", merge_base.stdout.strip()),
+        ("ls-files", "--others", "--exclude-standard"),
+    ):
+        result = _git(repo_root, *args, "--", *PROTECTED_PATHS)
+        if result.returncode != 0:
+            return [Finding("protected", base, None, f"git {args[0]} failed: {result.stderr}")]
+        changed.update(line.strip() for line in result.stdout.splitlines() if line.strip())
+    return [
+        Finding("protected", path, None, f"protected path differs from {base}")
+        for path in sorted(changed)
+        if _is_protected(path)
+    ]
+
+
+# --------------------------------------------------------------------------- generated
+
+
+def check_generated(paper_dir: Path, project_root: Path) -> list[Finding]:
+    """Every generated file on disk equals what ``generate`` would write now (no stale numbers)."""
+    from chipsim.paper.generate import render_all
+
+    paper_dir = Path(paper_dir)
+    findings: list[Finding] = []
+    for rel, content in render_all(project_root).items():
+        path = paper_dir / rel
+        if not path.is_file():
+            findings.append(Finding("generated", rel.as_posix(), None, "generated file missing"))
+        elif path.read_text(encoding="utf-8") != content:
+            findings.append(
+                Finding(
+                    "generated",
+                    rel.as_posix(),
+                    None,
+                    "stale: differs from `python -m chipsim.paper generate`",
+                )
+            )
+    return findings
 
 
 def run_all(paper_dir: Path, repo_root: Path, base: str) -> list[Finding]:
     """Every check above, in order, over one manifest built from ``repo_root``."""
-    raise NotImplementedError("U-001")
+    from chipsim.paper.claims import build_manifest
+    from chipsim.paper.ledgers import LEDGER_DIR, load_ledgers
+
+    paper_dir, repo_root = Path(paper_dir), Path(repo_root)
+    project_root = repo_root / "projects" / "lung-on-chipsim"
+    manifest = build_manifest(project_root)
+    findings: list[Finding] = []
+    findings += check_generated(paper_dir, project_root)
+    findings += check_numbers(paper_dir, manifest)
+    findings += check_references(paper_dir, repo_root)
+    findings += check_content(paper_dir)
+    findings += check_labels(paper_dir, load_ledgers(repo_root / LEDGER_DIR))
+    findings += check_structure(paper_dir)
+    findings += check_protected(repo_root, base)
+    return findings
