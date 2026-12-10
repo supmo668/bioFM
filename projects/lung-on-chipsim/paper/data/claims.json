@@ -1,0 +1,140 @@
+{
+  "claims": [
+    {
+      "derivation": "derived",
+      "key": "roster_compounds",
+      "ratified": true,
+      "source": "configs/poc_compounds.yaml",
+      "subject": "compounds in the roster",
+      "value": 26
+    },
+    {
+      "derivation": "derived",
+      "key": "roster_searched",
+      "ratified": true,
+      "source": "configs/pgp_adjudication.csv",
+      "subject": "compounds searched",
+      "value": 26
+    },
+    {
+      "derivation": "derived",
+      "key": "pgp_yes",
+      "ratified": true,
+      "source": "configs/pgp_adjudication.csv",
+      "subject": "compounds adjudicated P-gp substrate",
+      "value": 4
+    },
+    {
+      "derivation": "derived",
+      "key": "pgp_no",
+      "ratified": true,
+      "source": "configs/pgp_adjudication.csv",
+      "subject": "compounds adjudicated P-gp non-substrate",
+      "value": 2
+    },
+    {
+      "derivation": "derived",
+      "key": "pgp_unknown",
+      "ratified": true,
+      "source": "configs/pgp_adjudication.csv",
+      "subject": "compounds adjudicated P-gp unknown",
+      "value": 20
+    },
+    {
+      "derivation": "derived",
+      "key": "pgp_yes_literature",
+      "ratified": true,
+      "source": "configs/pgp_adjudication.csv",
+      "subject": "compounds adjudicated P-gp substrate from the literature alone",
+      "value": 3
+    },
+    {
+      "derivation": "derived",
+      "key": "pgp_no_literature",
+      "ratified": true,
+      "source": "configs/pgp_adjudication.csv",
+      "subject": "compounds adjudicated P-gp non-substrate from the literature alone",
+      "value": 0
+    },
+    {
+      "derivation": "derived",
+      "key": "pgp_unknown_literature",
+      "ratified": true,
+      "source": "configs/pgp_adjudication.csv",
+      "subject": "compounds adjudicated P-gp unknown from the literature alone",
+      "value": 23
+    },
+    {
+      "derivation": "derived",
+      "key": "pgp_yes_regulatory",
+      "ratified": true,
+      "source": "configs/pgp_adjudication.csv",
+      "subject": "compounds adjudicated P-gp substrate on an FDA review document",
+      "value": 1
+    },
+    {
+      "derivation": "derived",
+      "key": "pgp_no_regulatory",
+      "ratified": true,
+      "source": "configs/pgp_adjudication.csv",
+      "subject": "compounds adjudicated P-gp non-substrate on an FDA review document",
+      "value": 2
+    },
+    {
+      "derivation": "derived",
+      "key": "roster_measured_target_site",
+      "ratified": true,
+      "source": "workstreams/lung-on-chipsim/findings-staging/2026-11-02-roster-26-reaudit.md (count ruled at lung approvals row 102; disposition ruled 2026-11-07)",
+      "subject": "roster rows resting on measured target-site exposure",
+      "value": 6
+    },
+    {
+      "derivation": "derived",
+      "key": "roster_wrong_source_defects",
+      "ratified": true,
+      "source": "workstreams/lung-on-chipsim/findings-staging/2026-11-02-roster-26-reaudit.md (count ruled at lung approvals row 102; disposition ruled 2026-11-07)",
+      "subject": "roster rows retained as disclosed wrong-source defects",
+      "value": 2
+    },
+    {
+      "derivation": "pinned",
+      "key": "snapshot_distinct_identities",
+      "ratified": true,
+      "source": "tests/test_published_snapshot_claims.py pinned against data/processed/drugbank_compounds.sha256",
+      "subject": "distinct canonical identities",
+      "value": 6610
+    },
+    {
+      "derivation": "pinned",
+      "key": "snapshot_rows",
+      "ratified": true,
+      "source": "tests/test_published_snapshot_claims.py pinned against data/processed/drugbank_compounds.sha256",
+      "subject": "rows",
+      "value": 6802
+    },
+    {
+      "derivation": "derived",
+      "key": "simulation_runs",
+      "ratified": true,
+      "source": "journal/*/manifest.json",
+      "subject": "simulation runs",
+      "value": 0
+    },
+    {
+      "derivation": "derived",
+      "key": "fit_runs",
+      "ratified": true,
+      "source": "journal/*/manifest.json",
+      "subject": "fit runs",
+      "value": 0
+    },
+    {
+      "derivation": "derived",
+      "key": "evaluation_runs",
+      "ratified": true,
+      "source": "journal/*/manifest.json",
+      "subject": "evaluation runs",
+      "value": 0
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+# arXiv packaging manifest for the lung-on-chipsim pre-print (HACA-158 / HACA-414).
+#
+# This file is the ONLY thing that ties the generic pipeline (scripts/arxiv_package.py +
+# .github/workflows/arxiv-package.yml) to this paper: the workflow discovers every arxiv.toml.
+# Publication-ready means a compiled PDF plus this bundle, NOT a submission (PVR A2, approvals
+# row 5). Submitting is a person's act, asked for after the delivery review.
+
+root_tex = "paper.tex"
+bundle_name = "lung-on-chipsim"
+
+# Title, authors and abstract are read from the CFF so there is one place each can be wrong.
+citation_cff = "../CITATION.cff"
+
+license = "CC BY 4.0"
+
+comments = """
+Draft pre-print; text unratified until the author of record ratifies it. \
+Every count is derived from tracked files at build time (python -m chipsim.paper check).
+"""
+
+# Every \usepackage in paper.tex is in the pipeline's vouched TeX Live set.
+acknowledge_packages = []
+
+# NOTE: [categories] is LAST on purpose: a TOML table header captures every key after it.
+[categories]
+# q-bio.QM primary (PVR A3): a methods-and-evidence paper on a quantitative-biology question.
+primary = "q-bio.QM"
+cross_list = []

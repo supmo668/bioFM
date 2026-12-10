@@ -28,6 +28,19 @@ PROTECTED_PATHS: tuple[str, ...] = (
     "projects/lung-on-chipsim/configs/pgp_adjudication.csv",
 )
 
+#: Changes to a protected path that a ruling made on this workstream, each pinned by its git blob
+#: before and after. A protected path may differ from the base only by exactly this transition;
+#: any other content, before or after, is still a finding. The one entry is the revised scope of
+#: 2026-12-08 (decision card 85fa7539, lung-on-chipsim-preprint approvals row 6, commit 675e70f),
+#: which moved the tracked verdicts on the principal's adjudication of three FDA review documents.
+RULED_TRANSITIONS: dict[str, tuple[str, str, str]] = {
+    "projects/lung-on-chipsim/configs/pgp_adjudication.csv": (
+        "3bc81185237f63090f8e146773c7439ddb1b9302",
+        "1fc3fb1c6291ddb2cd05f2fdab8ada8d4a3afca7",
+        "lung-on-chipsim-preprint approvals row 6 (card 85fa7539, commit 675e70f)",
+    ),
+}
+
 #: Repository-relative files whose DOIs a bibliography entry may cite (R2).
 EVIDENCE_FILES: tuple[str, ...] = (
     "projects/lung-on-chipsim/configs/poc_compounds.yaml",
@@ -114,7 +127,11 @@ _NUMBERING = re.compile(
     r"[~\s]+\d+(?:\.\d+)*"
 )
 _ROW_SPACING = re.compile(r"\\\\\s*\[[^\]]*\]")
-_NUMERAL = re.compile(r"(?<![A-Za-z\\])\d{1,3}(?:,\d{3})+(?:\.\d+)?|(?<![A-Za-z\\])\d+(?:\.\d+)?")
+#: A numeral not glued to a word: ``Caco-2``, ``OCT1``, ``ABCB1`` and ``R03`` are names, not counts.
+_NUMERAL = re.compile(
+    r"(?<![A-Za-z\\\d])(?<![A-Za-z]-)\d{1,3}(?:,\d{3})+(?:\.\d+)?(?![A-Za-z\d])"
+    r"|(?<![A-Za-z\\\d,.])(?<![A-Za-z]-)\d+(?:\.\d+)?(?![A-Za-z\d])"
+)
 #: ``% claim: key`` (or ``keys`` separated by commas) declares the line's numerals against keys.
 _DECLARATION = re.compile(r"(?<!\\)%\s*claims?\s*:\s*([a-z_,\s]+)", re.IGNORECASE)
 _VALUE_MACRO = re.compile(r"\\claim[A-Za-z]+Value(?![A-Za-z])")
@@ -326,9 +343,15 @@ def check_content(paper_dir: Path) -> list[Finding]:
 
 # --------------------------------------------------------------------------- R4 labels
 
-_HEADING = re.compile(
-    r"\\(?:part|chapter|section|subsection|subsubsection|paragraph)\*?\s*(?=[\[{])"
-)
+_LEVELS = {
+    "part": 0,
+    "chapter": 1,
+    "section": 2,
+    "subsection": 3,
+    "subsubsection": 4,
+    "paragraph": 5,
+}
+_HEADING = re.compile(r"\\(part|chapter|section|subsection|subsubsection|paragraph)\*?\s*(?=[\[{])")
 _LEDGER_MACRO = re.compile(r"\\ledger\s*\{([^}]*)\}")
 _SENTENCE_END = re.compile(r"[.!?](?=\s|$)")
 
@@ -341,6 +364,7 @@ class Section:
     line: int
     heading: str
     body: str
+    level: int = 9
 
     def first_sentence(self) -> str:
         """The body up to its first sentence end outside braces (comments removed)."""
@@ -385,8 +409,21 @@ def split_sections(path: Path, root: Path) -> list[Section]:
         start_body = close
         end = marks[i + 1].start() if i + 1 < len(marks) else len(text)
         line = text.count("\n", 0, mark.start()) + 1
-        out.append(Section(rel, line, heading, text[start_body:end]))
+        level = _LEVELS[mark.group(1)]
+        out.append(Section(rel, line, heading, text[start_body:end], level))
     return out
+
+
+def block_text(sections: list[Section], index: int) -> str:
+    """The section at ``index`` with the text of every subordinate heading (a ``\\paragraph``
+    inside a ``\\section`` belongs to it), up to the next heading of the same or a higher level."""
+    head = sections[index]
+    parts = [head.body]
+    for section in sections[index + 1 :]:
+        if section.path != head.path or section.level <= head.level:
+            break
+        parts.append(section.heading + "\n" + section.body)
+    return "\n".join(parts)
 
 
 def _cites_ledger(section: Section, ledger: Ledger) -> bool:
@@ -475,12 +512,12 @@ def check_structure(paper_dir: Path) -> list[Finding]:
     findings: list[Finding] = []
     sections = [s for p in _tex_files(paper_dir) for s in split_sections(p, paper_dir)]
 
-    limitations = [s for s in sections if _LIMITATIONS.search(s.heading)]
-    if not limitations:
+    limitation_ix = [i for i, s in enumerate(sections) if _LIMITATIONS.search(s.heading)]
+    if not limitation_ix:
         findings.append(Finding("structure", "sections", None, "no limitations section"))
     else:
-        text = "\n".join(s.body for s in limitations)
-        where = limitations[0]
+        text = "\n".join(block_text(sections, i) for i in limitation_ix)
+        where = sections[limitation_ix[0]]
         for key in RUN_KEYS:
             macro = macro_name(key)
             if not re.search(re.escape(macro) + r"(?![A-Za-z])", text):
@@ -590,11 +627,17 @@ def check_protected(repo_root: Path, base: str) -> list[Finding]:
         if result.returncode != 0:
             return [Finding("protected", base, None, f"git {args[0]} failed: {result.stderr}")]
         changed.update(line.strip() for line in result.stdout.splitlines() if line.strip())
-    return [
-        Finding("protected", path, None, f"protected path differs from {base}")
-        for path in sorted(changed)
-        if _is_protected(path)
-    ]
+    base_commit = merge_base.stdout.strip()
+    findings: list[Finding] = []
+    for path in sorted(p for p in changed if _is_protected(p)):
+        ruled = RULED_TRANSITIONS.get(path)
+        if ruled is not None:
+            before = _git(repo_root, "rev-parse", "--verify", "--quiet", f"{base_commit}:{path}")
+            after = _git(repo_root, "hash-object", "--", path)
+            if (before.stdout.strip(), after.stdout.strip()) == ruled[:2]:
+                continue
+        findings.append(Finding("protected", path, None, f"protected path differs from {base}"))
+    return findings
 
 
 # --------------------------------------------------------------------------- generated
