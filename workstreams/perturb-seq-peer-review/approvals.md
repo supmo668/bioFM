@@ -9,3 +9,4 @@
 | 3 | 2026-12-15 | A5: the review may change wording, presentation and stated limits; no pre-registered hypothesis, threshold, run or outcome changes | assumed | Agent · assumed | unconfirmed — on the L0's Decisions needed |  |
 | 4 | 2026-12-15 | A8: the Caltech paper is a different paper and gets its own ticket; this PVR only routes it (R6) | assumed | Agent · assumed | unconfirmed — on the L0's Decisions needed |  |
 | 5 | 2026-12-15 | Found by: specification | assumed | Agent · assumed | unconfirmed — on the L0's Decisions needed |  |
+| 6 | 2026-12-15 | Q1: the Caltech paper is left out of this ticket; it is not reviewed or submitted until the author opens a ticket for it | principal | Human | quote: "Leave it out for now"; session: paperclip interaction eebb5707-133c-41a6-b340-e9f9fab9f8e4 on CONA-146 |  |

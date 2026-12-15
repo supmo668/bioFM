@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 373.193 303.9" width="373.193" height="303.9" style="background:#FFFFFF">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 276.81899999999996 320.8" width="276.81899999999996" height="320.8" style="background:#FFFFFF">
 <style>
 text { font-family: Inter, Helvetica, Arial, Liberation Sans, DejaVu Sans, Noto Sans, sans-serif; }
 </style>
@@ -11,28 +11,20 @@ text { font-family: Inter, Helvetica, Arial, Liberation Sans, DejaVu Sans, Noto 
     <polygon points="8 0, 0 2.5, 8 5" fill="#3F3F46" stroke="#3F3F46" stroke-width="0.75" stroke-linejoin="round" />
   </marker>
 </defs>
-<polyline class="edge" data-from="q1" data-to="q1s" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="recommends" points="167.2003333333333,110.7 167.2003333333333,146.7 127.66499999999998,146.7 127.66499999999998,227" fill="none" stroke="#71717A" stroke-width="1" marker-end="url(#arrowhead)" />
-<polyline class="edge" data-from="q1" data-to="r_R6" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="blocks" points="233.79466666666664,110.7 233.79466666666664,146.7 273.3299999999999,146.7 273.3299999999999,227" fill="none" stroke="#71717A" stroke-width="1" marker-end="url(#arrowhead)" />
-<g class="edge-label" data-from="q1" data-to="q1s" data-label="recommends">
-  <rect x="88.16499999999998" y="153.7" width="78.238" height="30.3" rx="2" ry="2" fill="#FFFFFF" stroke="#E5E5E5" stroke-width="1" />
-  <text x="127.28399999999998" y="168.85" text-anchor="middle" font-size="11" font-weight="400" fill="#52525B" dy="3.8499999999999996">recommends</text>
-</g>
+<polyline class="edge" data-from="q1" data-to="r_R6" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="blocks" points="138.40949999999998,127.60000000000001 138.40949999999998,243.90000000000003" fill="none" stroke="#71717A" stroke-width="1" marker-end="url(#arrowhead)" />
 <g class="edge-label" data-from="q1" data-to="r_R6" data-label="blocks">
-  <rect x="248.32999999999998" y="153.7" width="49.726000000000006" height="30.3" rx="2" ry="2" fill="#FFFFFF" stroke="#E5E5E5" stroke-width="1" />
-  <text x="273.193" y="168.85" text-anchor="middle" font-size="11" font-weight="400" fill="#52525B" dy="3.8499999999999996">blocks</text>
+  <rect x="113.40950000000001" y="170.60000000000002" width="49.726000000000006" height="30.3" rx="2" ry="2" fill="#FFFFFF" stroke="#E5E5E5" stroke-width="1" />
+  <text x="138.2725" y="185.75000000000003" text-anchor="middle" font-size="11" font-weight="400" fill="#52525B" dy="3.8499999999999996">blocks</text>
 </g>
-<g class="node" data-id="q1" data-label="open: Q1 Which paper is the
-'Caltech paper', and should
-it be worked now?" data-shape="rectangle">
-  <rect x="100.60599999999997" y="40" width="199.783" height="70.7" rx="0" ry="0" fill="#fef3c7" stroke="#d97706" stroke-width="0.75" />
-  <text x="200.49749999999995" y="75.35" text-anchor="middle" font-size="13" font-weight="500" fill="#78350f"><tspan x="200.49749999999995" dy="-12.350000000000001">open: Q1 Which paper is the</tspan><tspan x="200.49749999999995" dy="16.900000000000002">&#39;Caltech paper&#39;, and should</tspan><tspan x="200.49749999999995" dy="16.900000000000002">it be worked now?</tspan></text>
-</g>
-<g class="node" data-id="q1s" data-label="recommended: Attach it" data-shape="rectangle">
-  <rect x="40" y="227" width="175.32999999999996" height="36.900000000000006" rx="0" ry="0" fill="#dbeafe" stroke="#2563eb" stroke-width="3px" />
-  <text x="127.66499999999998" y="245.45" text-anchor="middle" font-size="13" font-weight="500" fill="#1e3a8a" dy="4.55">recommended: Attach it</text>
+<g class="node" data-id="q1" data-label="decided: Q1 Which paper is
+the 'Caltech paper', and
+should it be worked now? —
+answer: …" data-shape="rectangle">
+  <rect x="40" y="40" width="196.819" height="87.60000000000001" rx="0" ry="0" fill="#dcfce7" stroke="#16a34a" stroke-width="0.75" />
+  <text x="138.40949999999998" y="83.80000000000001" text-anchor="middle" font-size="13" font-weight="500" fill="#14532d"><tspan x="138.40949999999998" dy="-20.8">decided: Q1 Which paper is</tspan><tspan x="138.40949999999998" dy="16.900000000000002">the &#39;Caltech paper&#39;, and</tspan><tspan x="138.40949999999998" dy="16.900000000000002">should it be worked now? —</tspan><tspan x="138.40949999999998" dy="16.900000000000002">answer: …</tspan></text>
 </g>
 <g class="node" data-id="r_R6" data-label="R6" data-shape="rectangle">
-  <rect x="243.32999999999996" y="227" width="60" height="36.900000000000006" rx="0" ry="0" fill="#F4F4F5" stroke="#A1A1AA" stroke-width="0.75" />
-  <text x="273.3299999999999" y="245.45" text-anchor="middle" font-size="13" font-weight="500" fill="#27272A" dy="4.55">R6</text>
+  <rect x="108.4095" y="243.90000000000003" width="60" height="36.900000000000006" rx="0" ry="0" fill="#F4F4F5" stroke="#A1A1AA" stroke-width="0.75" />
+  <text x="138.40949999999998" y="262.35" text-anchor="middle" font-size="13" font-weight="500" fill="#27272A" dy="4.55">R6</text>
 </g>
 </svg>

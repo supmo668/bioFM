@@ -1,6 +1,6 @@
 # PVR: perturb-seq-peer-review
 
-Source task: CONA-146. Status: draft, not approved.
+Source task: CONA-146. Status: final draft, awaiting the author's approval.
 
 ## Human input
 
@@ -9,6 +9,7 @@ Source task: CONA-146. Status: draft, not approved.
 - 2026-12-15 (CONA-146, description): "You're authorized all resources needed to review or refine the quality of the findings, & scientific rigor, language & wording on the latest Zenodo publication and publish it as pre-print in peer-reviewed journals."
 - 2026-12-15 (CONA-146, description): "Work on getting the Agent Confidence Entropy paper republished in a legitimate peer-reviewed journal or peer-reviewed conference proceedings (not a preprint repository), along with proof of the peer-review process and editorial board, and I can recommend some outlets."
 - 2026-12-15 (CONA-146, description): "keep pushing the Caltech paper toward submission at a peer-reviewed venue as well, and save any Google Scholar citation counts as they come in."
+- 2026-12-15 (CONA-146, card eebb5707-133c-41a6-b340-e9f9fab9f8e4, Q1 "Which paper is the 'Caltech paper', and should it be worked now?"): "Leave it out for now"
 
 ## Agent assumptions
 
@@ -19,7 +20,7 @@ Source task: CONA-146. Status: draft, not approved.
 - A5. The review may change wording, presentation and the statement of limits. It does not change a pre-registered hypothesis, threshold, run or outcome. A finding that would need a new experiment is reported and opens a new ticket.
 - A6. The standing rule of the paper's earlier work holds: exactly one preprint server, and every archive version is published only on the author's go.
 - A7. The engineering owner is matthew-mo, the only person registered for this repository.
-- A8. The "Caltech paper" is a different paper that only the author holds. It gets its own ticket and requirements (one workstream per ticket); this PVR only routes it (R6).
+- A8. The "Caltech paper" is a different paper that only the author holds. Decided 2026-12-15 (Q1, approval-log row 6): it is left out of this ticket; work on it starts only when the author opens a ticket for it (R6).
 
 ## Vision
 
@@ -31,9 +32,9 @@ The Perturb-seq paper is reviewed once more as a referee would review it, revise
 2. The author chooses a venue from a shortlist of at least five legitimate peer-reviewed venues, each with links that prove its peer-review process and editorial board. (R3)
 3. The manuscript is submitted to the chosen venue: the venue's submission receipt, with its manuscript number and date, is on file. (R4)
 4. A peer-review evidence file exists for the chosen venue and grows with each editor or reviewer message. (R5)
-5. The Caltech paper is routed: it has its own ticket with the manuscript linked and the goal of a peer-reviewed submission with proof, or the author's decision to leave it out is recorded. (R6)
+5. The author's decision to leave the Caltech paper out is recorded, and no Caltech work is in this delivery. (R6)
 6. Exactly one preprint of the manuscript is public and cross-linked with the Zenodo record, or the reason it is not posted is recorded. (R7)
-7. The citation log names its tracked papers (the Perturb-seq paper under all its DOIs, and the Caltech paper once it has a public record) and, through the delivery date, holds one dated entry per calendar month per tracked paper, each naming its source. (R8)
+7. The citation log names its tracked papers (the Perturb-seq paper under all its DOIs) and, through the delivery date, holds one dated entry per calendar month per tracked paper, each naming its source. (R8)
 
 ## Out of scope
 
@@ -41,7 +42,7 @@ The Perturb-seq paper is reviewed once more as a referee would review it, revise
 - A promise of acceptance, or a venue with no verifiable peer review or no named editorial board.
 - Paying a fee, granting a licence or pressing Submit on the author's behalf.
 - A second preprint server.
-- The review, revision or submission of the Caltech paper (its own ticket).
+- The review, revision, submission or citation tracking of the Caltech paper: left out by the author on 2026-12-15 (Q1); it starts when the author opens a ticket for it.
 - Answering reviewers' comments after a decision that follows peer review: that opens a new ticket when the decision arrives.
 - Citation entries after the delivery date: they continue as a recurring task opened at delivery.
 - Automated reading of Google Scholar pages where its terms forbid it.
@@ -66,7 +67,7 @@ Research: `research/research-brief.md` (three questions, 2026-12-15). Starting p
 | Input | Kind | Named in | Status | Where held / gate | Needed by |
 |---|---|---|---|---|---|
 | Perturb-seq manuscript, version 0.6.3, with its run artifacts | data | CONA-146 description ("the latest Zenodo publication") | held | the repository (project perturb-seq-eval) and Zenodo DOI 10.5281/zenodo.24519260 | R1, R2, R4 |
-| The "Caltech paper" manuscript | data | CONA-146 description | owner-only | interaction eebb5707-133c-41a6-b340-e9f9fab9f8e4 on CONA-146 | R6 |
+| The "Caltech paper" manuscript | data | CONA-146 description | waived | approval-log row 6 (interaction eebb5707-133c-41a6-b340-e9f9fab9f8e4 on CONA-146, answer "Leave it out for now") | R6 |
 | Outlets the author recommends | data | CONA-146 description ("I can recommend some outlets") | owner-only | same interaction (optional step); R3 proceeds without them | R3 |
 | Zenodo and Figshare deposit tokens | credential | earlier publication work | held | the organization's secret store, by the names the publishing runbook records | R2 |
 | Account at the chosen venue's submission system | account | follows from R3 | owner-only | asked when the venue is chosen (R4's card); the author submits, so no agent needs it | R4 |
@@ -125,11 +126,11 @@ Acceptance:
 - Given the submission, when the venue sends a receipt, an editor assignment, reviews or a decision, then each is added with its date.
 - Given the evidence file, when a third party reads it, then each item names its source and the date it was captured.
 
-### R6: The Caltech paper is routed
-Story: As the author, I want the Caltech paper to move without waiting for this one, so that both papers progress.
+### R6: The Caltech paper is left out
+Story: As the author, I want this ticket to cover only the Perturb-seq paper, so that the Caltech paper waits until I open a ticket for it.
 Acceptance:
-- Given I attached the Caltech paper, when this PVR is approved, then a separate ticket exists with the manuscript linked, its stated goal is "submitted to a peer-reviewed venue with proof of peer review and editorial board", and this PVR's task links it.
-- Given I chose to leave it out, when this PVR is approved, then that decision is recorded and no Caltech work is in this delivery.
+- Given I chose to leave the Caltech paper out, when this PVR is approved, then that decision is recorded with its date and the card that carries it.
+- Given the delivery is reviewed, when its contents are listed, then no review, revision, submission or citation entry for the Caltech paper is in it.
 
 ### R7: One preprint
 Story: As the author, I want exactly one preprint of the manuscript, so that Google Scholar indexes the work without a duplicate record.
@@ -148,8 +149,7 @@ Acceptance:
 
 ## Open questions
 
-- Q1. Which paper is the "Caltech paper", and should it be worked now? Owner: the author. Blocks R6. Asked: interaction eebb5707-133c-41a6-b340-e9f9fab9f8e4 on CONA-146.
-- A1 to A8 above are open until the author confirms them on the final approval.
+- A1 to A7 above are open until the author confirms them on the final approval.
 - What a double-blind venue accepts as anonymisation when an identical named version is public. Owner: the CTO, answered in R4 from the chosen venue's own rule before the package is built.
 - Whether the Zenodo and Figshare records, which label themselves "preprint", count as a preprint-server posting at the chosen venue and server. Owner: the CTO, answered in R3 and R7 from each rule.
 - Whether Google Scholar counts citations to a manually added profile entry. Owner: the CTO, answered by the first R8 entries.
