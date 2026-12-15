@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 706.019 354.6" width="706.019" height="354.6" style="background:#FFFFFF">
+<style>
+text { font-family: Inter, Helvetica, Arial, Liberation Sans, DejaVu Sans, Noto Sans, sans-serif; }
+</style>
+<defs>
+  <marker id="arrowhead" markerWidth="8" markerHeight="5" refX="7" refY="2.5" orient="auto">
+    <polygon points="0 0, 8 2.5, 0 5" fill="#3F3F46" stroke="#3F3F46" stroke-width="0.75" stroke-linejoin="round" />
+  </marker>
+  <marker id="arrowhead-start" markerWidth="8" markerHeight="5" refX="1" refY="2.5" orient="auto-start-reverse">
+    <polygon points="8 0, 0 2.5, 8 5" fill="#3F3F46" stroke="#3F3F46" stroke-width="0.75" stroke-linejoin="round" />
+  </marker>
+</defs>
+<polyline class="edge" data-from="q4" data-to="q4s" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="recommends" points="181.2793333333333,93.80000000000001 181.2793333333333,129.8 136.55700000000002,129.8 136.557,210.10000000000002" fill="none" stroke="#71717A" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="q4" data-to="r_R8" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="blocks" points="246.39166666666665,93.80000000000001 246.39166666666665,129.8 291.114,129.8 291.114,210.10000000000002" fill="none" stroke="#71717A" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="q5" data-to="q5s" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="recommends" points="494.7158333333333,127.60000000000001 494.7158333333333,163.60000000000002 448.635,163.60000000000002 448.635,243.90000000000003" fill="none" stroke="#71717A" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="q5" data-to="r_R6" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="blocks" points="560.0751666666666,127.60000000000001 560.0751666666666,163.60000000000002 606.156,163.60000000000002 606.156,243.90000000000003" fill="none" stroke="#71717A" stroke-width="1" marker-end="url(#arrowhead)" />
+<g class="edge-label" data-from="q4" data-to="q4s" data-label="recommends">
+  <rect x="97.05699999999999" y="136.8" width="78.238" height="30.3" rx="2" ry="2" fill="#FFFFFF" stroke="#E5E5E5" stroke-width="1" />
+  <text x="136.176" y="151.95000000000002" text-anchor="middle" font-size="11" font-weight="400" fill="#52525B" dy="3.8499999999999996">recommends</text>
+</g>
+<g class="edge-label" data-from="q4" data-to="r_R8" data-label="blocks">
+  <rect x="266.114" y="136.8" width="49.726000000000006" height="30.3" rx="2" ry="2" fill="#FFFFFF" stroke="#E5E5E5" stroke-width="1" />
+  <text x="290.977" y="151.95000000000002" text-anchor="middle" font-size="11" font-weight="400" fill="#52525B" dy="3.8499999999999996">blocks</text>
+</g>
+<g class="edge-label" data-from="q5" data-to="q5s" data-label="recommends">
+  <rect x="409.135" y="170.60000000000002" width="78.238" height="30.3" rx="2" ry="2" fill="#FFFFFF" stroke="#E5E5E5" stroke-width="1" />
+  <text x="448.254" y="185.75000000000003" text-anchor="middle" font-size="11" font-weight="400" fill="#52525B" dy="3.8499999999999996">recommends</text>
+</g>
+<g class="edge-label" data-from="q5" data-to="r_R6" data-label="blocks">
+  <rect x="581.156" y="170.60000000000002" width="49.726000000000006" height="30.3" rx="2" ry="2" fill="#FFFFFF" stroke="#E5E5E5" stroke-width="1" />
+  <text x="606.019" y="185.75000000000003" text-anchor="middle" font-size="11" font-weight="400" fill="#52525B" dy="3.8499999999999996">blocks</text>
+</g>
+<g class="node" data-id="q4" data-label="open: Q4 Is there a second
+adjudicator for version 2?" data-shape="rectangle">
+  <rect x="116.16699999999997" y="40.00000000000001" width="195.337" height="53.800000000000004" rx="0" ry="0" fill="#fef3c7" stroke="#d97706" stroke-width="0.75" />
+  <text x="213.83549999999997" y="66.9" text-anchor="middle" font-size="13" font-weight="500" fill="#78350f"><tspan x="213.83549999999997" dy="-3.9000000000000012">open: Q4 Is there a second</tspan><tspan x="213.83549999999997" dy="16.900000000000002">adjudicator for version 2?</tspan></text>
+</g>
+<g class="node" data-id="q5" data-label="open: Q5 Will you ratify a
+parameter file so the
+simulator sweep can run in
+version 2?" data-shape="rectangle">
+  <rect x="429.3565" y="40" width="196.078" height="87.60000000000001" rx="0" ry="0" fill="#fef3c7" stroke="#d97706" stroke-width="0.75" />
+  <text x="527.3955" y="83.80000000000001" text-anchor="middle" font-size="13" font-weight="500" fill="#78350f"><tspan x="527.3955" dy="-20.8">open: Q5 Will you ratify a</tspan><tspan x="527.3955" dy="16.900000000000002">parameter file so the</tspan><tspan x="527.3955" dy="16.900000000000002">simulator sweep can run in</tspan><tspan x="527.3955" dy="16.900000000000002">version 2?</tspan></text>
+</g>
+<g class="node" data-id="q4s" data-label="recommended: No second
+adjudicator in version 2" data-shape="rectangle">
+  <rect x="40" y="210.10000000000002" width="193.11399999999998" height="53.800000000000004" rx="0" ry="0" fill="#dbeafe" stroke="#2563eb" stroke-width="3px" />
+  <text x="136.557" y="237.00000000000003" text-anchor="middle" font-size="13" font-weight="500" fill="#1e3a8a"><tspan x="136.557" dy="-3.9000000000000012">recommended: No second</tspan><tspan x="136.557" dy="16.900000000000002">adjudicator in version 2</tspan></text>
+</g>
+<g class="node" data-id="q5s" data-label="recommended: Yes: agents
+draft the ranges, I copy the
+file into place" data-shape="rectangle">
+  <rect x="349.11400000000003" y="243.90000000000003" width="199.04199999999994" height="70.7" rx="0" ry="0" fill="#dbeafe" stroke="#2563eb" stroke-width="3px" />
+  <text x="448.635" y="279.25000000000006" text-anchor="middle" font-size="13" font-weight="500" fill="#1e3a8a"><tspan x="448.635" dy="-12.350000000000001">recommended: Yes: agents</tspan><tspan x="448.635" dy="16.900000000000002">draft the ranges, I copy the</tspan><tspan x="448.635" dy="16.900000000000002">file into place</tspan></text>
+</g>
+<g class="node" data-id="r_R8" data-label="R8" data-shape="rectangle">
+  <rect x="261.114" y="210.10000000000002" width="60" height="36.900000000000006" rx="0" ry="0" fill="#F4F4F5" stroke="#A1A1AA" stroke-width="0.75" />
+  <text x="291.114" y="228.55" text-anchor="middle" font-size="13" font-weight="500" fill="#27272A" dy="4.55">R8</text>
+</g>
+<g class="node" data-id="r_R6" data-label="R6" data-shape="rectangle">
+  <rect x="576.156" y="243.90000000000003" width="60" height="36.900000000000006" rx="0" ry="0" fill="#F4F4F5" stroke="#A1A1AA" stroke-width="0.75" />
+  <text x="606.156" y="262.35" text-anchor="middle" font-size="13" font-weight="500" fill="#27272A" dy="4.55">R6</text>
+</g>
+</svg>

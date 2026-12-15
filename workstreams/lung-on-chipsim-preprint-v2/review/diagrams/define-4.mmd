@@ -1,0 +1,13 @@
+flowchart TD
+  classDef df-open fill:#fef3c7,stroke:#d97706,color:#78350f
+  classDef df-recommended fill:#dbeafe,stroke:#2563eb,stroke-width:3px,color:#1e3a8a
+  q4["open: Q4 Is there a second<br/>adjudicator for version 2?"]:::df-open
+  q5["open: Q5 Will you ratify a<br/>parameter file so the<br/>simulator sweep can run in<br/>version 2?"]:::df-open
+  q4s["recommended: No second<br/>adjudicator in version 2"]:::df-recommended
+  q5s["recommended: Yes: agents<br/>draft the ranges, I copy the<br/>file into place"]:::df-recommended
+  r_R8["R8"]
+  r_R6["R6"]
+  q4 -->|recommends| q4s
+  q4 -->|blocks| r_R8
+  q5 -->|recommends| q5s
+  q5 -->|blocks| r_R6
