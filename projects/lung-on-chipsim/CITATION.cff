@@ -9,8 +9,8 @@ title: >-
   in Which No Coding Agent Authors a Biological Value
 # The manuscript abstract of paper/paper.tex, verbatim (ASCII, under arXiv's 1920-character limit).
 abstract: >-
-  We pre-registered P-glycoprotein (P-gp) substrate status as the grouping variable for a lung-on-
-  chip transport study of an inhaled-drug roster, and asked whether the published literature could
+  We pre-registered P-glycoprotein (P-gp) substrate status as the grouping variable for a
+  lung-on-chip transport study of an inhaled-drug roster, and asked whether the published literature could
   populate it. It could not. Searching every roster compound, the literature supported a substrate
   verdict for a few compounds, a non-substrate verdict for none, and left the rest unknown, so one
   contrast group was empty and the variable was reported unpopulated rather than swapped. Reading

@@ -459,3 +459,16 @@ def test_snapshot_claims_refuse_a_parquet_that_disagrees_with_the_pins(tmp_path:
     project = _snapshot_project(tmp_path, ["k1", "k1", "k2"], (3, 3))
     with pytest.raises(ValueError, match="disagree"):
         c._snapshot_claims(project)
+
+
+def _cff_abstract() -> str:
+    import yaml
+
+    return yaml.safe_load((PROJECT_ROOT / "CITATION.cff").read_text(encoding="utf-8"))["abstract"]
+
+
+def test_citation_abstract_is_the_manuscript_abstract() -> None:
+    """DES-2: the CFF abstract (pasted to arXiv) equals paper.tex's abstract, whitespace aside."""
+    tex = (PAPER / "paper.tex").read_text(encoding="utf-8")
+    body = tex.split("\\begin{abstract}", 1)[1].split("\\end{abstract}", 1)[0]
+    assert " ".join(_cff_abstract().split()) == " ".join(body.split())
