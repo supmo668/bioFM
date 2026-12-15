@@ -1,0 +1,8 @@
+flowchart TD
+  classDef df-open fill:#fef3c7,stroke:#d97706,color:#78350f
+  classDef df-recommended fill:#dbeafe,stroke:#2563eb,stroke-width:3px,color:#1e3a8a
+  q1["open: Q1 Which paper is the<br/>'Caltech paper', and should<br/>it be worked now?"]:::df-open
+  q1s["recommended: Attach it"]:::df-recommended
+  r_R6["R6"]
+  q1 -->|recommends| q1s
+  q1 -->|blocks| r_R6
