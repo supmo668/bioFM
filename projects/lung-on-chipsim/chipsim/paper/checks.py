@@ -111,12 +111,43 @@ def _brace_end(text: str, start: int) -> int:
 
 # --------------------------------------------------------------------------- R1 numbers
 
-#: Commands whose (optional and mandatory) arguments are references, not quantities.
+#: Commands whose arguments are references or lengths, not quantities, by how many mandatory
+#: arguments are exempt. Only those are skipped (with any optional ``[...]`` between them): the
+#: printed text of ``\\href``, the content of ``\\scalebox``/``\\resizebox`` and any brace group
+#: that merely follows a command are still read for numerals.
+_EXEMPT_ARITY: dict[int, tuple[str, ...]] = {
+    1: (
+        r"cite[a-zA-Z]*",
+        "nocite",
+        "ref",
+        "eqref",
+        "autoref",
+        "cref",
+        "Cref",
+        "pageref",
+        "label",
+        "input",
+        "include",
+        "includegraphics",
+        "url",
+        "href",
+        "ledger",
+        "begin",
+        "end",
+        "usepackage",
+        "documentclass",
+        "hspace",
+        "vspace",
+        "scalebox",
+    ),
+    2: ("setlength", "addtolength", "rule", "resizebox", "newcommand", "renewcommand"),
+}
+_OPTIONAL = r"(?:\s*\[[^\]]*\])*"
 _EXEMPT_ARGS = re.compile(
-    r"\\(?:cite[a-zA-Z]*|nocite|ref|eqref|autoref|cref|Cref|pageref|label|input|include|"
-    r"includegraphics|url|href|ledger|begin|end|usepackage|documentclass|hspace|vspace|"
-    r"setlength|addtolength|rule|resizebox|scalebox|newcommand|renewcommand)\*?"
-    r"(?:\s*\[[^\]]*\])*(?:\s*\{[^{}]*\})*"
+    "|".join(
+        rf"\\(?:{'|'.join(names)})(?![A-Za-z])\*?(?:{_OPTIONAL}\s*\{{[^{{}}]*\}}){{{n}}}"
+        for n, names in _EXEMPT_ARITY.items()
+    )
 )
 _LENGTH = re.compile(
     r"-?\d+(?:\.\d+)?\s*(?:pt|em|ex|cm|mm|in|bp|sp|pc|dd|cc|mu)\b"

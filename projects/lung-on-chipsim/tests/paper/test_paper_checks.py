@@ -393,3 +393,17 @@ def test_references_match_whole_dois_not_prefixes(tmp_path: Path) -> None:
     )
     messages = [f.message for f in checks.check_references(paper, repo)]
     assert len(messages) == 1 and "'prefix'" in messages[0]
+
+
+def test_numbers_checks_printed_arguments_of_exempt_commands(tmp_path: Path) -> None:
+    """CODE-2: only an exempt command's own reference arguments are skipped, not printed text
+    or a brace group that merely follows it."""
+    paper = _results(
+        tmp_path,
+        "\\href{https://x.org/2}{26 compounds}\n"
+        "\\scalebox{1}{99 rows}\n"
+        "\\cite{k} {42 rows}\n"
+        "\\href{https://x.org/v2}{the link} \\resizebox{0.5\\textwidth}{!}{x}\n"
+        "\\setlength{\\tabcolsep}{4pt} \\cite[p.~3]{k2} \\newcommand{\\x}[1]{#1}\n",
+    )
+    assert [f.line for f in checks.check_numbers(paper, _manifest())] == [1, 2, 3]
