@@ -153,12 +153,16 @@ findings:
 Severity: **blocking**: a claim the recorded run does not support, a misreported number or test, or a defect a
 venue's desk would reject on; **major**: a change a referee would require before acceptance; **minor**: everything
 else.
+A wording finding in text written by the locked generator (the prose macros in `paper/sections/generated_numbers.tex`
+and `generated_exploratory.tex`, for example `\resAmendFiveChange`) can only be `not_changed`, with the reason
+"locked generator output"; this is the lock working, not a missed fix. When it is blocking, K2 accepts it like any
+other `not_changed` blocking finding.
 
 `change_list.yaml`: `base: v0.6.3`, `changes: [{id: CH01, finding: F01, location, files: [...], commit: <sha>, before,
 after}]`. Every `finding` exists in the report; every `fixed` finding is referenced by a change; each commit is one
 finding's fix (PLAN task 3.2).
 
-`venues.yaml`: `shortlist` (≥5), each `{slug, name, domain, type, fit, fee, prior_publication: allows|forbids|not read,
+`venues.yaml`: `shortlist` (≥5), each `{slug, name, domains, type, fit, fee, prior_publication: allows|forbids|not read,
 prior_publication_source, preprint_policy, anonymised_copy_with_public_version: allows|forbids|not read|n/a,
 first_decision_time, next_deadline, indexing, blind: single|double|none, proof: {peer_review: <capture>,
 editorial_board: <capture>}}`, where a capture is `{url, captured_at, file, sha256}` as in C5; `excluded` (each
@@ -228,12 +232,12 @@ Each check below is a C9 rule or a test in C10, and the sealed suite tests the s
 ### R2: revision (C1, C2, the manuscript)
 - T2.1 No blocking or major finding is `open` at the end of phase 3; each is `fixed` (with `change_ids`) or `not_changed` (with a `reason`).
 - T2.2 `pytest tests/test_fill_v060_numbers.py tests/test_fill_v060_exploratory.py` passes, and `paper.pdf` builds; a change to either test file has its own change entry and no test function in it has fewer `assert` statements than at `v0.6.3`.
-- T2.3 Every change names a location, a finding, its files and its commit. Every commit in `v0.6.3..HEAD` that touches `paper/` or `tests/test_fill_v060_*.py` is listed in a change, and a listed commit touches only the files its entry names.
+- T2.3 Every change names a location, a finding, its files and its commit. The **manuscript source** is `paper/paper.tex`, `paper/sections/`, `paper/references.bib`, `paper/figures/`, `paper/tables/`, `tests/test_fill_v060_numbers.py` and `tests/test_fill_v060_exploratory.py`. Every commit in `v0.6.3..HEAD` that touches the manuscript source is listed in a change, and a listed commit touches only the files its entry names. Every other path is outside this rule by name: `paper/peer_review/` (the deliverables), `paper/SUBMISSION.md` (C12 and task 3.3), `paper/README.md`, `paper/arxiv.toml`, `paper/data/` and the archive files of C13; `paper/PREREGISTRATION.md` and the generated files are covered by the lock check (T2.4), not here. The three post-archive commits already in the range (`e680e642`, `f7175101`, `80f2944f`) touch only `paper/SUBMISSION.md` and pass.
 - T2.4 The lock check is clean.
 - T2.5 The deposit allow-list names the 0.6.3 record (Zenodo 24519260, Figshare base version 9), and a dry run in `tests/test_publish_deposit.py` targets a new version of 24519260 and Figshare version 10. On K2's go: the dry run, then the publish; `publish.state.v064.json` holds the new Zenodo and Figshare DOIs, and the archived `paper.pdf` md5 is the same on both. On a no-go: the reason is an approvals row and `receipt.yaml` names `manuscript_version: "0.6.3"`.
 
 ### R3: shortlist (C3)
-- T3.1 At least five `shortlist` venues count, and a venue counts only when every field is filled and both proof captures exist, their sha256 matches, and each URL's host is the venue's `domain` or a subdomain of it.
+- T3.1 At least five `shortlist` venues count, and a venue counts only when every field is filled and both proof captures exist, their sha256 matches, and each URL's host is one of the venue's `domains` or a subdomain of one. `domains` lists every host the venue publishes its own pages on (TMLR: `jmlr.org` for its policy and editorial-board pages, `openreview.net` for submissions), and only the venue's own hosts.
 - T3.2 A venue with a predatory signal is in `excluded` with its reason, never in `shortlist`.
 - T3.3 Each name in `recommended_by_author` is in `shortlist` or `excluded`.
 - T3.4 `chosen` names a shortlist slug and an approvals row that exists, or is a valid `stopped` (T0.1).

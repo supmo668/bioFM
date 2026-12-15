@@ -73,7 +73,7 @@ Resource preconditions: zenodo-token, figshare-token, tectonic
 - Closes: R2
 - Blocked by: 2.1
 - Files: `PR/change_list.yaml`, C9 rules T2.1 to T2.3.
-- Test first: an open major finding fails; a commit touching `paper/` that no change lists fails; a listed commit touching a file its entry does not name fails; a `fixed` finding with no change fails; a reproduction-test function with fewer asserts than at `v0.6.3` fails.
+- Test first: an open major finding fails; a commit touching the manuscript source (T2.3) that no change lists fails; a fixture commit touching only `paper/peer_review/`, only `paper/SUBMISSION.md`, only `paper/README.md`, only `paper/arxiv.toml` or only `paper/data/` passes with no change entry (one fixture each); the real range `v0.6.3..HEAD` with its three `SUBMISSION.md` commits passes; a listed commit touching a file its entry does not name fails; a `fixed` finding with no change fails; a reproduction-test function with fewer asserts than at `v0.6.3` fails.
 
 **3.2 Apply the fixes**
 - Closes: R2
