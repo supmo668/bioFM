@@ -20,7 +20,7 @@ author answers. Every test below passes or fails on a file in the repository.
 
 - AS1. Deliverables are YAML data files checked by one script, with a Markdown page rendered from each for people (decision D2). Nobody chose this format.
 - AS2. R1's reviewers are fresh agents that did not write the manuscript and do not read the earlier critique (`docs/REVIEWER_CRITIQUE.md`) until their findings are written. "Independent" in R1 is read as that.
-- AS3. The revised manuscript, when it differs from 0.6.3, is archive version `0.6.4`, built through the existing deposit pipeline (`scripts/publish/`) with a new state file `publish.state.v064.json`.
+- AS3. The revised manuscript, when it differs from 0.6.3, is archive version `0.6.4`: a new version of the 0.6.3 records (Zenodo 24519260, Figshare 32086920 version 9 → 10), with a new state file `publish.state.v064.json`. The existing pipeline cannot do this as it stands: `scripts/publish/submit_to_venues.py` allows only a new version of the 0.6.2 record (`ALLOWED_REVISIONS`, Zenodo 24518637, Figshare base version 8), and `tests/test_publish_deposit.py` pins those values. The allow-list moves to the 0.6.3 record in phase 3 (C13).
 - AS4. The R1 review runs at the same time as the venue choice (phase 1), not after it. The venue's own review criteria are added as a short addendum once the venue is chosen.
 - AS5. A dated capture for R5 is a copy of the page text in the repository with its URL, the capture time (UTC) and a sha256 of the saved file, plus a Wayback Machine snapshot link when one exists. The design does not trigger a new Wayback save (an outside write) without the author's go.
 - AS6. The citation log reads only open APIs (OpenAlex, DataCite, OpenCitations, Semantic Scholar, Crossref). Google Scholar figures come from the author's dated profile capture, or from the single public profile page that Google Scholar's robots rules allow.
@@ -98,23 +98,35 @@ All new files are under `projects/perturb-seq-eval/` unless noted. `PR/` below m
 | C10 | `tests/test_peer_review.py` | unit tests of C9 and C8 on fixtures; the sealed suite tests the same contract | quality gate | C9 |
 | C11 | `workstreams/perturb-seq-peer-review/approvals.md` (existing) | each card's answer as an approvals row (`tools/approval-log`) | R2 to R7 | cards |
 | C12 | `paper/SUBMISSION.md` (existing) | updated to point at C6 and the new archive version; no new runbook | R7 | C6 |
+| C13 | `scripts/publish/submit_to_venues.py` and `tests/test_publish_deposit.py` (existing) | the one permitted revision moves from the 0.6.2 record to the 0.6.3 record (Zenodo 24519260, Figshare base version 9); every other record stays refused | R2 | AS3 |
 
-The reproduction check (PVR term) is the existing suite: `tests/test_fill_v060_numbers.py`, plus the build of
-`paper.pdf` with tectonic. C9 adds a **lock check**: no change, against tag `v0.6.3`, under `paper/PREREGISTRATION.md`,
-`artifacts/v0.6.0/`, `configs/runs/` or `scripts/paper/fill_v060_numbers.py`.
+The reproduction check (PVR term) is the existing suite: `tests/test_fill_v060_numbers.py` and
+`tests/test_fill_v060_exploratory.py`, plus the build of `paper.pdf` with tectonic. C9 adds a **lock check**: no change,
+against tag `v0.6.3`, under `paper/PREREGISTRATION.md`, `artifacts/v0.6.0/`, `configs/runs/`,
+`scripts/paper/fill_v060_numbers.py`, `scripts/paper/fill_v060_exploratory.py`, `scripts/paper/make_v060_figures.py`,
+`paper/sections/generated_numbers.tex` or `paper/sections/generated_exploratory.tex`. The two reproduction tests also
+pin some prose wording, so R2 may have to edit them: any change to `tests/test_fill_v060_*.py` against `v0.6.3` needs
+its own `change_list` entry tied to a finding, and it may change an expected string but may not delete an assertion
+(C9 counts `assert` statements per test function; a lower count fails).
 
 ### Cards (raised by the CTO on CONA-146; the author answers)
 
 | Card | When raised | Asks | Answer recorded as |
 |---|---|---|---|
-| K1 venue | end of phase 1, target 2026-12-17 | choose one venue from C3; recommended outlets, optional; for TMLR or ICML: create the OpenReview account by 2026-12-31 | approvals row; `venues.yaml: chosen` |
-| K2 review answers + archive go | end of phase 3 | accept each "not changed" reason for a blocking finding; go or no-go to archive the revision as 0.6.4 (or, for a double-blind venue, archive after submission) | approvals rows; `review_report.yaml` `accepted_row` |
+| K1 venue | end of phase 1, target 2026-12-17 | choose one venue from C3; recommended outlets, optional; for TMLR or ICML: create the OpenReview account by 2026-12-31; for a double-blind venue: archive the revision before or after submission (Q2) | approvals rows; `venues.yaml: chosen`, `archive_timing` |
+| K1b ICML abstract | only if ICML is chosen, by 2027-01-07 | register the title and abstract on OpenReview by 2027-01-14 (the author's act) | approvals row |
+| K2 review answers + archive go | end of phase 3, by 2027-01-05 | accept each "not changed" reason for a blocking finding; go or no-go to archive the revision as 0.6.4 | approvals rows; `review_report.yaml` `accepted_row` |
 | K3 fee and submit | end of phase 4 | the fee (if any), then "Submitted" with the receipt | approvals row; `receipt.yaml` |
 | K4 preprint | after K2's archive (or K3, if K2 put the archive after submission) | "Posted" with link and date, or the reason it is not posted | approvals row; `preprint.yaml` |
 | K5 Scholar | with the first R8 entry | a dated capture of the author's Google Scholar profile | `citations.yaml` source `google_scholar` |
 
-The PVR's "No answer" rule applies to every card: unanswered after 14 days, the item is recorded `stopped: awaiting
-author` with the date and the delivery is reviewed on what is complete.
+The PVR's "No answer" rule covers the cards of R2, R3, R4, R6 and R7 (K1, K1b, K2, K3, K4), not K5: unanswered 14
+days after the card was raised, the item is recorded `stopped: {since, card, raised}` in place of the answer, and the
+delivery is reviewed on what is complete. An unanswered K5 leaves the `google_scholar` source `not read`.
+
+For ICML or ISMB the latest workable answers are: K1 by 2026-12-24 (the OpenReview account can take two weeks),
+the K1 archive-timing answer with it, and K2 by 2027-01-09. Packaging (phase 4) does not wait on K2: it starts from the
+applied fixes (task 3.2), and only the receipt waits on the archive when the archive comes first.
 
 ## Data & state
 
@@ -134,36 +146,44 @@ findings:
     status: open                # open | fixed | not_changed | out_of_scope
     change_ids: [CH03]          # required, non-empty, when status = fixed
     reason: "..."               # required when status = not_changed
-    accepted_row: 12            # required when status = not_changed and severity = blocking (R2, Goal 1)
+    accepted_row: 12            # required when status = not_changed and severity = blocking (R2, Goal 1),
+                                # unless `stopped` is set (No-answer rule)
     ticket: CONA-170            # required when status = out_of_scope
 ```
 Severity: **blocking**: a claim the recorded run does not support, a misreported number or test, or a defect a
 venue's desk would reject on; **major**: a change a referee would require before acceptance; **minor**: everything
 else.
 
-`change_list.yaml`: `base: v0.6.3`, `changes: [{id: CH01, finding: F01, location, before, after}]`. Every `finding`
-exists in the report; every `fixed` finding is referenced by a change.
+`change_list.yaml`: `base: v0.6.3`, `changes: [{id: CH01, finding: F01, location, files: [...], commit: <sha>, before,
+after}]`. Every `finding` exists in the report; every `fixed` finding is referenced by a change; each commit is one
+finding's fix (PLAN task 3.2).
 
-`venues.yaml`: `shortlist` (≥5), each `{slug, name, type, fit, fee, prior_publication_policy, preprint_policy,
-first_decision_time, next_deadline, indexing, blind: single|double|none, proof: {peer_review_url,
-editorial_board_url}}`; `excluded` (each `{name, reason}`); `recommended_by_author` (names, may be empty); `chosen:
-{slug, approvals_row, date}` or absent; `history` (a venue that desk-rejected or whose fee was declined, with the date
-and reason; R3's last line).
+`venues.yaml`: `shortlist` (≥5), each `{slug, name, domain, type, fit, fee, prior_publication: allows|forbids|not read,
+prior_publication_source, preprint_policy, anonymised_copy_with_public_version: allows|forbids|not read|n/a,
+first_decision_time, next_deadline, indexing, blind: single|double|none, proof: {peer_review: <capture>,
+editorial_board: <capture>}}`, where a capture is `{url, captured_at, file, sha256}` as in C5; `excluded` (each
+`{name, reason}`); `recommended_by_author` (names, may be empty); `chosen: {slug, approvals_row, date}` or `chosen:
+{stopped: ...}` or absent; `archive_timing: before|after` (double-blind only, from K1); `history` (a venue that
+desk-rejected or whose fee was declined, with the date and reason; R3's last line).
 
 `evidence/<slug>/index.yaml`: `items: [{kind: policy|board|receipt|editor|review|decision|other, source_url,
 captured_at, file, sha256, wayback_url?}]`. `file` exists and its sha256 matches.
 
-`preprint.yaml`: `{server, reason, standing_row, archive_version, status: proposed|posted|not_posted, url?, date?,
-zenodo_links_to_preprint: bool?, preprint_links_to_zenodo: bool?, not_posted_reason?}`.
+`preprint.yaml`: `{server, reason, standing_row, archive_version, status: proposed|posted|not_posted|stopped, url?,
+doi?, date?, zenodo_related_identifiers_file?, preprint_page_capture?, not_posted_reason?}`. The two evidence files are
+the Zenodo record's `related_identifiers`, read from its API, and a capture of the preprint page.
+
+`package/<slug>/receipt.yaml`: `{manuscript_number, date, manuscript_version: "0.6.4"|"0.6.3", evidence_item}`.
 
 `citations.yaml`: `tracked: [{key, title, dois: [...]}]` (the Perturb-seq paper with its concept DOI, every version
-DOI and the Figshare DOIs); `entries: [{month: YYYY-MM, paper, made_at, sources: [{source, count | "not read",
-verify_url, capture_file?}]}]`.
+DOI and the Figshare DOIs); `entries: [{month: YYYY-MM, paper, made_at, partial?: true, sources: [{source, count |
+"not read", verify_url, capture_file?}]}]`.
 
-**Invariants** (all in C9): the lock check is clean; no file under `PR/` names the Caltech paper (R6); exactly one
-`preprint.yaml`, with one `server` (R7); `chosen` names a `shortlist` slug; every `not_changed` blocking finding has
-an `accepted_row` that exists in `approvals.md`; one entry per tracked paper per calendar month from 2026-12 through the
-delivery month.
+**Invariants** (all in C9): the lock check is clean; the only tracked paper and the only manuscript any review,
+change, package or preprint file names is the Perturb-seq paper (R6); exactly one `preprint.yaml`, with one `server`
+(R7); `chosen` names a `shortlist` slug; every `not_changed` blocking finding has an `accepted_row` that exists in
+`approvals.md`, or a valid `stopped`; one entry per tracked paper per calendar month from 2026-12 through the delivery
+month.
 
 State lives only in these files and the approvals log. The deposit state is the pipeline's own state file.
 
@@ -179,23 +199,26 @@ State lives only in these files and the approvals log. The deposit state is the 
 | A venue page cannot be read | the field says `not read`; a venue with an unread proof link cannot be `chosen` |
 | A citation source fails or rate-limits | that source is `not read` for that entry; the run does not retry more than three times |
 | The anonymised PDF still names the author or a self-link | C9 fails; the package is not handed to the author |
-| A card is unanswered after 14 days | `stopped: awaiting author` with the date (PVR "No answer") |
+| A card of R2, R3, R4, R6 or R7 is unanswered after 14 days | `stopped` with the date (PVR "No answer"); the checks accept it in place of the answer (T0.1) |
 | No arXiv endorser in 14 days | the standing fallback (D5): Research Square, after the author reads its terms |
 
 ## Per-requirement spec
 
 Each check below is a C9 rule or a test in C10, and the sealed suite tests the same contract.
 
+### All cards
+- T0.1 A `stopped` item passes only with `card`, `raised` and `since`, where `since` is at least 14 days after `raised`, and only on a K1, K1b, K2, K3 or K4 field; `check.py all` then accepts it in place of the answer.
+
 | Req | Components | Decisions | Cards | Phase |
 |---|---|---|---|---|
 | R1 | C1, C9 | D1, D2, Q4 | none | 1–2 |
-| R2 | C1, C2, C9, manuscript | D2, D3, Q2, Q6 | K2 | 3 |
+| R2 | C1, C2, C9, C13, manuscript | D2, D3, Q2, Q6 | K2 | 3 |
 | R3 | C3, C9 | D1, D2, Q7, Q4 | K1 | 1 |
-| R4 | C4, C7, C9 | D2, D4, Q7 | K3 | 4 |
+| R4 | C4, C7, C9 | D2, D4, Q7, Q2 | K1b, K3 | 4 |
 | R5 | C5, C9 | D2, Q5 | K3 | 4 |
 | R6 | C9 | none | none (row 6) | 1 |
 | R7 | C6, C12, C9 | D5, Q2, Q3 | K4 | 5 |
-| R8 | C8, C9 | D2 | K5 | 1, 5 |
+| R8 | C8, C9 | D2 | K5 | 2, 5 |
 
 ### R1: review report (C1)
 - T1.1 `check.py review` fails unless all five sections are listed and each has at least one finding or an explicit `none_found: true`.
@@ -204,23 +227,26 @@ Each check below is a C9 rule or a test in C10, and the sealed suite tests the s
 
 ### R2: revision (C1, C2, the manuscript)
 - T2.1 No blocking or major finding is `open` at the end of phase 3; each is `fixed` (with `change_ids`) or `not_changed` (with a `reason`).
-- T2.2 `pytest tests/test_fill_v060_numbers.py` passes, and `paper.pdf` builds.
-- T2.3 Every change in `change_list.yaml` names a location and a finding; a diff of `paper/` against `v0.6.3` with no change entry fails.
+- T2.2 `pytest tests/test_fill_v060_numbers.py tests/test_fill_v060_exploratory.py` passes, and `paper.pdf` builds; a change to either test file has its own change entry and no test function in it has fewer `assert` statements than at `v0.6.3`.
+- T2.3 Every change names a location, a finding, its files and its commit. Every commit in `v0.6.3..HEAD` that touches `paper/` or `tests/test_fill_v060_*.py` is listed in a change, and a listed commit touches only the files its entry names.
 - T2.4 The lock check is clean.
-- T2.5 On K2's go: the dry run, then the publish, through `scripts/publish/`; `publish.state.v064.json` holds the new Zenodo and Figshare DOIs, and the archived `paper.pdf` md5 is the same on both. On a no-go: the reason is an approvals row and `venues.yaml`/C4 name 0.6.3.
+- T2.5 The deposit allow-list names the 0.6.3 record (Zenodo 24519260, Figshare base version 9), and a dry run in `tests/test_publish_deposit.py` targets a new version of 24519260 and Figshare version 10. On K2's go: the dry run, then the publish; `publish.state.v064.json` holds the new Zenodo and Figshare DOIs, and the archived `paper.pdf` md5 is the same on both. On a no-go: the reason is an approvals row and `receipt.yaml` names `manuscript_version: "0.6.3"`.
 
 ### R3: shortlist (C3)
-- T3.1 At least five `shortlist` venues, each with every field and both proof URLs.
+- T3.1 At least five `shortlist` venues count, and a venue counts only when every field is filled and both proof captures exist, their sha256 matches, and each URL's host is the venue's `domain` or a subdomain of it.
 - T3.2 A venue with a predatory signal is in `excluded` with its reason, never in `shortlist`.
 - T3.3 Each name in `recommended_by_author` is in `shortlist` or `excluded`.
-- T3.4 `chosen` names a shortlist slug and an approvals row that exists.
-- T3.5 A double-blind venue is in `shortlist` only if its `preprint_policy` records that it accepts an anonymised copy while a named version is public; otherwise it is excluded with that reason.
+- T3.4 `chosen` names a shortlist slug and an approvals row that exists, or is a valid `stopped` (T0.1).
+- T3.4b `chosen` fails if any field of that venue is `not read`.
+- T3.5 A double-blind venue is in `shortlist` only with `anonymised_copy_with_public_version: allows`; otherwise it is excluded with that reason.
+- T3.6 A venue is in `shortlist` only with `prior_publication: allows` and a `prior_publication_source` URL; `forbids` or `not read` puts it in `excluded` with that reason.
 
 ### R4: package (C4, C7)
 - T4.1 The package directory has the manuscript PDF in the venue's format, `cover_letter.md`, `statements.yaml` (data and code availability, prior versions with their DOIs, pre-registration, language-model assistance, competing interests: all five keys non-empty) and `form_guide.md`.
 - T4.2 `checklist.yaml` lists each author-guideline item with its source URL and `met: true`; any `false` fails.
 - T4.3 For a double-blind venue, the anonymised PDF's text and metadata contain none of: the author's name, ORCID, affiliation, GitHub handle, repository URL, or any of the paper's Zenodo or Figshare DOIs.
-- T4.4 After K3: `receipt.yaml` holds the manuscript number, the date and a capture file in C5.
+- T4.4 After K3: `receipt.yaml` holds the manuscript number, the date, the `manuscript_version` and an evidence item in C5.
+- T4.5 Archive before submit: with `manuscript_version: "0.6.4"`, the receipt date is on or after the publish date in `publish.state.v064.json`, unless `archive_timing: after`, an approvals row records it and the chosen venue is double-blind. With `"0.6.3"`, a K2 no-go approvals row exists.
 
 ### R5: evidence (C5)
 - T5.1 The chosen venue's index holds one `policy` and one `board` item, each with its URL, capture time and a file whose sha256 matches.
@@ -228,16 +254,16 @@ Each check below is a C9 rule or a test in C10, and the sealed suite tests the s
 
 ### R6: Caltech paper left out
 - T6.1 Approvals row 6 exists with its date and card id.
-- T6.2 No file under `PR/` or in the package mentions "Caltech" (case-insensitive).
+- T6.2 `citations.yaml` tracks only the Perturb-seq paper's key and DOIs; `review_report.yaml`, `change_list.yaml`, `preprint.yaml` and every `receipt.yaml` name only the Perturb-seq manuscript (its title or one of its DOIs) as their subject. Captured venue pages under `PR/evidence/` are not scanned (a board page may list Caltech members).
 
 ### R7: preprint (C6, C12)
 - T7.1 `preprint.yaml` names one server, its reason and the standing row.
-- T7.2 `status: posted` requires `url`, `date`, and both cross-link flags `true`; `not_posted` requires a `not_posted_reason`.
+- T7.2 `status: posted` requires `url`, `date`, a `zenodo_related_identifiers_file` that holds the preprint's URL or DOI, and a `preprint_page_capture` that holds the Zenodo concept DOI `10.5281/zenodo.19716140`; `not_posted` requires a `not_posted_reason`.
 - T7.3 Only one `preprint.yaml` exists, with one `server`.
 
 ### R8: citation log (C8)
-- T8.1 `tracked` lists the Perturb-seq paper with its concept DOI and all version DOIs.
-- T8.2 One entry per tracked paper for each calendar month from 2026-12 to the delivery month; each source has a count or `not read`, and a `verify_url`.
+- T8.1 `tracked` lists the Perturb-seq paper with its Zenodo concept DOI, every Zenodo version DOI and the Figshare DOIs.
+- T8.2 One entry per tracked paper for each calendar month from 2026-12 to the delivery month; `made_at` is on or after the month's last day, except in the delivery month, whose entry is `partial: true`; each source has a count or `not read`, and a `verify_url`.
 - T8.3 A `google_scholar` count requires a `capture_file`.
 - T8.4 `citations.py collect` with a source that fails (fixture) writes `not read` for it and exits 0.
 
@@ -245,14 +271,14 @@ Each check below is a C9 rule or a test in C10, and the sealed suite tests the s
 
 | Phase | Requirements | Target end | Card |
 |---|---|---|---|
-| 1 Venue choice and review start | R3, R6, R8 (December entry), R1 started | 2026-12-17 | K1, K5 |
-| 2 Review report | R1 (with the chosen venue's addendum) | 2026-12-22 | none |
+| 1 Venue choice and review start | R3, R6, R1 started | 2026-12-17 | K1, K5 |
+| 2 Review report | R1; the venue addendum once K1 is answered; R8 December entry on 2026-12-31 | 2026-12-31 | K1b (ICML only) |
 | 3 Revision and archive | R2 | 2027-01-05 | K2 |
 | 4 Package and evidence | R4, R5 | 2027-01-09 (ICML abstract 2027-01-14, paper 2027-01-22) | K3 |
 | 5 Preprint and close | R7, R8 (January entry), delivery | after K3 | K4 |
 
 For a rolling venue (TMLR, PLOS ONE, Scientific Reports) these dates are targets. For ICML or ISMB they hold; the
-ICML abstract can be registered by the author before the package is final.
+ICML abstract is registered by the author on card K1b before the package is final.
 
 ## Resource requirements
 
@@ -272,7 +298,7 @@ ICML abstract can be registered by the author before the package is final.
 ## Open questions
 
 - Q7. Which venue does the author choose? · Options: TMLR / ICML 2027 / PLOS ONE / ISMB-ECCB 2027 / Scientific Reports · Recommended: TMLR (no fee, rolling, judges whether claims are supported, preprints allowed) · Blocks: R4, R5, R7 · Due: 2026-12-17
-- Q2. For a double-blind venue, archive 0.6.4 before or after submission? · Options: before / after · Recommended: before (the preprint and the submission stay identical in content) · Blocks: R2, R7 · Due: 2027-01-05
+- Q2. For a double-blind venue, archive 0.6.4 before or after submission (asked on K1)? · Options: before / after · Recommended: before (the preprint and the submission stay identical in content) · Blocks: R2, R4, R7 · Due: 2026-12-24
 - Q3. Keep the standing preprint ruling (arXiv by endorsement, then Research Square)? · Options: keep row 34 / Research Square now · Recommended: Research Square now, unless the author already has an endorsement request out: the repository records no request, so row 34's 14-day clock has not started on record, and waiting for an endorser delays R7 by up to 14 days · Blocks: R7 · Due: 2027-01-09
 - Q4. Accept the deliverable format (YAML data plus a checker, D2) and the review independence rule (AS2)? · Options: accept / free pages · Recommended: accept · Blocks: R1, R3 · Due: 2026-12-17
 - Q5. May the agent trigger a Wayback Machine save of the venue's policy and board pages (an outside write) for R5? · Options: yes / local capture only · Recommended: yes · Blocks: R5 · Due: 2027-01-09
