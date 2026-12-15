@@ -11,3 +11,7 @@
 | 5 | 2026-12-15 | Found by: specification | assumed | Agent · assumed | unconfirmed — on the L0's Decisions needed |  |
 | 6 | 2026-12-15 | Q1: the Caltech paper is left out of this ticket; it is not reviewed or submitted until the author opens a ticket for it | principal | Human | quote: "Leave it out for now"; session: paperclip interaction eebb5707-133c-41a6-b340-e9f9fab9f8e4 on CONA-146 |  |
 | 7 | 2026-12-15 | PVR approved | principal | Human | quote: "accepted (Approve)"; session: paperclip interaction 17b22e9c-7d51-4e78-8090-4fb589654b67 on CONA-146 |  |
+| 8 | 2026-12-15 | D1: the venue choice (R3) and the review (R1) run together in phase 1, so the venue card reaches the author by 2026-12-17; revision, package and preprint follow (AND.md) | assumed | Agent · assumed | unconfirmed — on the L0's Decisions needed |  |
+| 9 | 2026-12-15 | D2: each deliverable is one YAML data file checked by one script and rendered to Markdown (AND.md) | assumed | Agent · assumed | unconfirmed — on the L0's Decisions needed |  |
+| 10 | 2026-12-15 | D3: the manuscript changes in place in projects/perturb-seq-eval/paper/, the source the 0.6.3 archive was built from (AND.md) | assumed | Agent · assumed | unconfirmed — on the L0's Decisions needed |  |
+| 11 | 2026-12-15 | D4: a double-blind copy is built from the same source with an anon switch and checked on the built PDF (AND.md) | assumed | Agent · assumed | unconfirmed — on the L0's Decisions needed |  |
