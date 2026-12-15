@@ -126,9 +126,16 @@ def test_r6_generated_files_use_unix_line_ends_and_no_timestamp(generated):
         assert not re.search(r"\b20\d\d-\d\d-\d\d[T ]\d\d:\d\d", text), rel
 
 
-def test_r6_generate_matches_the_pure_functions(generated, manifest, rows):
+def test_r6_generate_matches_the_pure_functions(generated, manifest, rows, facts):
+    # R6 / A&D §5. The design fixes the written adjudication table's content (counts side by
+    # side, each verdict's source class), not which function adds the per-verdict source rows
+    # (approvals row 6), so that file is checked for content, the other three for equality.
     out, _ = generated
-    assert (out / ADJUDICATION_TABLE).read_text() == adjudication_table(manifest)
+    adj = (out / ADJUDICATION_TABLE).read_text()
+    nums = integers_in(expand_macros(adj, manifest))
+    for label in ("yes", "no", "unknown"):
+        assert facts.combined[label] in nums, label
+        assert facts.literature_only[label] in nums, label
     assert (out / EVIDENCE_BAR_TABLE).read_text() == evidence_bar_table(rows)
     assert (out / ADJUDICATION_FIGURE).read_text() == adjudication_figure(manifest)
     assert (out / EVIDENCE_BAR_FIGURE).read_text() == evidence_bar_figure(rows)
@@ -159,8 +166,11 @@ def test_r6_adjudication_table_shows_literature_only_counts_beside(manifest, fac
     assert facts.literature_only["unknown"] in nums and facts.combined["unknown"] in nums
 
 
-def test_r6_adjudication_table_names_both_source_classes(manifest, facts):
-    text = adjudication_table(manifest)
+def test_r6_adjudication_table_names_both_source_classes(generated, facts):
+    # Revised U-006 / approvals row 6: the adjudication-outcome table the generate command writes
+    # names each verdict's source class (literature DOI or FDA review NDA id).
+    out, _ = generated
+    text = (out / ADJUDICATION_TABLE).read_text()
     assert re.search(r"literature", text, re.IGNORECASE)
     assert re.search(r"FDA|NDA", text)
     assert facts.nda_ids, "the CSV carries regulatory rows"
