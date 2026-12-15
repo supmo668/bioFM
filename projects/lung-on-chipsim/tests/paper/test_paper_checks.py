@@ -376,3 +376,20 @@ def test_bundle_names_every_missing_field(tmp_path: Path) -> None:
 def test_the_paper_passes_its_own_check() -> None:
     findings = checks.run_all(PAPER, REPO_ROOT, "HEAD")
     assert findings == [], "\n".join(map(str, findings))
+
+
+# ------------------------------------------------------------------ QG findings (HACA-414 pr-prep)
+
+
+def test_references_match_whole_dois_not_prefixes(tmp_path: Path) -> None:
+    """CODE-4: a truncated bibliography DOI must not pass because it prefixes a real one."""
+    repo = tmp_path / "repo"
+    for rel in checks.EVIDENCE_FILES:
+        _write(repo / rel, "see https://doi.org/10.1000/Known.12345).\n")
+    paper = tmp_path / "paper"
+    _write(
+        paper / "references.bib",
+        "@article{whole, doi = {10.1000/KNOWN.12345}}\n@article{prefix, doi = {10.1000/known.1}}\n",
+    )
+    messages = [f.message for f in checks.check_references(paper, repo)]
+    assert len(messages) == 1 and "'prefix'" in messages[0]

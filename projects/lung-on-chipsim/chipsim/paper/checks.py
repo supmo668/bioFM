@@ -237,6 +237,18 @@ def normalise_doi(doi: str) -> str:
     return doi.strip()
 
 
+#: A DOI as written in running text; trailing sentence punctuation is trimmed afterwards.
+_DOI_IN_TEXT = re.compile(r"\b10\.\d{4,9}/[^\s\"'<>`{}|\\]+")
+
+
+def evidence_dois(text: str) -> frozenset[str]:
+    """Every DOI written in ``text``, normalised, as whole tokens (a bib DOI must equal one of
+    them, never merely prefix one)."""
+    return frozenset(
+        normalise_doi(m.group(0)).rstrip(".,;:)]") for m in _DOI_IN_TEXT.finditer(text)
+    )
+
+
 def parse_bib(text: str) -> dict[str, tuple[int, str | None]]:
     """``key -> (line, doi or None)`` for every entry (``@comment``/``@string`` skipped)."""
     entries: dict[str, tuple[int, str | None]] = {}
@@ -264,8 +276,8 @@ def check_references(paper_dir: Path, repo_root: Path) -> list[Finding]:
         if not path.is_file():
             findings.append(Finding("references", rel, None, "evidence file is missing"))
             continue
-        evidence_parts.append(path.read_text(encoding="utf-8").casefold())
-    evidence = "\n".join(evidence_parts)
+        evidence_parts.append(path.read_text(encoding="utf-8"))
+    evidence = evidence_dois("\n".join(evidence_parts))
 
     bib_path = paper_dir / "references.bib"
     entries: dict[str, tuple[int, str | None]] = {}
