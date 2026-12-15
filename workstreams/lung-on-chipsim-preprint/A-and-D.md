@@ -238,3 +238,12 @@ Recorded by the worktree agent while building U-001..U-009; each is for the CTO 
 - **D7 — author line.** `CITATION.cff` and the title page carry the principal only (PVR A8), with
   the name and ORCID from `projects/perturb-seq-eval/CITATION.cff` and no affiliation, for the author
   of record to confirm at ratification.
+
+**CTO ruling (HACA-414, 2026-12-15).** D1 to D7 accepted. D2 admits only the one blob transition
+the board ruled on card 85fa7539 (approvals row 6). D7 stays as written; the author of record
+confirms it at the delivery review. **D1 was not the cause of the two U-006 failures.** HACA-413
+found that the two failing `generate` tests over-specified: they required the written
+adjudication table to equal a manifest-only call, which §5 and the revised U-006 do not fix. The
+design fixes the content of the file `generate` writes, and the build already met it. The suite
+was corrected (`a210c34`) with no code change. After that suite was merged, the referee reported
+171/171 (paper/generate 25/25), and U-006 closed with attempts unchanged at 3.

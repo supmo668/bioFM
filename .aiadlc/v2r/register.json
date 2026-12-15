@@ -78,11 +78,11 @@
       "category": "paper/generate",
       "sealed_test": "projects/lung-on-chipsim/tests/sealed/test_u006_generate.py",
       "stub": "projects/lung-on-chipsim/chipsim/paper/generate.py, chipsim/paper/ledgers.py:evidence_bar_rows",
-      "state": "halted",
+      "state": "closed",
       "revised": "2026-12-08, decision card 85fa7539 (HACA-158); approvals row 6",
       "attempts": 3,
-      "referee": "23/25 in category paper/generate (tools/referee run --module lung-on-chipsim, 2026-12-10, HACA-414)",
-      "halt_reason": "max_attempts (3) reached with 2 of 25 sealed tests failing; stopped per the ratified ceiling (approvals row 5); CTO decides"
+      "referee": "25/25 in category paper/generate; suite 171/171 (tools/referee run --module lung-on-chipsim, 2026-12-15, HACA-414, after merging the HACA-413 corrected sealed suite @ a210c34 at 03e0c5d)",
+      "closure": "no fourth build attempt: HACA-413 found the 2 failing generate tests over-specified (not D1) and corrected the suite; CTO direction on HACA-414 2026-12-15. Closed on the referee pass at 03e0c5d with attempts unchanged at 3. Recorded by hand because tools/register close accepts only a claimed unit."
     },
     {
       "id": "U-007",
