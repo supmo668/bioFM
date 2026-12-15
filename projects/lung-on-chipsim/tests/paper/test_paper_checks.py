@@ -407,3 +407,16 @@ def test_numbers_checks_printed_arguments_of_exempt_commands(tmp_path: Path) -> 
         "\\setlength{\\tabcolsep}{4pt} \\cite[p.~3]{k2} \\newcommand{\\x}[1]{#1}\n",
     )
     assert [f.line for f in checks.check_numbers(paper, _manifest())] == [1, 2, 3]
+
+
+def test_classify_status_reads_negated_ratification_as_unratified() -> None:
+    """CODE-3: ratification is never implied, including by a negated RATIFIED/RULED."""
+    for status in (
+        "DRAFTED, not ratified",
+        "pending ratification; NOT YET RULED",
+        "awaiting RULED decision",
+        "never ratified",
+    ):
+        assert classify_status(status) == "unratified", status
+    assert classify_status("UNRATIFIED, EXCEPT one row, which is RULED") == "partly_ratified"
+    assert classify_status("RULED at row 6; not superseded") == "ratified"

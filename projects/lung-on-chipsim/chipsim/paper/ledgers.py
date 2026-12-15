@@ -106,16 +106,24 @@ def _front_matter(path: Path) -> dict[str, str]:
     return {k: " ".join(v).strip() for k, v in out.items()}
 
 
+#: A negated ``RATIFIED``/``RULED`` ("not ratified", "NOT YET RULED", "awaiting RULED decision")
+#: is no ratification; it is removed before the positive words are looked for.
+_NEGATED_RATIFICATION = re.compile(
+    r"\b(?:NOT|NO|NEVER|PENDING|AWAITING|YET\s+TO\s+BE)\b(?:\s+YET)?(?:\s+BEEN)?\s+(?:RATIFIED|RULED)\b"
+)
+
+
 def classify_status(status: str) -> Ratification:
     """Read a ledger's own ``status`` text into one of three states.
 
     ``UNRATIFIED`` alone is unratified; ``UNRATIFIED`` beside a ``RATIFIED``/``RULED`` part is
     partly ratified; a ``RATIFIED`` or ``RULED`` status with no unratified part is ratified.
-    A status naming neither (``DRAFTED``, say) is unratified: ratification is never implied.
+    A status naming neither (``DRAFTED``, say) is unratified: ratification is never implied, and a
+    negated ``RATIFIED``/``RULED`` (``not ratified``, ``NOT YET RULED``) counts as neither.
     """
     upper = " ".join(status.split()).upper()
     has_unratified = "UNRATIFIED" in upper
-    rest = upper.replace("UNRATIFIED", "")
+    rest = _NEGATED_RATIFICATION.sub(" ", upper.replace("UNRATIFIED", ""))
     has_ratified = bool(re.search(r"\bRATIFIED\b|\bRULED\b", rest))
     if has_unratified and has_ratified:
         return "partly_ratified"
