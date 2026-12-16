@@ -71,7 +71,7 @@ class _Zenodo:
                 "id": f"f-{name}",
                 "filename": name,
                 "filesize": len(raw),
-                "checksum": hashlib.md5(raw).hexdigest(),  # noqa: S324 - Zenodo lists MD5
+                "checksum": hashlib.md5(raw).hexdigest(),
                 "links": {
                     "self": f"{self.base}/deposit/depositions/{DEP}/files/f-{name}",
                     "download": f"{self.base}/records/{DEP}/draft/files/{name}/content",
@@ -99,7 +99,7 @@ class _Zenodo:
                 return _Resp(status=500)
             raw = body if isinstance(body, bytes) else b""
             self.files[name] = raw
-            return _Resp({"key": name, "checksum": "md5:" + hashlib.md5(raw).hexdigest()})  # noqa: S324
+            return _Resp({"key": name, "checksum": "md5:" + hashlib.md5(raw).hexdigest()})
         if method == "POST" and url == f"{dep}/actions/publish":
             self.state = "done"
             return _Resp(
