@@ -179,12 +179,13 @@ could plant a forged pass).
   `<module>/.referee.XXXXXXXX/` (the plugin under a per-run module name), writes its own
   `pytest.ini`, and runs `uv run --frozen --no-sync pytest` with `--confcutdir` = the stage,
   `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`, and `PYTEST_ADDOPTS` / `PYTEST_PLUGINS` / `PYTHONPATH`
-  dropped. The branch's project is installed first (`uv sync --frozen`), before anything is
-  checked or staged and before the results file exists. The runner's git reads ignore replace refs
-  (`GIT_NO_REPLACE_OBJECTS=1`). After the install, `tests/fixtures` and the staged suite must
-  equal the sealed commit's byte for byte (raw blobs, regular files only, no `.gitattributes`,
-  so an `export-ignore` the install step writes cannot drop a test), and the helpers are read with
-  `git cat-file blob`; otherwise the run is refused. A `_referee/` helper that is missing, a
+  dropped. The runner first lists what it trusts from the sealed commit (the fixtures, the suite
+  without `_referee/`, the two helpers' blob ids), then installs the branch's project
+  (`uv sync --frozen`), before anything is staged and before the results file exists. Its git
+  reads ignore replace refs (`GIT_NO_REPLACE_OBJECTS=1`). After the install, `tests/fixtures`, the
+  staged suite and the staged helpers must equal those listings byte for byte (raw blobs, regular
+  files only, no `.gitattributes`), so an `export-ignore` or a rewritten object the install step
+  leaves in `.git` cannot drop a test; otherwise the run is refused. A `_referee/` helper that is missing, a
   symlink, or not in a real directory is `RESULT fail referee-setup`; there is no fallback to
   `scripts/` or `tests/conftest.py`.
 - The plugin appends `PLAN <n>` once after collection and exactly one

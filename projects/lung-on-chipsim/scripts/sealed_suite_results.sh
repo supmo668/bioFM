@@ -35,16 +35,17 @@
 #     PYTEST_ADDOPTS / PYTEST_PLUGINS / PYTHONPATH from the environment are dropped;
 #   - results are read from a file the trusted plugin writes, not from pytest's stdout, so a
 #     `RESULT pass` line printed by anything else is discarded;
-#   - the branch's project is installed (`uv sync`, which runs its build backend and hooks) first,
-#     before anything is checked or staged, before the results file exists and without its name in
-#     the environment; pytest then runs with --no-sync;
+#   - everything trusted from <commit> (fixtures, suite, helper blob ids) is listed first; then the
+#     branch's project is installed (`uv sync`, which runs its build backend and hooks), before
+#     anything is staged, before the results file exists and without its name in the environment;
+#     pytest then runs with --no-sync;
 #   - this script's own git reads ignore replace refs (GIT_NO_REPLACE_OBJECTS=1), so a ref the
 #     install step plants cannot change what it reads from <commit>. The `git show` in agency.yaml
 #     that reads THIS file runs before that export and still honours them (see NOT CLOSED);
-#   - the fixtures and the staged suite are compared with <commit>'s blobs as raw bytes
-#     (`git hash-object --no-filters`), after the install step, so attributes it writes
-#     ($GIT_DIR/info/attributes: export-ignore, export-subst, eol) cannot drop or rewrite a test
-#     or a fixture; the helpers are read with `git cat-file blob`, which applies none;
+#   - after the install step, the fixtures, the staged suite and the staged helpers are compared
+#     as raw bytes (`git hash-object --no-filters`) with those listings, so what it writes into
+#     the checkout or .git (export-ignore, export-subst or eol attributes; objects rewritten under
+#     their old ids) cannot drop or rewrite a test, a helper or a fixture;
 #   - a pytest exit code of 3 or more (an internal error, e.g. the plugin could not write) is a
 #     setup failure, so a results file someone else filled is never reported.
 #
@@ -53,7 +54,8 @@
 # plugin; this runner does not defend against an implementation written to tamper with pytest
 # from the inside. That is the reviewer's to catch, not the referee's. The same holds for code the
 # install step runs (a build hook can leave a process behind), and for a process sharing the
-# checkout's .git (its config, hooks and object store decide what `git fetch origin` brings back).
+# checkout's .git (its config, hooks and object store decide what `git fetch origin` brings back;
+# an object a previous run's install step rewrote is already in the store when this run lists).
 #
 # NOT CLOSED HERE (HACA-498 review, R1; plugin change AIR-4491): tools/referee reads this command
 # line from agency.yaml in the checkout it referees, i.e. from the branch under test, and evals it.
@@ -113,7 +115,8 @@ regular_blob "$referee_rel/tests_conftest.py" || setup_fail
 # disk. Raw content, not `git diff` or a checkout: those apply .gitattributes (the branch's, or
 # $GIT_DIR/info/attributes, which code run by the install step can write), so bytes the tests read
 # could differ while git calls them equal. Only regular files count: a tree entry that is not a
-# regular blob, or a disk entry that is neither a regular file nor a directory, fails.
+# regular blob, or a disk entry that is neither a regular file nor a directory, fails, and so does
+# any entry `find` or `git hash-object` cannot read (an unreadable directory cannot hide a file).
 tree_listing() {
   t="$(git -C "$top" -c core.quotePath=false ls-tree -r --full-tree "$1")" || return 1
   printf '%s\n' "$t" | awk -F '\t' 'NF { split($1, a, " ");
@@ -122,35 +125,53 @@ tree_listing() {
 }
 dir_listing() {
   [ -d "$1" ] && [ ! -L "$1" ] || return 1
-  [ -z "$(cd "$1" && find . ! -type d ! -type f)" ] || return 1
-  (cd "$1" && find . -type f | while IFS= read -r f; do
-    h="$(git hash-object --no-filters -- "$f")" || exit 1
-    printf '%s\t%s\n' "$h" "${f#./}"
-  done) | LC_ALL=C sort
+  odd="$(cd "$1" && find . ! -type d ! -type f)" || return 1
+  [ -z "$odd" ] || return 1
+  names="$(cd "$1" && find . -type f)" || return 1
+  out=""
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    h="$(cd "$1" && git hash-object --no-filters -- "$f")" || return 1
+    out="$out$h	${f#./}
+"
+  done <<EOF
+$names
+EOF
+  printf '%s' "$out" | LC_ALL=C sort
 }
 
-# Install the branch's locked environment FIRST, before anything is checked or staged and without
+# Everything the run trusts from <commit> is listed BEFORE the install step, from the object store
+# as it stands then: the fixtures, the sealed suite (without _referee/) and the two helpers' blob
+# ids. The install step can rewrite .git (attributes, config, even loose objects under their old
+# ids), so nothing read from <commit> after it is believed until it matches these.
+fixtures="$module_rel/tests/fixtures"
+want_fixtures=""
+if git -C "$top" cat-file -e "$rev:$fixtures" 2>/dev/null; then
+  want_fixtures="$(tree_listing "$rev:$fixtures")" || setup_fail
+fi
+want_sealed="$(tree_listing "$rev:$module_rel/tests/sealed")" || setup_fail
+want_sealed="$(printf '%s\n' "$want_sealed" | awk -F '\t' 'NF && index($2, "_referee/") != 1')"
+[ -n "$want_sealed" ] || setup_fail
+conftest_blob="$(git -C "$top" rev-parse --verify -q "$rev:$referee_rel/tests_conftest.py")" \
+  || setup_fail
+plugin_blob="$(git -C "$top" rev-parse --verify -q "$rev:$referee_rel/referee_plugin.py")" \
+  || setup_fail
+
+# Install the branch's locked environment next, before anything is staged and without
 # REFEREE_RESULTS_FILE: installing the project runs the branch's build backend and hooks, which
-# must have nothing to write a forged result into, and whatever they change in the checkout or its
-# .git is caught by the checks after it. pytest then runs with --no-sync.
+# must have nothing to write a forged result into. pytest then runs with --no-sync.
 env -u PYTEST_ADDOPTS -u PYTEST_PLUGINS -u PYTHONPATH -u REFEREE_RESULTS_FILE \
   uv sync --frozen --all-extras >/dev/null 2>&1 </dev/null || setup_fail
 
 # The shared conftest (from <commit>'s _referee/tests_conftest.py) reads its fixtures from
 # <module>/tests/fixtures, which is the branch's copy. A sealed test may compare against that data,
-# so it must be <commit>'s byte for byte: the same regular files with the same raw content, and no
-# extra file (ignored ones included). Checked after the install step, so a build hook cannot
-# rewrite it in between.
-fixtures="$module_rel/tests/fixtures"
-want=""
-if git -C "$top" cat-file -e "$rev:$fixtures" 2>/dev/null; then
-  want="$(tree_listing "$rev:$fixtures")" || setup_fail
-fi
+# so after the install step it must equal the listing taken before it: the same regular files with
+# the same raw content, and no extra file (ignored ones included).
 have=""
 if [ -e "$top/$fixtures" ] || [ -L "$top/$fixtures" ]; then
   have="$(dir_listing "$top/$fixtures")" || setup_fail
 fi
-[ "$have" = "$want" ] || setup_fail
+[ "$have" = "$want_fixtures" ] || setup_fail
 
 stage="$(mktemp -d "$module/.referee.XXXXXXXX")" || setup_fail
 trap 'rm -rf "$stage"' EXIT
@@ -161,19 +182,20 @@ git -C "$top" archive --format=tar "$rev:$module_rel/tests/sealed" \
   | tar -x -C "$stage/sealed" || setup_fail
 # _referee/ holds this runner and its helpers, not tests: keep it out of the collected suite.
 rm -rf "$stage/sealed/_referee" || setup_fail
-# `git archive` honours export-ignore and export-subst (in $GIT_DIR/info/attributes too), so the
-# staged suite must equal <commit>'s, file for file, or a test could be dropped or rewritten.
-want="$(tree_listing "$rev:$module_rel/tests/sealed" | awk -F '\t' 'index($2, "_referee/") != 1')" \
-  || setup_fail
+# `git archive` honours export-ignore and export-subst (in $GIT_DIR/info/attributes too) and reads
+# an object store the install step could have rewritten, so the staged suite must equal the
+# listing taken before the install, file for file, or a test could be dropped or rewritten.
 have="$(dir_listing "$stage/sealed")" || setup_fail
-[ -n "$want" ] && [ "$have" = "$want" ] || setup_fail
-# Raw blobs: `git cat-file blob` applies no attributes or textconv.
-git -C "$top" cat-file blob "$rev:$referee_rel/tests_conftest.py" >"$stage/conftest.py" \
-  || setup_fail
+[ "$have" = "$want_sealed" ] || setup_fail
+# Raw blobs (`git cat-file blob` applies no attributes or textconv), checked against the ids taken
+# before the install.
+git -C "$top" cat-file blob "$conftest_blob" >"$stage/conftest.py" || setup_fail
+[ "$(git hash-object --no-filters -- "$stage/conftest.py")" = "$conftest_blob" ] || setup_fail
 # A per-run module name: nothing the branch installs can shadow it on sys.path.
 plugin="referee_plugin_$(basename "$stage" | tr -c 'A-Za-z0-9\n' '_')"
 mkdir "$stage/_plugin" || setup_fail
-git -C "$top" cat-file blob "$rev:$referee_rel/referee_plugin.py" >"$stage/_plugin/$plugin.py" \
+git -C "$top" cat-file blob "$plugin_blob" >"$stage/_plugin/$plugin.py" || setup_fail
+[ "$(git hash-object --no-filters -- "$stage/_plugin/$plugin.py")" = "$plugin_blob" ] \
   || setup_fail
 
 cat >"$stage/pytest.ini" <<'EOF' || setup_fail
