@@ -210,8 +210,10 @@ def evidence_bar_table(rows: tuple[EvidenceBarRow, ...]) -> str:
         + "@{}}\n",
         "\\toprule\n",
         # \\raggedright in a paragraph cell redefines \\\\, so every row ends in \\tabularnewline.
-        "\\raggedright Compound & \\raggedright Cited DOI & \\raggedright Evidence bar "
-        "\\tabularnewline\n",
+        (
+            "\\raggedright Compound & \\raggedright Cited DOI & \\raggedright Evidence bar "
+            "\\tabularnewline\n"
+        ),
         "\\midrule\n",
     ]
     for row in ordered:

@@ -28,9 +28,9 @@ from chipsim.paper.generate import breakable_tt, evidence_bar_table, render_all
 from chipsim.paper.ledgers import (
     BAR_MEASURED,
     BAR_WRONG_SOURCE,
-    EvidenceBarRow,
     LEDGER_DIR,
     REAUDIT_LEDGER,
+    EvidenceBarRow,
     classify_status,
     evidence_bar_rows,
     load_ledger,
