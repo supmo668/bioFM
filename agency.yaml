@@ -282,9 +282,9 @@ tests:
   # would shadow this file), so its referee command lives here. Runs from the aviary worktree root.
   referee_command_aviary-biosim: "sh paper/scripts/sealed_suite_results.sh"
   # lung-on-chipsim (HACA-159, 2026-11-30): runs from the repository root (tools/referee cds there). The
-  # script runs pytest over projects/lung-on-chipsim/tests/sealed with scripts/referee_plugin.py, which prints
-  # `PLAN <n>` once and one `RESULT pass|fail|skip <category>` per item (category = the test's
-  # `v2r_category` marker). The module loop does not collect the sealed suite (pyproject norecursedirs).
+  # output is `PLAN <n>` once and one `RESULT pass|fail|skip <category>` per item (category = the test's
+  # `v2r_category` marker), written by scripts/referee_plugin.py to a results file the runner prints.
+  # The module loop does not collect the sealed suite (pyproject norecursedirs).
   # HACA-498: the runner, plugin, suite and conftests are fetched from the sealed branch at run time, not
   # read from the branch under test (a branch could otherwise plant a forged pass). A failed fetch emits
   # nothing, which the referee refuses. See the header of scripts/sealed_suite_results.sh.
