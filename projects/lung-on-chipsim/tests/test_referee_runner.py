@@ -421,15 +421,16 @@ def _fetch_and_pipe(runner: str) -> str:
     return f"{fetch} && git show FETCH_HEAD:{runner} | sh -s -- FETCH_HEAD"
 
 
-# HACA-525 lands in two steps. Landing 1 keeps the runner under scripts/ (a trunk path); landing 2
-# reads it from the sealed dir, once the sealed branch holds it. Any other value is a referee
-# change nobody reviewed under this test.
+# HACA-525 landed in two steps. Landing 1 kept the runner under scripts/ (a trunk path, kept here
+# only to test the runner's own refusals); landing 2 reads it from the sealed dir and makes the
+# fetch and the show ignore git replace refs. The configured key must be landing 2's exactly: any
+# other value, a revert to landing 1 included, is a referee change nobody reviewed under this test.
 LANDING_1_COMMAND = _fetch_and_pipe(TRUNK_RUNNER)
-LANDING_2_COMMAND = _fetch_and_pipe(RUNNER)
+LANDING_2_COMMAND = "export GIT_NO_REPLACE_OBJECTS=1 && " + _fetch_and_pipe(RUNNER)
 
 
 def test_the_configured_referee_command_is_a_reviewed_one():
-    assert _configured_command() in (LANDING_1_COMMAND, LANDING_2_COMMAND)
+    assert _configured_command() == LANDING_2_COMMAND
 
 
 def test_the_sealed_dir_is_the_modules_sealed_dir():
@@ -477,6 +478,25 @@ def test_configured_command_fetches_the_runner_from_the_sealed_branch(repo, tmp_
     assert done.stdout.splitlines() == ["PLAN 1", "RESULT fail u1"]
 
 
+def test_configured_command_ignores_a_replace_ref_planted_over_the_runner(repo, tmp_path):
+    """A replace ref left in the shared .git (by an earlier run's install step) swaps no runner in.
+
+    The ref maps the sealed runner's blob to a runner that prints a pass. The configured command's
+    own `git show` must not honour it (GIT_NO_REPLACE_OBJECTS=1), or the forged runner reports.
+    """
+    clone = _clone_with_origin(repo, tmp_path)
+    _plant_forgeries(clone)
+    _git(clone, "fetch", "-q", "origin", f"refs/heads/{SEALED_BRANCH}")
+    real = _git(clone, "rev-parse", f"FETCH_HEAD:{RUNNER}")
+    forged_path = tmp_path / "forged_runner.sh"
+    _write(forged_path, FORGED_RUNNER)
+    forged = _git(clone, "hash-object", "-w", str(forged_path))
+    _git(clone, "replace", "-f", real, forged)
+    assert _git(clone, "show", f"FETCH_HEAD:{RUNNER}") == FORGED_RUNNER.strip()
+    done = _run_configured(clone, tmp_path)
+    assert done.stdout.splitlines() == ["PLAN 1", "RESULT fail u1"]
+
+
 def test_configured_command_emits_nothing_without_the_sealed_branch(repo, tmp_path):
     """No sealed branch on origin: the fetch fails, nothing is printed, and the referee refuses."""
     clone = _clone_with_origin(repo, tmp_path, push_sealed=False)
@@ -520,7 +540,8 @@ def test_an_extra_fixture_in_an_unlistable_directory_fails_closed(repo, tmp_path
 # HACA-525. The sealed-push guard (tests.sealed_dir = the module's sealed dir) protects only that
 # directory on the sealed branch; every other path there is the trunk's copy as of the last
 # re-sync. An implementer change to the trunk's plugin or shared conftest therefore reaches the
-# sealed branch at the next re-sync. The runner must read neither; landing 2 moves the runner too.
+# sealed branch at the next re-sync. The runner must read neither, and since landing 2 the
+# configured command reads the runner itself from the sealed dir too.
 
 
 def _resync_forged_trunk_copies(repo: Path) -> None:
@@ -554,24 +575,12 @@ def test_landing_2_command_ignores_forged_trunk_copies_on_the_sealed_branch(repo
     assert done.stdout.splitlines() == ["PLAN 1", "RESULT fail u1"]
 
 
-@pytest.mark.xfail(
-    _configured_command() == LANDING_1_COMMAND,
-    raises=AssertionError,
-    strict=True,
-    reason="HACA-525 landing 1: the configured runner is still the trunk's scripts/ copy",
-)
 def test_configured_command_ignores_forged_trunk_copies_on_the_sealed_branch(repo, tmp_path):
-    """The agency.yaml string, with a forged trunk re-synced onto the sealed branch.
-
-    In landing 1 the expected failure must be the known gap itself (the forged trunk runner ran),
-    not a broken setup: anything else is a hard failure (pytest.fail is not an AssertionError).
-    """
+    """The agency.yaml string, with a forged trunk re-synced onto the sealed branch."""
     _resync_forged_trunk_copies(repo)
     clone = _clone_with_origin(repo, tmp_path)
     _plant_forgeries(clone)
     lines = _run_configured(clone, tmp_path).stdout.splitlines()
-    if _configured_command() == LANDING_1_COMMAND and lines != ["PLAN 1", "RESULT pass u1"]:
-        pytest.fail(f"landing 1: expected the forged trunk runner's output, got {lines!r}")
     assert lines == ["PLAN 1", "RESULT fail u1"]
 
 
