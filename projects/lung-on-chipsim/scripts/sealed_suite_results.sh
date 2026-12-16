@@ -58,10 +58,10 @@
 #
 # NOT CLOSED HERE (HACA-498 review, R1; plugin change AIR-4491): tools/referee reads this command
 # line from agency.yaml in the checkout it referees, i.e. from the branch under test, and evals it.
-# A branch that rewrites tests.referee_command_lung-on-chipsim skips everything above. tests.sealed_dir is
-# read from the same checkout by tools/git-push and the test-seal hook (tools/referee does not use
-# it): a branch that widens or moves it unguards the sealed dir after the next re-sync. Until these
-# come from a trusted ref, a diff to either key is a referee change.
+# A branch that rewrites tests.referee_command_lung-on-chipsim skips everything above.
+# tests.sealed_dir is read from the same checkout by tools/git-push and the test-seal hook
+# (tools/referee does not use it): a branch that widens or moves it unguards the sealed dir after
+# the next re-sync. Until these come from a trusted ref, a diff to either key is a referee change.
 #
 # TRUST ANCHOR (HACA-525): tests.sealed_dir is <module>/tests/sealed, so the sealed-push guard
 # (tools/git-push) limits a Test Author push to that directory (plus a clean trunk merge). It does
