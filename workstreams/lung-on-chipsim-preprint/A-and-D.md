@@ -229,3 +229,40 @@ tests under `projects/lung-on-chipsim/tests/sealed/`. Proposed ceilings (PVR A7)
   diagnostics on `origin/main` (none in `chipsim/paper`, and CI type-checks only `chipsim/transport`
   and one file). `test_t4_dvc_pointer_tracks_the_snapshot` fails in this worktree because the
   machine-local `.dvc/config.local` (gitignored by design) is absent. Every other test passes.
+
+## 11. Build deltas (HACA-414, 2026-12-10)
+
+Recorded by the worktree agent while building U-001..U-009; each is for the CTO to accept or reject.
+
+- **D1 — six manifest keys added under approvals row 6.** The revised U-006 needs the literature-only
+  counts beside the combined ones and each verdict's source class, so `CLAIM_KEYS` gains
+  `pgp_{yes,no,unknown}_literature` and `pgp_{yes,no}_regulatory`. The split is derived from the
+  source class of `evidence_doi` (an `FDA NDA` id is regulatory), and a test confirms the
+  literature-only counts equal the tracked file before commit 675e70f.
+- **D2 — R9 vs row 6.** Commit 675e70f changed `configs/pgp_adjudication.csv`, a protected path, on
+  the principal's ruling. As written, R9 could never pass on this branch. `check_protected` now
+  accepts exactly that ruled transition, pinned by the git blob before and after
+  (`RULED_TRANSITIONS`); any other content, or any other protected change, is still a finding.
+- **D3 — ledger front matter is read leniently.** The carried ledgers' front matter is not strict
+  YAML (values contain `: `) and they are never edited, so `load_ledger` reads `key: value` lines
+  with indented continuations instead of a YAML loader.
+- **D4 — number declarations.** A results line states a numeral by declaring it with a trailing
+  `% claim: <key>` comment (§4.1 said "a line whose declared manifest key"; this is the syntax).
+  Names such as Caco-2, OCT1 and R03 are not numerals.
+- **D5 — run counts.** The three run claims count run records under `journal/` whose `command` is a
+  simulation, fit or evaluation command; no such command is registered, and the journal root must
+  exist.
+- **D6 — staleness check.** `check` also refuses a generated file that differs from what
+  `generate` would write now, so the committed tables cannot drift from the tracked files.
+- **D7 — author line.** `CITATION.cff` and the title page carry the principal only (PVR A8), with
+  the name and ORCID from `projects/perturb-seq-eval/CITATION.cff` and no affiliation, for the author
+  of record to confirm at ratification.
+
+**CTO ruling (HACA-414, 2026-12-15).** D1 to D7 accepted. D2 admits only the one blob transition
+the board ruled on card 85fa7539 (approvals row 6). D7 stays as written; the author of record
+confirms it at the delivery review. **D1 was not the cause of the two U-006 failures.** HACA-413
+found that the two failing `generate` tests over-specified: they required the written
+adjudication table to equal a manifest-only call, which §5 and the revised U-006 do not fix. The
+design fixes the content of the file `generate` writes, and the build already met it. The suite
+was corrected (`a210c34`) with no code change. After that suite was merged, the referee reported
+171/171 (paper/generate 25/25), and U-006 closed with attempts unchanged at 3.
