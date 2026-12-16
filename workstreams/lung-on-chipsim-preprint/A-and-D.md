@@ -46,7 +46,8 @@ projects/lung-on-chipsim/
 │   ├── tables/adjudication_outcome.tex, evidence_bars.tex   GENERATED                       [U-006]
 │   └── figures/fig_adjudication_outcome.tex, fig_evidence_bars.tex   GENERATED pgfplots     [U-006]
 ├── chipsim/paper/               the package (skeleton committed with this A&D)
-└── scripts/sealed_suite_results.sh, referee_plugin.py   the referee runner (§8)
+├── scripts/sealed_suite_results.sh, referee_plugin.py   reviewed source of the referee (§8)
+└── tests/sealed/_referee/        the copies the referee runs (Test Author, §8)
 ```
 
 `arxiv.toml` is **not** committed by the skeleton: the packaging workflow triggers on any
@@ -168,34 +169,51 @@ not scan them; the manuscript cites them by path.
 ## 8. Independent-test runner (preflight gap closed)
 
 `agency.yaml` → `tests.referee_command_lung-on-chipsim` fetches
-`refs/heads/test/lung-on-chipsim-preprint-sealed` and pipes `scripts/sealed_suite_results.sh` **from
-that commit** into `sh -s -- FETCH_HEAD` (HACA-498; before it, the command ran the branch's own copy,
-so a branch could plant a forged pass).
+`refs/heads/test/lung-on-chipsim-preprint-sealed` and pipes the runner **from that commit** into
+`sh -s -- FETCH_HEAD` (HACA-498; before it, the command ran the branch's own copy, so a branch
+could plant a forged pass).
 
-- `tools/referee` runs it from the repository root. The runner stages the sealed suite, the shared
-  `tests/conftest.py` and `scripts/referee_plugin.py` from the sealed commit into
-  `<module>/.referee.XXXXXXXX/` (the plugin under a per-run module name), writes its own `pytest.ini`,
-  and runs `uv run --frozen --no-sync pytest` with `--confcutdir` = the stage,
-  `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`, and `PYTEST_ADDOPTS` / `PYTEST_PLUGINS` / `PYTHONPATH` dropped.
-  The branch's project is installed first (`uv sync --frozen`), before the results file exists.
-  `tests/fixtures` must equal the sealed commit's, or the run is refused.
-- `scripts/referee_plugin.py` appends `PLAN <n>` once after collection and exactly one
+- `tools/referee` runs it from the repository root. The runner stages the sealed suite (without
+  its `_referee/`), the shared conftest `_referee/tests_conftest.py` and the result plugin
+  `_referee/referee_plugin.py`, all from the sealed commit's `tests/sealed/`, into
+  `<module>/.referee.XXXXXXXX/` (the plugin under a per-run module name), writes its own
+  `pytest.ini`, and runs `uv run --frozen --no-sync pytest` with `--confcutdir` = the stage,
+  `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`, and `PYTEST_ADDOPTS` / `PYTEST_PLUGINS` / `PYTHONPATH`
+  dropped. The branch's project is installed first (`uv sync --frozen`), before the results file
+  exists. Git replace refs are ignored (`GIT_NO_REPLACE_OBJECTS=1`). `tests/fixtures` must equal
+  the sealed commit's byte for byte (raw blobs, no `.gitattributes` filters), or the run is
+  refused. A `_referee/` helper that is missing, a symlink, or not in a real directory is
+  `RESULT fail referee-setup`; there is no fallback to `scripts/` or `tests/conftest.py`.
+- The plugin appends `PLAN <n>` once after collection and exactly one
   `RESULT pass|fail|skip <category>` per item at session end to the file named by
   `REFEREE_RESULTS_FILE`; pytest's stdout is discarded, and the runner prints only lines from that
   file that match the contract. A pytest exit code of 3 or more is `RESULT fail referee-setup`.
   Category = the test's `@pytest.mark.v2r_category("<category>")`; no marker → `uncategorised`,
   which the register halts on. A collection error is not converted into a result, so the run is
   unaccounted and halts. No assertion text, traceback or test name reaches stdout.
-- **Not closed by HACA-498 (escalated):** `tools/referee` reads the command line from the refereed
-  checkout's `agency.yaml`, so a branch that edits `tests.referee_command_lung-on-chipsim` bypasses
-  the fetch (an airdlc plugin change). And the sealed branch is a trust anchor only for
-  `tests/sealed/`: the sealed-push guard (`tools/git-push`) lets every other path on it be the
-  workstream base's, so `scripts/` and `tests/conftest.py` there are the implementer's copies as of
-  the last re-sync. Where the runner and plugin should live (inside `tests/sealed/`, or a ref the
-  implementer cannot write) is the CTO's decision.
-- **Landing order:** the command fetches the runner from the sealed branch, so it works only once
-  the sealed branch carries the HACA-498 runner; until then the old runner, piped in, emits `PLAN 0`
-  and every referee run refuses (fail closed).
+- **Trust anchor (HACA-525).** `tests.sealed_dir` is `projects/lung-on-chipsim/tests/sealed`
+  (`tools/git-push` matches it from the repository root; the old `tests/sealed` matched nothing). A
+  Test Author push to the sealed branch may change only that directory; every other path there is
+  the trunk's copy as of the last re-sync. So the plugin and the shared conftest the referee runs
+  live in `tests/sealed/_referee/`, copied by the Test Author from the reviewed trunk sources
+  `scripts/referee_plugin.py` and `tests/conftest.py`. On `main`, the sealed dir changes only by a
+  merge of a `test/*-sealed` branch: the `sealed-dir-guard` workflow refuses any other PR that
+  touches it, and the CTO refuses the same at landing.
+- **Not closed:**
+  - `tools/referee` reads the command line, and `tests.sealed_dir`, from the refereed checkout's
+    `agency.yaml` (AIR-4491), so a branch that edits either bypasses all of the above. A diff to a
+    `tests.referee_command_*` or `tests.sealed_dir` key is reviewed as a change to the referee.
+  - The fixtures are compared against `<commit>:tests/fixtures`, a trunk path on the sealed
+    branch the guard does not cover: the oracle data is only as trusted as the trunk's reviewed
+    copy at the last re-sync.
+  - `sealed-dir-guard` trusts the branch name `test/*-sealed`; the CTO checks who pushed it.
+- **Landing order (HACA-525).** Landing 1 moves `tests.sealed_dir`, adds the CI check and makes the
+  runner read `_referee/`; the command still pipes `scripts/sealed_suite_results.sh` from the sealed
+  branch. That runner needs `_referee/`, so the Test Author's re-sync of `main` onto the sealed
+  branch carries the three `_referee/` files in the same push (`PLAN 171` after). Landing 2 points
+  the command at `tests/sealed/_referee/sealed_suite_results.sh`; `main` must still report
+  `PLAN 171`. Out of order, the referee fails closed (`RESULT fail referee-setup` or no output),
+  never open.
 - The module loop's `pytest -q` does not collect `tests/sealed` (`norecursedirs` in
   `pyproject.toml`); the referee passes the directory explicitly, which pytest still collects.
 - **Probe, 2026-11-30** (throwaway module, not the sealed tree): four tests across pass, fail,

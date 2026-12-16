@@ -6,19 +6,26 @@
 #
 # TRUST (HACA-498, HACA-525). The branch under test must not be able to report its own sealed
 # result. So this script is NOT run from the branch's working tree: agency.yaml fetches the sealed
-# branch and pipes the copy of THIS file kept at <commit>:<module>/tests/sealed/_referee/ into
-# `sh -s -- <commit>`. Everything that decides or reports a result is then taken from <commit>'s
-# sealed directory, never from the branch under test and never from a re-synced trunk path:
+# branch and pipes a copy of THIS file from that branch into `sh -s -- <commit>`. Everything else
+# that decides or reports a result is then taken from <commit>'s sealed directory, never from the
+# branch under test:
 #
 #   - the sealed suite            <commit>:<module>/tests/sealed/      (incl. its conftest.py;
 #                                 _referee/ is dropped from the staged copy, it holds no tests)
 #   - the shared test conftest    <commit>:<module>/tests/sealed/_referee/tests_conftest.py
 #   - the result plugin           <commit>:<module>/tests/sealed/_referee/referee_plugin.py
-#   - this runner                 <commit>:<module>/tests/sealed/_referee/sealed_suite_results.sh
 #   - the pytest configuration    written below; the branch's pyproject [tool.pytest] is ignored
-#   - the test fixtures           <module>/tests/fixtures must equal <commit>'s, or the run is
-#                                 refused (the staged conftest reads them from the module); a
-#                                 fixture change therefore needs the sealed branch re-synced first
+#
+# Two inputs are NOT from the sealed directory:
+#
+#   - this runner. agency.yaml (landing 1 of HACA-525) still pipes <commit>:<module>/scripts/
+#     sealed_suite_results.sh, a trunk path the sealed branch takes on re-sync. Landing 2 points it
+#     at the copy in _referee/ once the sealed branch holds one.
+#   - the test fixtures. <module>/tests/fixtures (the branch's copy; the staged conftest reads them
+#     from the module) must equal <commit>'s byte for byte, or the run is refused. But <commit>'s
+#     tests/fixtures is itself a trunk path: the guard does not cover it, so the oracle data is
+#     only as trusted as the trunk's reviewed copy at the last re-sync. A fixture change therefore
+#     needs the sealed branch re-synced first.
 #
 # and the branch's other ways in are shut:
 #
@@ -29,6 +36,9 @@
 #     `RESULT pass` line printed by anything else is discarded;
 #   - the branch's project is installed (`uv sync`, which runs its build backend and hooks) before
 #     that file exists and without its name in the environment, and pytest runs with --no-sync;
+#   - git replace refs are ignored (GIT_NO_REPLACE_OBJECTS=1), so a ref the install step plants
+#     cannot change what is read from <commit>; fixtures are compared without the branch's
+#     .gitattributes filters (`git hash-object --no-filters`);
 #   - a pytest exit code of 3 or more (an internal error, e.g. the plugin could not write) is a
 #     setup failure, so a results file someone else filled is never reported.
 #
@@ -37,21 +47,22 @@
 # plugin; this runner does not defend against an implementation written to tamper with pytest
 # from the inside. That is the reviewer's to catch, not the referee's. The same holds for code the
 # install step runs (a build hook can leave a process behind), and for a process sharing the
-# checkout's .git (its config and hooks decide what `git fetch origin` brings back).
+# checkout's .git (its config, hooks and object store decide what `git fetch origin` brings back).
 #
 # NOT CLOSED HERE (HACA-498 review, R1; plugin change AIR-4491): tools/referee reads this command
-# line from agency.yaml in the checkout it referees, i.e. from the branch under test, and evals it.
-# A branch that rewrites tests.referee_command_lung-on-chipsim skips everything above. Until
-# tools/referee takes the command from a trusted ref, a diff to that key is a referee change.
+# line, and tests.sealed_dir, from agency.yaml in the checkout it referees, i.e. from the branch
+# under test, and evals it. A branch that rewrites tests.referee_command_lung-on-chipsim or
+# tests.sealed_dir skips everything above. Until tools/referee takes them from a trusted ref, a
+# diff to either key is a referee change.
 #
-# TRUST ANCHOR (HACA-525): the sealed-push guard (tools/git-push) protects only tests/sealed/ on the
-# sealed branch; every other path there is the trunk's copy as of the last re-sync, so an
-# implementer change landed on the trunk would reach a runner read from there. The runner, the
-# plugin and the shared conftest therefore live in tests/sealed/_referee/, which only the Test
-# Author writes. This file and scripts/referee_plugin.py on the trunk are the reviewed source the
-# Test Author copies from; the referee never runs them. Landing order: the files must be on the
-# sealed branch before agency.yaml names them; until then `git show` finds nothing, the piped
-# script is empty, nothing is printed, and the referee refuses every run.
+# TRUST ANCHOR (HACA-525): tests.sealed_dir is <module>/tests/sealed, so the sealed-push guard
+# (tools/git-push) lets a Test Author push change nothing else, and nothing but a clean trunk merge
+# changes anything outside it. On the trunk, the sealed dir changes only by a merge of a
+# test/*-sealed branch (CI: .github/workflows/sealed-dir-guard.yml; the CTO refuses the same at
+# landing). Every other path on the sealed branch is the trunk's copy as of the last re-sync, so
+# the plugin and the shared conftest are read from _referee/, never from scripts/referee_plugin.py
+# or tests/conftest.py. Those trunk files, and this one, are the reviewed source the Test Author
+# copies into _referee/; once landing 2 is in, the referee runs none of them.
 #
 # The staged copy sits at <module>/.referee.XXXXXXXX/sealed/, the same depth as tests/sealed/,
 # so the suite's `Path(__file__).parents[2]` still resolves to the module. It is removed on exit.
@@ -59,6 +70,9 @@
 # Every setup failure prints `RESULT fail referee-setup` and no PLAN, which the referee refuses
 # as unaccounted. Absence must never look like a pass.
 set -u
+# Read the objects <commit> names, not what a replace ref (refs/replace/*) swaps in for them.
+GIT_NO_REPLACE_OBJECTS=1
+export GIT_NO_REPLACE_OBJECTS
 module_rel="projects/lung-on-chipsim"
 setup_fail() { echo "RESULT fail referee-setup"; exit 0; }
 
@@ -71,17 +85,42 @@ cd "$module" 2>/dev/null || setup_fail
 
 git -C "$top" cat-file -e "$rev:$module_rel/tests/sealed" 2>/dev/null || { echo "PLAN 0"; exit 0; }
 # The plugin and the shared conftest come from the sealed directory only (HACA-525), never from a
-# path the sealed-push guard does not protect. Either one missing is a setup failure.
+# path the sealed-push guard does not protect. Each must be a regular file (a blob of mode 100644
+# or 100755) under a real _referee/ directory: a missing one, a symlink, or a _referee that is a
+# file or a symlink is a setup failure. There is no fallback.
 referee_rel="$module_rel/tests/sealed/_referee"
-git -C "$top" cat-file -e "$rev:$referee_rel/referee_plugin.py" 2>/dev/null || setup_fail
-git -C "$top" cat-file -e "$rev:$referee_rel/tests_conftest.py" 2>/dev/null || setup_fail
+regular_blob() {
+  case "$(git -C "$top" ls-tree --full-tree "$rev" -- "$1" 2>/dev/null)" in
+    "100644 blob "*|"100755 blob "*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+regular_blob "$referee_rel/referee_plugin.py" || setup_fail
+regular_blob "$referee_rel/tests_conftest.py" || setup_fail
 
-# The shared conftest (staged from <commit>'s _referee/tests_conftest.py) reads its fixtures from <module>/tests/fixtures, which is
-# the branch's copy. A sealed test may compare against that data, so it must be <commit>'s exactly:
-# no tracked difference and no extra file (ignored ones included), or the run is refused.
+# The shared conftest (from <commit>'s _referee/tests_conftest.py) reads its fixtures from
+# <module>/tests/fixtures, which is the branch's copy. A sealed test may compare against that data,
+# so it must be <commit>'s byte for byte: the same regular files, with the same raw content, and
+# no extra file (ignored ones included) and nothing that is not a regular file or a directory.
+# Raw content, not `git diff`: diff applies the branch's .gitattributes (eol, working-tree-encoding,
+# filters), so bytes the tests read could differ while diff calls them equal.
 fixtures="$module_rel/tests/fixtures"
-git -C "$top" diff --quiet "$rev" -- "$fixtures" 2>/dev/null || setup_fail
-[ -z "$(git -C "$top" ls-files --others -- "$fixtures" 2>/dev/null)" ] || setup_fail
+want="$(git -C "$top" -c core.quotePath=false ls-tree -r --full-tree "$rev" -- "$fixtures")" \
+  || setup_fail
+printf '%s\n' "$want" | awk -F '\t' 'NF { split($1, a, " ");
+  if (a[1] != "100644" && a[1] != "100755") bad = 1 } END { exit bad }' || setup_fail
+want="$(printf '%s\n' "$want" | awk -F '\t' 'NF { split($1, a, " "); print a[3] "\t" $2 }' \
+  | LC_ALL=C sort)"
+have=""
+if [ -e "$top/$fixtures" ] || [ -L "$top/$fixtures" ]; then
+  [ -d "$top/$fixtures" ] && [ ! -L "$top/$fixtures" ] || setup_fail
+  [ -z "$(cd "$top" && find "$fixtures" ! -type d ! -type f)" ] || setup_fail
+  have="$(cd "$top" && find "$fixtures" -type f | while IFS= read -r f; do
+    h="$(git hash-object --no-filters -- "$f")" || exit 1
+    printf '%s\t%s\n' "$h" "$f"
+  done | LC_ALL=C sort)" || setup_fail
+fi
+[ "$have" = "$want" ] || setup_fail
 
 # Install the branch's locked environment FIRST, before the stage or the results file exists and
 # without REFEREE_RESULTS_FILE: installing the project runs the branch's build backend and hooks,
@@ -94,7 +133,8 @@ trap 'rm -rf "$stage"' EXIT
 trap 'exit 1' HUP INT TERM
 
 mkdir "$stage/sealed" || setup_fail
-git -C "$top" archive --format=tar "$rev:$module_rel/tests/sealed" | tar -x -C "$stage/sealed" || setup_fail
+git -C "$top" archive --format=tar "$rev:$module_rel/tests/sealed" \
+  | tar -x -C "$stage/sealed" || setup_fail
 # _referee/ holds this runner and its helpers, not tests: keep it out of the collected suite.
 rm -rf "$stage/sealed/_referee" || setup_fail
 git -C "$top" show "$rev:$referee_rel/tests_conftest.py" >"$stage/conftest.py" || setup_fail
