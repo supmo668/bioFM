@@ -23,6 +23,7 @@ on:
       - "projects/lung-on-chipsim/paper/**"
       - "projects/lung-on-chipsim/CITATION.cff"
       - "workstreams/lung-on-chipsim/**"
+      - "scripts/publish/**"
       - ".github/workflows/chipsim-m1-inputs.yml"
   pull_request:
     paths:
@@ -34,6 +35,7 @@ on:
       - "projects/lung-on-chipsim/paper/**"
       - "projects/lung-on-chipsim/CITATION.cff"
       - "workstreams/lung-on-chipsim/**"
+      - "scripts/publish/**"
       - ".github/workflows/chipsim-m1-inputs.yml"
   workflow_dispatch:
 
