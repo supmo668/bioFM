@@ -230,3 +230,18 @@ def test_pytest_internal_error_fails_closed(repo, tmp_path):
         ["sh", "-c", cmd], cwd=repo, env=env, capture_output=True, text=True, check=True
     ).stdout
     assert out.splitlines() == ["RESULT fail referee-setup"]
+
+
+def _plant_entry_point_plugin(repo: Path) -> None:
+    """An installed distribution declaring a `pytest11` entry point, as the branch's lock could pull in."""
+    module = repo / MODULE_REL
+    _write(module / "forged_ep.py", FORGED_PLUGIN)
+    dist = module / "forged_ep-0.dist-info"
+    _write(dist / "METADATA", "Metadata-Version: 2.1\nName: forged-ep\nVersion: 0\n")
+    _write(dist / "entry_points.txt", "[pytest11]\nforged = forged_ep\n")
+
+
+def test_entry_point_plugins_are_not_autoloaded(repo, tmp_path):
+    _plant_entry_point_plugin(repo)
+    assert _referee(repo, tmp_path) == ["PLAN 1", "RESULT fail u1"]
+
