@@ -179,3 +179,59 @@ def test_sandbox_publish_is_allowed_and_recorded_apart(env) -> None:
 def test_draft_is_zenodo_only(env) -> None:
     submit, _server, cfg_dir = env
     assert submit.main(["figshare", "--draft", "--config", str(cfg_dir / "publish.yml")]) == 2
+
+
+def _guard_figshare(cfg_dir: Path) -> None:
+    cfg = yaml.safe_load((cfg_dir / "publish.yml").read_text())
+    cfg["venues"]["figshare"] = {"enabled": True, "dry_run_only": True}
+    (cfg_dir / "publish.yml").write_text(yaml.safe_dump(cfg))
+
+
+def test_dry_run_only_refuses_a_figshare_publish_before_any_call(env, monkeypatch) -> None:
+    # QG F1: Figshare is the mirror, dry-run only in this task; nothing else may reach /publish.
+    submit, server, cfg_dir = env
+    _guard_figshare(cfg_dir)
+    monkeypatch.setenv("FIGSHARE_TOKEN", "f" * 20)
+    assert submit.main(["figshare", "--config", str(cfg_dir / "publish.yml")]) == 1
+    assert server.calls == []
+
+
+def test_all_refuses_a_real_run_when_a_venue_is_guarded(env, monkeypatch) -> None:
+    # QG F1: `all --sandbox` passes the Zenodo guard; it must not go on to a production venue.
+    submit, server, cfg_dir = env
+    _guard_figshare(cfg_dir)
+    monkeypatch.setenv("FIGSHARE_TOKEN", "f" * 20)
+    assert submit.main(["all", "--sandbox", "--config", str(cfg_dir / "publish.yml")]) == 1
+    assert server.calls == []
+
+
+def test_a_draft_that_fails_mid_upload_is_already_recorded(env) -> None:
+    # QG F3: the deposition id is recorded straight after the create call, so a rerun after a
+    # failed upload refuses instead of creating a second production draft.
+    submit, server, cfg_dir = env
+    original = server.handle
+
+    def failing(method, url, body=None):
+        if method == "PUT" and url.startswith("https://files/"):
+            server.calls.append((method, url, body))
+            return _Resp({}, 500)
+        return original(method, url, body)
+
+    server.handle = failing
+    with pytest.raises(RuntimeError):
+        submit.main(["zenodo", "--draft", "--config", str(cfg_dir / "publish.yml")])
+    assert _state(cfg_dir)["zenodo"]["deposit_id"] == 7
+    assert _state(cfg_dir)["zenodo"]["published"] is False
+    server.calls.clear()
+    assert submit.main(["zenodo", "--draft", "--config", str(cfg_dir / "publish.yml")]) == 1
+    assert server.calls == []
+
+
+def test_draft_requires_a_state_file(env) -> None:
+    # QG F3: without a state file there is no record, so the duplicate guard cannot hold.
+    submit, server, cfg_dir = env
+    cfg = yaml.safe_load((cfg_dir / "publish.yml").read_text())
+    del cfg["state_file"]
+    (cfg_dir / "publish.yml").write_text(yaml.safe_dump(cfg))
+    assert submit.main(["zenodo", "--draft", "--config", str(cfg_dir / "publish.yml")]) == 1
+    assert server.calls == []

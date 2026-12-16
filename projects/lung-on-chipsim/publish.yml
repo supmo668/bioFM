@@ -71,6 +71,7 @@ venues:
       resource_type: software
   figshare:
     enabled: true
+    dry_run_only: true
     defined_type: preprint
     categories:
     - 24208

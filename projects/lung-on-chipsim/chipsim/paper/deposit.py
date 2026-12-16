@@ -180,6 +180,8 @@ def render_publish_yml(project_root: Path, repo_root: Path) -> str:
             },
             "figshare": {
                 "enabled": True,
+                # The mirror: dry-run only until the delivery review and the CTO's word.
+                "dry_run_only": True,
                 "defined_type": "preprint",
                 # Bioinformatics and computational biology (n.e.c.), leaf category, as verified
                 # for projects/perturb-seq-eval/publish.yml.

@@ -265,3 +265,9 @@ def test_stage_clears_a_stale_staging_directory(tmp_path: Path) -> None:
     (out / "leftover.txt").write_text("stale")
     deposit.stage(PROJECT_ROOT, REPO_ROOT, _ci_artifact(tmp_path), out)
     assert not (out / "leftover.txt").exists()
+
+
+def test_render_guards_figshare_as_dry_run_only() -> None:
+    # QG F1: Figshare is dry-run only until the CTO's word; the config enforces it.
+    cfg = yaml.safe_load(deposit.render_publish_yml(PROJECT_ROOT, REPO_ROOT))
+    assert cfg["venues"]["figshare"]["dry_run_only"] is True

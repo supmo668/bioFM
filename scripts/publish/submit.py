@@ -28,6 +28,8 @@ Zenodo draft (``zenodo --draft``): create the deposition with a reserved DOI, up
 attach the metadata and STOP — the publish action is never called (a published record cannot be
 deleted). The deposit id and reserved DOI go to the state file. ``venues.zenodo.draft_only: true``
 makes a production run without ``--draft`` refuse before any call; the sandbox is exempt.
+``venues.<figshare|osf>.dry_run_only: true`` makes any run of that venue without ``--dry-run``
+refuse before any call, and ``all`` refuses a real run while any enabled venue is guarded.
 
 Design invariants:
     * Idempotent where the venue allows it (OSF: create-if-missing; Zenodo/Figshare: one-shot only).
@@ -167,6 +169,14 @@ def _record(cfg: PublishConfig, venue: str, payload: dict[str, Any]) -> None:
     _save_json(cfg.state_file, state)
 
 
+def _dry_run_only_refusal(cfg: PublishConfig, venue: str, dry: bool) -> str | None:
+    """The refusal message when ``venue`` is guarded as dry-run only and this run is real."""
+    if not dry and cfg.venues.get(venue, VenueConfig()).extra.get("dry_run_only"):
+        return (f"ERROR: venues.{venue}.dry_run_only is set: only --dry-run may run "
+                "(a published record cannot be deleted)")
+    return None
+
+
 def _sha256(path: Path) -> str:
     h = hashlib.sha256()
     with path.open("rb") as f:
@@ -269,7 +279,10 @@ def cmd_zenodo(cfg: PublishConfig, args: argparse.Namespace) -> int:
         print("ERROR: venues.zenodo.draft_only is set: a production run must use --draft "
               "(a published record cannot be deleted)")
         return 1
-    if draft and not dry and cfg.state_file is not None:
+    if draft and not dry and cfg.state_file is None:
+        print("ERROR: --draft needs publish.yml's state_file: the draft must be recorded")
+        return 1
+    if draft and not dry:
         recorded = _load_json(cfg.state_file).get(venue_key, {})
         if recorded.get("deposit_id"):
             print(f"ERROR: {cfg.state_file} already records {venue_key} deposit "
@@ -291,6 +304,12 @@ def cmd_zenodo(cfg: PublishConfig, args: argparse.Namespace) -> int:
         dep_id = dep["id"]
         bucket = dep["links"]["bucket"]
         print(f"[zenodo] created deposition {dep_id}")
+        if draft:
+            # Recorded before any upload: a failure below leaves a recorded draft, never an
+            # unrecorded one that a rerun would duplicate.
+            _record(cfg, venue_key, {"deposit_id": dep_id, "published": False,
+                                     "state": "created; files and metadata pending",
+                                     "sandbox": bool(args.sandbox)})
 
         # 2. Upload files via bucket API
         for art in cfg.artifacts:
@@ -351,6 +370,10 @@ def _figshare_md5(path: Path) -> str:
 
 
 def cmd_figshare(cfg: PublishConfig, args: argparse.Namespace) -> int:
+    refusal = _dry_run_only_refusal(cfg, "figshare", args.dry_run)
+    if refusal:
+        print(refusal)
+        return 1
     token = os.environ.get("FIGSHARE_TOKEN", "")
     if not token:
         print("ERROR: FIGSHARE_TOKEN unset")
@@ -429,9 +452,9 @@ def cmd_figshare(cfg: PublishConfig, args: argparse.Namespace) -> int:
         r = c.post(f"/account/articles/{article_id}/publish")
         r.raise_for_status()
         print(f"[figshare] PUBLISHED article_id={article_id}  doi={reserved_doi}")
-        _record_doi("figshare", reserved_doi,
-                    f"https://figshare.com/articles/preprint/{article_id}",
-                    extra={"article_id": article_id})
+        _record(cfg, "figshare", {"doi": reserved_doi,
+                                  "url": f"https://figshare.com/articles/preprint/{article_id}",
+                                  "article_id": article_id, "published": True})
     return 0
 
 
@@ -441,6 +464,10 @@ def cmd_figshare(cfg: PublishConfig, args: argparse.Namespace) -> int:
 
 
 def cmd_osf(cfg: PublishConfig, args: argparse.Namespace) -> int:
+    refusal = _dry_run_only_refusal(cfg, "osf", args.dry_run)
+    if refusal:
+        print(refusal)
+        return 1
     token = os.environ.get("OSF_TOKEN", "")
     if not token:
         print("ERROR: OSF_TOKEN unset")
@@ -536,6 +563,13 @@ def cmd_osf(cfg: PublishConfig, args: argparse.Namespace) -> int:
 
 
 def cmd_all(cfg: PublishConfig, args: argparse.Namespace) -> int:
+    if not args.dry_run:
+        guarded = [name for name, v in cfg.venues.items()
+                   if v.enabled and (v.extra.get("draft_only") or v.extra.get("dry_run_only"))]
+        if guarded:
+            print(f"ERROR: `all` refuses a real run while {', '.join(guarded)} is guarded "
+                  "(draft_only / dry_run_only); run each venue on its own")
+            return 1
     for venue_name, handler in (("zenodo", cmd_zenodo),
                                 ("figshare", cmd_figshare),
                                 ("osf", cmd_osf)):
