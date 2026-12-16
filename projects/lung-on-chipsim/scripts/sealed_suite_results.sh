@@ -24,9 +24,8 @@
 #   - the test fixtures. <module>/tests/fixtures (the branch's copy; the staged conftest reads them
 #     from the module) must equal <commit>'s byte for byte after the install step, or the run is
 #     refused. But <commit>'s tests/fixtures is itself a trunk path: the guard does not cover it,
-#     so the oracle data is
-#     only as trusted as the trunk's reviewed copy at the last re-sync. A fixture change therefore
-#     needs the sealed branch re-synced first.
+#     so the oracle data is only as trusted as the trunk's reviewed copy at the last re-sync. A
+#     fixture change therefore needs the sealed branch re-synced first.
 #
 # and the branch's other ways in are shut:
 #
