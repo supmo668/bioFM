@@ -14,7 +14,15 @@ import pytest
 
 from chipsim.paper import checks
 from chipsim.paper.bundle import read_metadata
-from chipsim.paper.claims import CLAIM_KEYS, Claim, ClaimsManifest, build_manifest, source_class
+from chipsim.paper.claims import (
+    CLAIM_KEYS,
+    SINGULAR_SUBJECTS,
+    SUBJECTS,
+    Claim,
+    ClaimsManifest,
+    build_manifest,
+    source_class,
+)
 from chipsim.paper.generate import render_all
 from chipsim.paper.ledgers import (
     BAR_MEASURED,
@@ -114,6 +122,41 @@ def test_macro_carries_subject() -> None:
     tex = render_macros(_manifest())
     assert "\\newcommand{\\claimSnapshotRows}{0 snapshot_rows things}" not in tex  # escaped _
     assert "\\newcommand{\\claimSnapshotRowsValue}{0}" in tex
+
+
+def test_count_of_one_takes_the_singular_subject() -> None:
+    """HACA-524 defect 4: a count of one reads in the singular; any other count, zero included,
+    in the plural. The numeral is the claim's value, never typed."""
+    plural = SUBJECTS["pgp_yes_regulatory"]
+    one = Claim("pgp_yes_regulatory", 1, plural, "s", True)
+    assert format_count(one) == f"1 {SINGULAR_SUBJECTS[plural]}"
+    assert format_count(one) == "1 compound adjudicated P-gp substrate on an FDA review document"
+    for value in (0, 2, 1001):
+        assert format_count(Claim("pgp_yes_regulatory", value, plural, "s", True)) == (
+            f"{value:,} {plural}"
+        )
+    tex = render_macros(ClaimsManifest((one,)))
+    assert (
+        "\\newcommand{\\claimPgpYesRegulatory}"
+        "{1 compound adjudicated P-gp substrate on an FDA review document}" in tex
+    )
+    assert "\\newcommand{\\claimPgpYesRegulatoryValue}{1}" in tex
+
+
+def test_every_subject_has_a_singular_and_an_unregistered_one_is_refused() -> None:
+    assert set(SUBJECTS.values()) <= set(SINGULAR_SUBJECTS)
+    assert all(s and s != p for p, s in SINGULAR_SUBJECTS.items())
+    with pytest.raises(ValueError, match="singular"):
+        format_count(Claim("snapshot_rows", 1, "widgets", "s", True))
+
+
+def test_real_macros_never_pair_one_with_a_plural_subject() -> None:
+    manifest = build_manifest(PROJECT_ROOT)
+    tex = (PAPER / "sections/generated_claims.tex").read_text(encoding="utf-8")
+    for claim in manifest.claims:
+        if claim.value == 1:
+            assert f"{{1 {SINGULAR_SUBJECTS[claim.subject]}}}" in tex
+            assert f"{{1 {claim.subject}}}" not in tex
 
 
 # ------------------------------------------------------------------ numbers (R1)
