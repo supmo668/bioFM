@@ -98,35 +98,48 @@ regular_blob() {
 regular_blob "$referee_rel/referee_plugin.py" || setup_fail
 regular_blob "$referee_rel/tests_conftest.py" || setup_fail
 
-# The shared conftest (from <commit>'s _referee/tests_conftest.py) reads its fixtures from
-# <module>/tests/fixtures, which is the branch's copy. A sealed test may compare against that data,
-# so it must be <commit>'s byte for byte: the same regular files, with the same raw content, and
-# no extra file (ignored ones included) and nothing that is not a regular file or a directory.
-# Raw content, not `git diff`: diff applies the branch's .gitattributes (eol, working-tree-encoding,
-# filters), so bytes the tests read could differ while diff calls them equal.
-fixtures="$module_rel/tests/fixtures"
-want="$(git -C "$top" -c core.quotePath=false ls-tree -r --full-tree "$rev" -- "$fixtures")" \
-  || setup_fail
-printf '%s\n' "$want" | awk -F '\t' 'NF { split($1, a, " ");
-  if (a[1] != "100644" && a[1] != "100755") bad = 1 } END { exit bad }' || setup_fail
-want="$(printf '%s\n' "$want" | awk -F '\t' 'NF { split($1, a, " "); print a[3] "\t" $2 }' \
-  | LC_ALL=C sort)"
-have=""
-if [ -e "$top/$fixtures" ] || [ -L "$top/$fixtures" ]; then
-  [ -d "$top/$fixtures" ] && [ ! -L "$top/$fixtures" ] || setup_fail
-  [ -z "$(cd "$top" && find "$fixtures" ! -type d ! -type f)" ] || setup_fail
-  have="$(cd "$top" && find "$fixtures" -type f | while IFS= read -r f; do
+# Byte-for-byte listings, `<blob sha>\t<path>` sorted, of a tree at <commit> and of a directory on
+# disk. Raw content, not `git diff` or a checkout: those apply .gitattributes (the branch's, or
+# $GIT_DIR/info/attributes, which code run by the install step can write), so bytes the tests read
+# could differ while git calls them equal. Only regular files count: a tree entry that is not a
+# regular blob, or a disk entry that is neither a regular file nor a directory, fails.
+tree_listing() {
+  t="$(git -C "$top" -c core.quotePath=false ls-tree -r --full-tree "$1")" || return 1
+  printf '%s\n' "$t" | awk -F '\t' 'NF { split($1, a, " ");
+    if (a[1] != "100644" && a[1] != "100755") bad = 1 } END { exit bad }' || return 1
+  printf '%s\n' "$t" | awk -F '\t' 'NF { split($1, a, " "); print a[3] "\t" $2 }' | LC_ALL=C sort
+}
+dir_listing() {
+  [ -d "$1" ] && [ ! -L "$1" ] || return 1
+  [ -z "$(cd "$1" && find . ! -type d ! -type f)" ] || return 1
+  (cd "$1" && find . -type f | while IFS= read -r f; do
     h="$(git hash-object --no-filters -- "$f")" || exit 1
-    printf '%s\t%s\n' "$h" "$f"
-  done | LC_ALL=C sort)" || setup_fail
-fi
-[ "$have" = "$want" ] || setup_fail
+    printf '%s\t%s\n' "$h" "${f#./}"
+  done) | LC_ALL=C sort
+}
 
-# Install the branch's locked environment FIRST, before the stage or the results file exists and
-# without REFEREE_RESULTS_FILE: installing the project runs the branch's build backend and hooks,
-# which must have nothing to write a forged result into. pytest then runs with --no-sync.
+# Install the branch's locked environment FIRST, before anything is checked or staged and without
+# REFEREE_RESULTS_FILE: installing the project runs the branch's build backend and hooks, which
+# must have nothing to write a forged result into, and whatever they change in the checkout or its
+# .git is caught by the checks after it. pytest then runs with --no-sync.
 env -u PYTEST_ADDOPTS -u PYTEST_PLUGINS -u PYTHONPATH -u REFEREE_RESULTS_FILE \
   uv sync --frozen --all-extras >/dev/null 2>&1 </dev/null || setup_fail
+
+# The shared conftest (from <commit>'s _referee/tests_conftest.py) reads its fixtures from
+# <module>/tests/fixtures, which is the branch's copy. A sealed test may compare against that data,
+# so it must be <commit>'s byte for byte: the same regular files with the same raw content, and no
+# extra file (ignored ones included). Checked after the install step, so a build hook cannot
+# rewrite it in between.
+fixtures="$module_rel/tests/fixtures"
+want=""
+if git -C "$top" cat-file -e "$rev:$fixtures" 2>/dev/null; then
+  want="$(tree_listing "$rev:$fixtures")" || setup_fail
+fi
+have=""
+if [ -e "$top/$fixtures" ] || [ -L "$top/$fixtures" ]; then
+  have="$(dir_listing "$top/$fixtures")" || setup_fail
+fi
+[ "$have" = "$want" ] || setup_fail
 
 stage="$(mktemp -d "$module/.referee.XXXXXXXX")" || setup_fail
 trap 'rm -rf "$stage"' EXIT
@@ -137,11 +150,20 @@ git -C "$top" archive --format=tar "$rev:$module_rel/tests/sealed" \
   | tar -x -C "$stage/sealed" || setup_fail
 # _referee/ holds this runner and its helpers, not tests: keep it out of the collected suite.
 rm -rf "$stage/sealed/_referee" || setup_fail
-git -C "$top" show "$rev:$referee_rel/tests_conftest.py" >"$stage/conftest.py" || setup_fail
+# `git archive` honours export-ignore and export-subst (in $GIT_DIR/info/attributes too), so the
+# staged suite must equal <commit>'s, file for file, or a test could be dropped or rewritten.
+want="$(tree_listing "$rev:$module_rel/tests/sealed" | awk -F '\t' 'index($2, "_referee/") != 1')" \
+  || setup_fail
+have="$(dir_listing "$stage/sealed")" || setup_fail
+[ -n "$want" ] && [ "$have" = "$want" ] || setup_fail
+# Raw blobs: `git cat-file blob` applies no attributes or textconv.
+git -C "$top" cat-file blob "$rev:$referee_rel/tests_conftest.py" >"$stage/conftest.py" \
+  || setup_fail
 # A per-run module name: nothing the branch installs can shadow it on sys.path.
 plugin="referee_plugin_$(basename "$stage" | tr -c 'A-Za-z0-9\n' '_')"
 mkdir "$stage/_plugin" || setup_fail
-git -C "$top" show "$rev:$referee_rel/referee_plugin.py" >"$stage/_plugin/$plugin.py" || setup_fail
+git -C "$top" cat-file blob "$rev:$referee_rel/referee_plugin.py" >"$stage/_plugin/$plugin.py" \
+  || setup_fail
 
 cat >"$stage/pytest.ini" <<'EOF' || setup_fail
 [pytest]
