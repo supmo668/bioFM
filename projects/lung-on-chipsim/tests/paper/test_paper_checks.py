@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -571,8 +572,9 @@ def _arxiv_package():
     )
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
+    sys.modules.setdefault(spec.name, module)  # its dataclasses resolve their own module
     spec.loader.exec_module(module)
-    return module
+    return sys.modules[spec.name]
 
 
 _LOG = (
