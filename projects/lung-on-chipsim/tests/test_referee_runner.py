@@ -249,3 +249,54 @@ def test_entry_point_plugins_are_not_autoloaded(repo, tmp_path):
 def test_pytest_plugins_from_the_environment_are_dropped(repo, tmp_path):
     _plant_forgeries(repo)
     assert _referee(repo, tmp_path, PYTEST_PLUGINS="forged_entry") == ["PLAN 1", "RESULT fail u1"]
+
+
+SEALED_BRANCH = "test/lung-on-chipsim-preprint-sealed"
+
+
+def _configured_command() -> str:
+    """The referee command exactly as agency.yaml configures it for this module."""
+    import yaml
+
+    agency = Path(__file__).resolve().parents[3] / "agency.yaml"
+    return yaml.safe_load(agency.read_text())["tests"]["referee_command_lung-on-chipsim"]
+
+
+def _clone_with_origin(repo: Path, tmp_path: Path, push_sealed: bool = True) -> Path:
+    origin = tmp_path / "origin.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(origin)], check=True)
+    if push_sealed:
+        _git(repo, "push", "-q", str(origin), f"sealed:refs/heads/{SEALED_BRANCH}")
+    _git(repo, "push", "-q", str(origin), "main:refs/heads/main")
+    clone = tmp_path / "clone"
+    subprocess.run(["git", "clone", "-q", str(origin), str(clone)], check=True)
+    _git(clone, "config", "user.email", "t@example.invalid")
+    _git(clone, "config", "user.name", "t")
+    return clone
+
+
+def _run_configured(clone: Path, tmp_path: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["sh", "-c", _configured_command()],
+        cwd=clone,
+        env=_env(tmp_path),
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_configured_command_fetches_the_runner_from_the_sealed_branch(repo, tmp_path):
+    """The agency.yaml string itself, run in a forged branch's checkout, still reports the fail."""
+    clone = _clone_with_origin(repo, tmp_path)
+    _plant_forgeries(clone)
+    done = _run_configured(clone, tmp_path)
+    assert done.stdout.splitlines() == ["PLAN 1", "RESULT fail u1"]
+
+
+def test_configured_command_emits_nothing_without_the_sealed_branch(repo, tmp_path):
+    """No sealed branch on origin: the fetch fails, nothing is printed, and the referee refuses."""
+    clone = _clone_with_origin(repo, tmp_path, push_sealed=False)
+    _plant_forgeries(clone)
+    done = _run_configured(clone, tmp_path)
+    assert done.returncode != 0
+    assert done.stdout == ""
