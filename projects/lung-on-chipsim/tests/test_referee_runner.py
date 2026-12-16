@@ -566,17 +566,9 @@ def test_runner_plugin_and_conftest_outside_the_sealed_dir_do_not_change_the_res
     assert _referee(repo, tmp_path) == ["PLAN 1", "RESULT fail u1"]
 
 
-def test_landing_2_command_ignores_forged_trunk_copies_on_the_sealed_branch(repo, tmp_path):
-    """The landing-2 command, with a forged trunk re-synced onto the sealed branch."""
-    _resync_forged_trunk_copies(repo)
-    clone = _clone_with_origin(repo, tmp_path)
-    _plant_forgeries(clone)
-    done = _run_configured(clone, tmp_path, LANDING_2_COMMAND)
-    assert done.stdout.splitlines() == ["PLAN 1", "RESULT fail u1"]
-
-
 def test_configured_command_ignores_forged_trunk_copies_on_the_sealed_branch(repo, tmp_path):
-    """The agency.yaml string, with a forged trunk re-synced onto the sealed branch."""
+    """The agency.yaml string (pinned to landing 2's command above), with a forged trunk re-synced
+    onto the sealed branch."""
     _resync_forged_trunk_copies(repo)
     clone = _clone_with_origin(repo, tmp_path)
     _plant_forgeries(clone)
