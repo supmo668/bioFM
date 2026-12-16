@@ -584,9 +584,11 @@ generic [`scripts/publish/submit.py`](../scripts/publish/submit.py). It is GENER
    `uv run python -m chipsim.paper deposit-stage --ci-artifact <dir>/arxiv-bundle-<hash>`.
    It stages `build/deposit/` (PDF, arXiv bundle, `claims.json`, the two configs, the approval log,
    the ledgers the paper cites by `\ledger{}`, `SHA256SUMS`) and refuses on any InChIKey or
-   database accession: in every staged text, in each member of the arXiv bundle and in the text
-   layer of `paper.pdf` (extracted with `pypdf`, a dev dependency; `uv sync` installs it). A PDF it
-   cannot read, or one with no text layer, is refused: the stage fails closed. The roster and
+   database accession: in every staged text, in each member of the arXiv bundle and in
+   `paper.pdf` (its text layer, metadata, link targets and outline, read with `pypdf`, a dev
+   dependency that `uv sync` installs). The PDF text is also matched with its whitespace removed
+   and dash variants read as hyphens, so a key a wrap or a kerning space splits is still caught.
+   A PDF it cannot read, or one with no text layer, is refused: the stage fails closed. The roster and
    adjudication are deposited keyed by compound name, without their structure keys; the
    drug-database snapshot is never deposited.
 3. 🤖 `python scripts/publish/submit.py validate --config projects/lung-on-chipsim/publish.yml`, then
@@ -596,13 +598,15 @@ generic [`scripts/publish/submit.py`](../scripts/publish/submit.py). It is GENER
    403); the `prod` and `dev/research` ones are the production token (the sandbox answers 403).
    Use a scratch copy of `publish.yml` so its `state_file` is not the tracked record, then run
    `zenodo --sandbox --draft`, `zenodo-replace-files --sandbox --confirm-replace <id>` and
-   `zenodo-publish --sandbox --confirm-publish <id>` against it. The sandbox reserves a
+   `zenodo-publish --sandbox --confirm-publish <id>` against it (these two take only
+   `ZENODO_SANDBOX_TOKEN`, never the production token). The sandbox reserves a
    `10.5281/zenodo.<id>` DOI on the draft but mints `10.5072/zenodo.<id>` on publish, so the
    publish step prints a DOI-mismatch warning there; production mints the reserved DOI.
 5. 🤖 Production: `zenodo --draft` creates the deposit with a **reserved DOI** and stops; it
    never calls the publish action (a published record cannot be deleted). `draft_only: true` in
    the config makes a production run without `--draft` refuse, and a second `--draft` refuses
-   while the state file records a deposit.
+   while the state file records a deposit. `draft_only` guards that ordinary `zenodo` run only;
+   `zenodo-publish` (step 8) is gated by its confirm flag and by step 7.
 6. 🤖 Replace the draft's files (a rebuilt `paper.pdf` or bundle) before publishing: rerun step 2,
    then `zenodo-replace-files --confirm-replace <deposit_id> --config
    projects/lung-on-chipsim/publish.yml`. It acts on the recorded deposit only (same deposit, same
@@ -618,8 +622,8 @@ generic [`scripts/publish/submit.py`](../scripts/publish/submit.py). It is GENER
 8. 🤖 Publish, once the CTO gives the word:
    `zenodo-publish --confirm-publish <deposit_id> --config projects/lung-on-chipsim/publish.yml`.
    It publishes the recorded draft and never creates a deposit. It refuses unless the confirm
-   flag names the recorded deposit, the record is not already `published`, no replace is pending,
-   the deposit is `unsubmitted` with the recorded reserved DOI, and the files on the deposit
+   flag names the recorded deposit, the record is not already `published` and carries a reserved
+   DOI, no replace is pending, the deposit is `unsubmitted` (and not submitted) with that DOI, and the files on the deposit
    (downloaded and hashed) are exactly the recorded SHA-256 list. On success it records `doi`,
    `published: true`, the record `url` and `state: done` in the state file; commit it. **This step
    cannot be undone.**

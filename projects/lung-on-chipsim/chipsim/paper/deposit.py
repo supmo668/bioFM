@@ -16,8 +16,7 @@ database accession. The roster and the adjudication are keyed by InChIKey, and w
 name-to-key pairing may sit on a public surface is an open question (``poc_compounds.yaml``
 header), so both are deposited as redacted copies keyed by compound name. Every staged text,
 the arXiv bundle's members and the compiled PDF (its text layer, metadata, link targets and
-outline) included, is scanned and the stage
-refuses on a hit. A PDF whose text cannot be extracted (no ``pypdf``, an unreadable file, no text
+outline) included, is scanned and the stage refuses on a hit. A PDF whose text cannot be extracted (no ``pypdf``, an unreadable file, no text
 layer) is refused too: the stage fails closed (HACA-520).
 """
 
