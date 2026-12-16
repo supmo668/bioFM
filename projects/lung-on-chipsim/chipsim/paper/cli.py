@@ -1,4 +1,4 @@
-"""``python -m chipsim.paper {claims,generate,check}``."""
+"""``python -m chipsim.paper {claims,generate,check,deposit-render,deposit-stage}``."""
 
 from __future__ import annotations
 
@@ -43,6 +43,21 @@ def build_parser() -> argparse.ArgumentParser:
                 default="origin/main",
                 help="the branch base the protected-files guard compares against",
             )
+    render = sub.add_parser(
+        "deposit-render", help="write publish.yml (the archive deposit config) from CITATION.cff"
+    )
+    render.add_argument("--repo-root", type=Path, default=None)
+    render.add_argument("--check", action="store_true", help="exit 1 if publish.yml differs")
+    stage = sub.add_parser(
+        "deposit-stage", help="stage the deposit's files under build/deposit/ from a CI artifact"
+    )
+    stage.add_argument("--repo-root", type=Path, default=None)
+    stage.add_argument(
+        "--ci-artifact",
+        type=Path,
+        required=True,
+        help="a downloaded arxiv-package artifact (paper.pdf and the arXiv tarball)",
+    )
     return parser
 
 
@@ -54,6 +69,31 @@ def main(argv: Sequence[str] | None = None) -> int:
         return int(exc.code or 0) if exc.code in (0, None) else 2
     repo_root = (ns.repo_root or _default_repo_root()).resolve()
     project_root = repo_root / "projects" / "lung-on-chipsim"
+
+    if ns.command == "deposit-render":
+        from chipsim.paper.deposit import render_publish_yml
+
+        target = project_root / "publish.yml"
+        text = render_publish_yml(project_root, repo_root)
+        if ns.check:
+            same = target.is_file() and target.read_text(encoding="utf-8") == text
+            print("publish.yml: up to date" if same else "publish.yml: DRIFTED, rerun deposit-render")
+            return 0 if same else 1
+        target.write_text(text, encoding="utf-8")
+        print(target)
+        return 0
+    if ns.command == "deposit-stage":
+        from chipsim.paper.deposit import STAGE_DIR_REL, stage
+
+        try:
+            staged = stage(project_root, repo_root, ns.ci_artifact, repo_root / STAGE_DIR_REL)
+        except ValueError as exc:
+            print(f"deposit-stage: {exc}", file=sys.stderr)
+            return 1
+        for path in staged:
+            print(path)
+        return 0
+
     paper_dir = ns.paper_dir.resolve()
 
     if ns.command == "claims":
