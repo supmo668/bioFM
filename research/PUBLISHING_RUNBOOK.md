@@ -568,6 +568,36 @@ Read those sections if you need to debug a 400 or add a new venue.
 Zero cost. All three API venues are free for the upload volumes
 relevant here (< 25 GB). No Modal spend either — this runs locally.
 
+## 12. lung-on-chipsim pre-print — Zenodo draft before arXiv
+
+Config: [`projects/lung-on-chipsim/publish.yml`](../projects/lung-on-chipsim/publish.yml), read by the
+generic [`scripts/publish/submit.py`](../scripts/publish/submit.py). It is GENERATED from
+`CITATION.cff` and the title page of `paper/paper.tex`; never edit it by hand. Deposit record:
+`projects/lung-on-chipsim/publish.state.json` (tracked). Steps 1-2 run in
+`projects/lung-on-chipsim`; steps 3-5 run from the repository root.
+
+1. 🤖 `uv run python -m chipsim.paper deposit-render --check`
+   (rerun without `--check` after a CFF or title-page change).
+2. 🤖 Download the `arxiv-package` CI artifact of the trunk commit
+   (`gh run download <run-id> -D <empty dir>`), then
+   `uv run python -m chipsim.paper deposit-stage --ci-artifact <dir>/arxiv-bundle-<hash>`.
+   It stages `build/deposit/` (PDF, arXiv bundle, `claims.json`, the two configs, the approval log,
+   the ledgers the paper cites by `\ledger{}`, `SHA256SUMS`) and refuses on any InChIKey or
+   database accession. The roster and adjudication are deposited keyed by compound name, without
+   their structure keys; the drug-database snapshot is never deposited.
+3. 🤖 `python scripts/publish/submit.py validate --config projects/lung-on-chipsim/publish.yml`, then
+   `zenodo --dry-run` and `figshare --dry-run` with the same `--config` (needs `httpx` and `pyyaml`,
+   e.g. `uv run --no-project --with httpx --with pyyaml python scripts/publish/submit.py ...`).
+4. 🤖 Sandbox: `zenodo --sandbox` publishes a test record (DOI prefix 10.5072). It needs
+   `ZENODO_SANDBOX_TOKEN` (a sandbox.zenodo.org account); the production token gets 403 there.
+5. 🤖 Production: `zenodo --draft` creates the deposit with a **reserved DOI** and stops; it
+   never calls the publish action (a published record cannot be deleted). `draft_only: true` in
+   the config makes a production run without `--draft` refuse, and a second `--draft` refuses
+   while the state file records a deposit.
+6. 👤 Publishing the draft waits for the delivery review and the CTO's word on the task
+   (HACA-492). Figshare is the mirror: `dry_run_only: true` makes any real Figshare run refuse,
+   and `all` refuses a real run while a venue is guarded.
+
 ---
 
 *Last updated: 2026-04-22. Maintained at repo-root `research/` because it
