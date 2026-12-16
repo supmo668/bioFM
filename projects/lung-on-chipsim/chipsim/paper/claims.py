@@ -97,6 +97,44 @@ SUBJECTS: dict[str, str] = {
     "evaluation_runs": "evaluation runs",
 }
 
+#: The singular of every subject, keyed by its plural: a count of one reads "1 compound ...",
+#: not "1 compounds ..." (HACA-524). Keyed by subject, not by claim key, so the form follows the
+#: noun the claim carries; :func:`chipsim.paper.render.format_count` refuses a count of one whose
+#: subject has no entry here rather than print a plural.
+SINGULAR_SUBJECTS: dict[str, str] = {
+    "compounds in the roster": "compound in the roster",
+    "compounds searched": "compound searched",
+    "compounds adjudicated P-gp substrate": "compound adjudicated P-gp substrate",
+    "compounds adjudicated P-gp non-substrate": "compound adjudicated P-gp non-substrate",
+    "compounds adjudicated P-gp unknown": "compound adjudicated P-gp unknown",
+    "compounds adjudicated P-gp substrate from the literature alone": (
+        "compound adjudicated P-gp substrate from the literature alone"
+    ),
+    "compounds adjudicated P-gp non-substrate from the literature alone": (
+        "compound adjudicated P-gp non-substrate from the literature alone"
+    ),
+    "compounds adjudicated P-gp unknown from the literature alone": (
+        "compound adjudicated P-gp unknown from the literature alone"
+    ),
+    "compounds adjudicated P-gp substrate on an FDA review document": (
+        "compound adjudicated P-gp substrate on an FDA review document"
+    ),
+    "compounds adjudicated P-gp non-substrate on an FDA review document": (
+        "compound adjudicated P-gp non-substrate on an FDA review document"
+    ),
+    "roster rows resting on measured target-site exposure": (
+        "roster row resting on measured target-site exposure"
+    ),
+    "roster rows retained as disclosed wrong-source defects": (
+        "roster row retained as a disclosed wrong-source defect"
+    ),
+    "distinct canonical identities": "distinct canonical identity",
+    "rows": "row",
+    "simulation runs": "simulation run",
+    "fit runs": "fit run",
+    "evaluation runs": "evaluation run",
+}
+
 
 @dataclass(frozen=True)
 class Claim:
