@@ -550,3 +550,14 @@ def test_citation_abstract_is_the_manuscript_abstract() -> None:
     tex = (PAPER / "paper.tex").read_text(encoding="utf-8")
     body = tex.split("\\begin{abstract}", 1)[1].split("\\end{abstract}", 1)[0]
     assert " ".join(_cff_abstract().split()) == " ".join(body.split())
+
+
+def test_ledger_paths_can_break_across_lines() -> None:
+    """HACA-524 defects 2 and 3: a ledger path breaks after its slashes and hyphens (url's
+    ``hyphens`` option, typeset through ``\\nolinkurl``) instead of running past the margin."""
+    tex = (PAPER / "paper.tex").read_text(encoding="utf-8")
+    assert re.search(r"^\\usepackage\[hyphens\]\{url\}", tex, re.MULTILINE)
+    definition = re.search(r"^\\newcommand\{\\ledger\}\[1\]\{(.*)\}$", tex, re.MULTILINE)
+    assert definition is not None
+    assert definition.group(1) == "\\nolinkurl{workstreams/lung-on-chipsim/findings-staging/#1.md}"
+    assert "\\detokenize" not in definition.group(1)
