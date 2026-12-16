@@ -1,6 +1,7 @@
 """pytest plugin that reports the sealed suite in the referee's RESULT dialect.
 
-Loaded only by ``sealed_suite_results.sh`` (``-p referee_plugin``). It prints, on stdout:
+Loaded only by ``sealed_suite_results.sh``, which stages this file from the sealed branch under a
+per-run module name (HACA-498). It appends, to the file named by ``REFEREE_RESULTS_FILE``:
 
 - ``PLAN <n>`` once, after collection, where ``<n>`` is the number of collected test items;
 - exactly one ``RESULT pass|fail|skip <category>`` per item that ran, at session end.
@@ -14,12 +15,17 @@ suite holds, or the run emits ``RESULT fail collection`` with no plan slot for i
 referee refuses the report as unaccounted. A gate that could not collect its test must halt,
 never read as a test that ran and failed.
 
-No assertion text, traceback or test name reaches stdout; the referee contract allows the
+No assertion text, traceback or test name is written; the referee contract allows the
 implementer to see per-category totals only.
+
+The lines go to a private file, not stdout: the runner discards pytest's stdout, so a ``RESULT``
+line printed by a conftest, a plugin or the code under test never reaches the referee. Without
+``REFEREE_RESULTS_FILE`` nothing is written, and the referee refuses the empty report.
 """
 
 from __future__ import annotations
 
+import os
 import re
 
 import pytest
@@ -40,9 +46,11 @@ def _category(item: pytest.Item) -> str:
 
 
 def _emit(line: str) -> None:
-    # Leading newline: pytest's progress dots do not end their line, and a RESULT glued to
-    # them would not match the referee's line shape and would be dropped as unaccounted.
-    print(f"\n{line}", flush=True)
+    path = os.environ.get("REFEREE_RESULTS_FILE")
+    if not path:
+        return
+    with open(path, "a", encoding="utf-8") as fh:
+        fh.write(f"{line}\n")
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -78,9 +86,8 @@ def pytest_runtest_logreport(report: pytest.TestReport) -> None:
 
 @pytest.hookimpl(trylast=True)
 def pytest_sessionfinish(session: pytest.Session) -> None:
-    # Emitted here, not per phase: during a test's phases pytest captures fd 1, so a line
-    # printed from the report hook never reaches the referee. An item collected but never
-    # reported (an interrupted run) emits nothing and is counted as unaccounted.
+    # Emitted once, at the end, from the outcomes pytest itself reported. An item collected but
+    # never reported (an interrupted run) emits nothing and is counted as unaccounted.
     for nodeid, category in _categories.items():
         if nodeid in _outcomes:
             _emit(f"RESULT {_outcomes[nodeid]} {category}")
