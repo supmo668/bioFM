@@ -245,3 +245,7 @@ def test_entry_point_plugins_are_not_autoloaded(repo, tmp_path):
     _plant_entry_point_plugin(repo)
     assert _referee(repo, tmp_path) == ["PLAN 1", "RESULT fail u1"]
 
+
+def test_pytest_plugins_from_the_environment_are_dropped(repo, tmp_path):
+    _plant_forgeries(repo)
+    assert _referee(repo, tmp_path, PYTEST_PLUGINS="forged_entry") == ["PLAN 1", "RESULT fail u1"]
