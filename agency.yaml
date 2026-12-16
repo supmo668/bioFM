@@ -285,7 +285,10 @@ tests:
   # script runs pytest over projects/lung-on-chipsim/tests/sealed with scripts/referee_plugin.py, which prints
   # `PLAN <n>` once and one `RESULT pass|fail|skip <category>` per item (category = the test's
   # `v2r_category` marker). The module loop does not collect the sealed suite (pyproject norecursedirs).
-  referee_command_lung-on-chipsim: "sh projects/lung-on-chipsim/scripts/sealed_suite_results.sh"
+  # HACA-498: the runner, plugin, suite and conftests are fetched from the sealed branch at run time, never
+  # read from the branch under test (a branch could otherwise plant a forged pass). A failed fetch emits
+  # nothing, which the referee refuses. See the header of scripts/sealed_suite_results.sh.
+  referee_command_lung-on-chipsim: "git fetch -q origin refs/heads/test/lung-on-chipsim-preprint-sealed && git show FETCH_HEAD:projects/lung-on-chipsim/scripts/sealed_suite_results.sh | sh -s -- FETCH_HEAD"
 
 # ── Review fan-out ──────────────────────────────────────────────────────────
 review:
