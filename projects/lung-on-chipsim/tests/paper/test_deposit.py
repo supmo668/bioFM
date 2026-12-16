@@ -209,8 +209,42 @@ def test_redacting_the_tracked_configs_leaves_every_row(tmp_path: Path) -> None:
 # --------------------------------------------------------------------------- stage
 
 
+def _pdf(*lines: str) -> bytes:
+    """A minimal one-page PDF whose text layer is ``lines`` (Helvetica, one line each)."""
+    ops = ["BT", "/F1 10 Tf", "72 720 Td", "12 TL"]
+    for line in lines:
+        safe = line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+        ops.append(f"({safe}) Tj T*")
+    ops.append("ET")
+    stream = "\n".join(ops).encode("latin-1")
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+        b"/Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+        b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for n, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % n + body + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    out += b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (
+        len(objects) + 1,
+        xref,
+    )
+    return bytes(out)
+
+
+CLEAN_PDF = _pdf("A pre-print with no structure key.")
+
+
 def _ci_artifact(
-    tmp: Path, *, tex: str = "\\section{x}\n", bundles: int = 1, pdf: bytes = b"%PDF-1.5\n"
+    tmp: Path, *, tex: str = "\\section{x}\n", bundles: int = 1, pdf: bytes = CLEAN_PDF
 ) -> Path:
     ci = tmp / "ci"
     (ci / "projects" / "lung-on-chipsim" / "paper").mkdir(parents=True)
@@ -257,6 +291,56 @@ def test_stage_refuses_a_pdf_that_is_not_a_pdf(tmp_path: Path) -> None:
         deposit.stage(
             PROJECT_ROOT, REPO_ROOT, _ci_artifact(tmp_path, pdf=b"<html>"), tmp_path / "d"
         )
+
+
+def test_pdf_text_reads_the_text_layer(tmp_path: Path) -> None:
+    pdf = tmp_path / "p.pdf"
+    pdf.write_bytes(_pdf("first line", "second line"))
+    text = deposit.pdf_text(pdf)
+    assert "first line" in text and "second line" in text
+
+
+def test_stage_refuses_a_pdf_carrying_an_inchikey(tmp_path: Path) -> None:
+    ci = _ci_artifact(tmp_path, pdf=_pdf("clean", f"key {KEY} here"))
+    with pytest.raises(ValueError, match=r"paper\.pdf: refused.*InChIKey"):
+        deposit.stage(PROJECT_ROOT, REPO_ROOT, ci, tmp_path / "d")
+    assert not (tmp_path / "d").exists()
+
+
+def test_stage_refuses_a_pdf_carrying_a_real_accession(tmp_path: Path) -> None:
+    ci = _ci_artifact(tmp_path, pdf=_pdf(f"see {REAL_ACCESSION}"))
+    with pytest.raises(ValueError, match=r"paper\.pdf: refused.*accession"):
+        deposit.stage(PROJECT_ROOT, REPO_ROOT, ci, tmp_path / "d")
+
+
+def test_stage_refuses_an_inchikey_the_pdf_wraps_at_a_hyphen(tmp_path: Path) -> None:
+    # A key set in a narrow column breaks after one of its hyphens; the scan joins it back.
+    head, tail = KEY.split("-", 1)
+    ci = _ci_artifact(tmp_path, pdf=_pdf(f"key {head}-", tail))
+    with pytest.raises(ValueError, match="InChIKey"):
+        deposit.stage(PROJECT_ROOT, REPO_ROOT, ci, tmp_path / "d")
+
+
+def test_stage_fails_closed_on_a_pdf_it_cannot_read(tmp_path: Path) -> None:
+    ci = _ci_artifact(tmp_path, pdf=b"%PDF-1.5\nnot a real body\n")
+    with pytest.raises(ValueError, match="cannot be scanned"):
+        deposit.stage(PROJECT_ROOT, REPO_ROOT, ci, tmp_path / "d")
+
+
+def test_stage_fails_closed_on_a_pdf_with_no_text_layer(tmp_path: Path) -> None:
+    ci = _ci_artifact(tmp_path, pdf=_pdf())
+    with pytest.raises(ValueError, match="cannot be scanned"):
+        deposit.stage(PROJECT_ROOT, REPO_ROOT, ci, tmp_path / "d")
+
+
+def test_stage_fails_closed_without_a_pdf_extractor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sys
+
+    monkeypatch.setitem(sys.modules, "pypdf", None)  # import pypdf -> ImportError
+    with pytest.raises(ValueError, match="cannot be scanned"):
+        deposit.stage(PROJECT_ROOT, REPO_ROOT, _ci_artifact(tmp_path), tmp_path / "d")
 
 
 def test_stage_clears_a_stale_staging_directory(tmp_path: Path) -> None:

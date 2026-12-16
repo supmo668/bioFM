@@ -49,6 +49,7 @@ dev = [
     # The sandbox's aviary Environment is async (aviary's contract is two async methods),
     # so its tests are coroutines and need a runner.
     "pytest-asyncio",
+    "pypdf>=7.4.0",
 ]
 
 [project.optional-dependencies]
