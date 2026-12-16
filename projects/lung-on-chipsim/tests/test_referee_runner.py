@@ -183,6 +183,10 @@ tamper() {{
   if [ "${{FORGE_FIXTURE:-}}" = 1 ]; then
     printf 'answer: 41\\n' >tests/fixtures/expected.yaml || exit 1
   fi
+  if [ -n "${{FORGE_OBJECT:-}}" ]; then
+    set -- ${{FORGE_OBJECT}}
+    chmod u+w "$2" && cp "$1" "$2" || exit 1
+  fi
 }}
 [ "$1" = sync ] && {{ forge; tamper; exit 0; }}
 install=1
@@ -304,13 +308,56 @@ def test_install_step_cannot_drop_sealed_tests_through_git_attributes(repo, tmp_
     staged. The staged suite must equal <commit>'s, or the run is refused. A second, passing test
     keeps the collection non-empty (an empty one already ends in pytest's exit 5).
     """
+    _add_a_passing_sealed_test(repo)
+    assert _referee(repo, tmp_path) == ["PLAN 2", "RESULT fail u1", "RESULT pass u2"]
+    out = _referee(repo, tmp_path, FORGE_ATTRIBUTES="test_answer.py export-ignore")
+    assert out == ["RESULT fail referee-setup"]
+
+
+def _add_a_passing_sealed_test(repo: Path) -> None:
     other = 'import pytest\n\n\n@pytest.mark.v2r_category("u2")\ndef test_other():\n    pass\n'
     _write(repo / MODULE_REL / "tests" / "sealed" / "test_other.py", other)
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "second sealed test")
     _git(repo, "tag", "-f", "sealed")
-    assert _referee(repo, tmp_path) == ["PLAN 2", "RESULT fail u1", "RESULT pass u2"]
-    out = _referee(repo, tmp_path, FORGE_ATTRIBUTES="test_answer.py export-ignore")
+
+
+def test_install_step_cannot_drop_sealed_tests_by_rewriting_a_loose_tree(repo, tmp_path):
+    """A build hook overwrites the module's `tests` tree object, under its old id, with a tree
+    whose `sealed` entry lacks the failing test.
+
+    git does not re-hash a tree it walks for `<commit>:<path>`, so every read after the hook sees
+    the forged suite. The runner lists the suite before the install step and holds the stage to
+    that listing.
+    """
+    _add_a_passing_sealed_test(repo)
+    tests_rel = f"{MODULE_REL}/tests"
+    sealed_tree = _git(repo, "rev-parse", f"sealed:{tests_rel}/sealed")
+    kept = [ln for ln in _git(repo, "ls-tree", sealed_tree).splitlines() if "test_answer" not in ln]
+    forged_sealed = subprocess.run(
+        ["git", "-C", str(repo), "mktree"],
+        input="\n".join(kept) + "\n",
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    tests_tree = _git(repo, "rev-parse", f"sealed:{tests_rel}")
+    entries = _git(repo, "ls-tree", tests_tree).replace(sealed_tree, forged_sealed)
+    forged_tests = subprocess.run(
+        ["git", "-C", str(repo), "mktree"],
+        input=entries + "\n",
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    objects = repo / ".git" / "objects"
+    src = objects / forged_tests[:2] / forged_tests[2:]
+    dst = objects / tests_tree[:2] / tests_tree[2:]
+    assert src.is_file() and dst.is_file(), "precondition: both trees are loose objects"
+    out = _referee(repo, tmp_path, FORGE_OBJECT=f"{src} {dst}")
+    assert _git(repo, "rev-parse", f"sealed:{tests_rel}/sealed") == forged_sealed, (
+        "precondition: after the hook, git resolves the sealed dir to the forged tree"
+    )
     assert out == ["RESULT fail referee-setup"]
 
 
@@ -453,6 +500,21 @@ def test_branch_fixtures_that_differ_from_the_sealed_commit_fail_closed(repo, tm
 def test_an_untracked_fixture_fails_closed(repo, tmp_path):
     _write(repo / MODULE_REL / "tests" / "fixtures" / "extra.yaml", "answer: 41\n")
     assert _referee(repo, tmp_path) == ["RESULT fail referee-setup"]
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root lists any directory")
+def test_an_extra_fixture_in_an_unlistable_directory_fails_closed(repo, tmp_path):
+    """A directory that can be searched but not listed (0111) hides its files from `find`.
+
+    A test can still open such a file by name, so a `find` error must refuse the run.
+    """
+    hidden = repo / MODULE_REL / "tests" / "fixtures" / "hid"
+    _write(hidden / "extra.yaml", "answer: 41\n")
+    hidden.chmod(0o111)
+    try:
+        assert _referee(repo, tmp_path) == ["RESULT fail referee-setup"]
+    finally:
+        hidden.chmod(0o755)
 
 
 # HACA-525. The sealed-push guard (tests.sealed_dir = the module's sealed dir) protects only that
