@@ -32,7 +32,15 @@
 # What stays the branch's: the implementation itself and its locked environment (uv.lock), since
 # that is what is being tested. Code imported by the sealed tests runs in the same process as the
 # plugin; this runner does not defend against an implementation written to tamper with pytest
-# from the inside. That is the reviewer's to catch, not the referee's.
+# from the inside. That is the reviewer's to catch, not the referee's. The same holds for code the
+# install step runs (a build hook can leave a process behind), and for a process sharing the
+# checkout's .git (its config and hooks decide what `git fetch origin` brings back).
+#
+# NOT CLOSED HERE (HACA-498 review, R1): tools/referee reads this command line from agency.yaml in
+# the checkout it referees, i.e. from the branch under test, and evals it. A branch that rewrites
+# tests.referee_command_lung-on-chipsim skips everything above. Closing that needs tools/referee to
+# take the command from a trusted ref (an airdlc plugin change), or a gate that refuses a diff to
+# tests.referee_command_*; until then a diff to that key must be reviewed as a referee change.
 #
 # The staged copy sits at <module>/.referee.XXXXXXXX/sealed/, the same depth as tests/sealed/,
 # so the suite's `Path(__file__).parents[2]` still resolves to the module. It is removed on exit.
