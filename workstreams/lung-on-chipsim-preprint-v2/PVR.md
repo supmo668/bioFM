@@ -1,9 +1,12 @@
 # PVR — lung-on-chipsim pre-print, version 2: rigor revision and extension experiments (HACA-493)
 
 Workstream `lung-on-chipsim-preprint-v2` · branch `lung-on-chipsim-preprint-v2` (cut from
-`lung-on-chipsim-preprint` @ `0242840`) · written 2026-12-15 by the CTO. Status: **drafted and reviewed, not approved.**
+`lung-on-chipsim-preprint` @ `0242840`) · written 2026-12-15 by the CTO. Status: **revised after the principal's change of 2026-12-16, not approved.**
 The principal answered the card on 2026-12-16 (`e2b7ee75-52df-4011-b878-3635875abe28` on HACA-493): Q5 yes; Q4 left
-unanswered, taken as the suggested choice and listed as assumption A11. The final approval is a person's.
+unanswered, taken as the suggested choice and listed as assumption A11. The first final approval
+(`ebdc3ae1-8090-49de-8057-67e6a0fd7ca4`) was rejected the same day with a change (approvals row 9): the use of AI
+tools is described, not formalised, and the paper is the author's professional work. This revision applies it.
+The final approval is a person's.
 
 ## Human input
 
@@ -16,12 +19,17 @@ unanswered, taken as the suggested choice and listed as assumption A11. The fina
 - 2026-12-16, HACA-493 card `e2b7ee75`, Q5 (ratify a parameter file so the simulator sweep can run), verbatim:
   "Yes: agents draft the ranges, I copy the file into place" (approvals row 7). Q4 (second adjudicator) was
   left without an answer.
+- 2026-12-16, HACA-493 card `ebdc3ae1`, rejection of the final approval, verbatim: "De-formalize the AI usage.
+  it's meant as performative & descriptive only. Keep the assignment professional , optimally suited for my
+  candidacy with key decisions & review made by me" (approvals row 9).
 - Requested by: matthew-mo
 - Engineering owner: matthew-mo
 
 Rulings inherited from version 1 and not reopened (`workstreams/lung-on-chipsim-preprint/approvals.md`):
 the literature-only result (3 yes, 0 no, 23 unknown) is kept beside the combined one (4, 2, 20; row 6);
-unratified material is labelled in place; the OCT1 pass is exploratory; the roster stays at 26.
+the OCT1 pass is exploratory; the roster stays at 26. The version 1 ruling that unratified material is
+labelled in place now holds for drafts only: the deposited version 2 is signed off by the author and carries
+no such label (A13).
 
 ## Agent assumptions
 
@@ -29,7 +37,9 @@ Each is a claim the principal can reject on the define page or at the final appr
 
 - **A1. Found by: experiment (other)** — the brief asks "Does the protocol find a 'no' at all?": the answer
   comes from a run, and nothing is trained.
-- **A2. Width (Q1).** Version 2 is the reporting fixes plus the five agent-run experiments. Reporting fixes
+- **A2. Width (Q1).** Version 2 is the reporting fixes plus four experiments: the control run, the source
+  sweep, the uncertainty analysis and the simulator sweep. The fifth candidate, the seeded-fault evaluation
+  of the paper's checks, left version 2 by the principal's change (Q6, approvals row 9). Reporting fixes
   alone lost: they leave the main doubt (can the search find a negative) open. Waiting for a second
   adjudicator and a lab assay lost: neither is arranged, so there is no date.
 - **A3. The analysis plan is fixed before any run (Q2).** One dated commit holds every version 2 analysis, its
@@ -62,17 +72,32 @@ Each is a claim the principal can reject on the define page or at the final appr
   the blinded packet (R8) so a second reader can be added in a later version. Naming a second adjudicator
   lost: version 2 would wait, with no date, for a person who is not arranged (approvals row 8).
 
+- **A12. "De-formalize the AI usage" (Q6) is read as three things.** The paper makes no claim and reports no
+  result about the AI workflow; the title, abstract and section headings do not name it; one short statement
+  says what the tools were used for. The seeded-fault evaluation is therefore not built. The working rule
+  that no coding agent writes a biological value stays a rule of the project, not a subject of the paper.
+- **A13. "Professional, with key decisions and review made by me" (Q7, approvals row 10).** Version 2 is a
+  single-author manuscript in standard form. Each key decision (the analysis-plan thresholds, each control,
+  each verdict change, each audit verdict and each OCT1 verdict carried from version 1, the simulator
+  parameter file, the title, the final text) is recorded as the author's.
+  The deposit bundle is built only after the author's sign-off of the final text, and then carries no draft
+  or ratification notice. The candidacy is not named anywhere on record; these requirements do not depend
+  on which it is. Asking first lost: it delays the approval for an answer that changes emphasis, not scope.
+
 ## Vision
 
 A sceptical referee reads version 2 and can test its main claim instead of trusting it. The claim of version 1
 is that a pre-registered P-glycoprotein grouping over 26 inhaled compounds is mostly unknown in the published
 record. Version 2 shows how the search was done, whether that search finds a "no" when one exists, how wide
-the uncertainty on each proportion is, how often the paper's own checks catch a planted error, and whether
-the grouping would even be detectable on a chip at inhaled concentrations. Where the answer weakens the
-claim, the paper says so.
+the uncertainty on each proportion is, and whether the grouping would even be detectable on a chip at
+inhaled concentrations. Where the answer weakens the claim, the paper says so.
 
-The claim stays about the literature, the regulatory record and the method. It is not a claim about P-gp in
-the lung.
+The paper is the author's own professional work: a single-author evidence study in standard form, in which
+the author made every key decision and reviewed the final text. AI tools assisted; the paper says so in one
+short statement and claims nothing about them.
+
+The claim stays about the literature and the regulatory record. It is not a claim about P-gp in the lung,
+and not a claim about a method of working with AI.
 
 ## Goals & success metrics
 
@@ -82,17 +107,20 @@ The delivery is reviewed once, against these.
 2. The search is shown able or unable to find a negative: a detection rate with a 95% interval for both control classes, on at least 10 ratified controls each, scored without the class shown to the search and compared with a minimum rate fixed in advance. (R2)
 3. Every structured source was checked for every row: a 26-row coverage table with no empty cell (each cell is found, not found, or unread with the reason). (R3)
 4. No proportion appears without its interval, and the paper states the smallest departure the 4 versus 2 contrast could detect, with no power figure computed from the observed counts: 100% of proportions in the results carry a 95% interval. (R5)
-5. The method is measured, not described: a detection rate with a 95% interval per fault class, from at least 25 seeded faults in each of three classes, against a pass rate fixed in advance. (R7)
+5. The use of AI tools is described once and not formalised: 1 statement of at most 150 words; 0 results, claims or title words about the AI workflow. (R7)
 6. One sweep configuration of the simulator is run, under assumed values the principal ratified, and the result is a detectability map, not a prediction; until the principal has copied the parameter file into place the sweep refuses and the paper keeps "nothing was run". (R6)
 7. Every result is labelled by when its rule was fixed: 0 unlabelled results; the plan commit is pushed before any version 2 run and every plan entry predates its result. (R1, R9)
-8. No agent-authored biological value: 100% of new values carry a verbatim quote and source, and every verdict change carries the principal's ruling; assumed simulator ranges are labelled "assumed" with their width. (R2, R3, R6, R10)
+8. Every value is sourced and every verdict is the author's: 100% of new values carry a verbatim quote and source, and every verdict change carries the author's ruling; assumed simulator ranges are labelled "assumed" with their width. (R2, R3, R6, R10)
 9. A second reader can be added without rework: a blinded packet for all 26 rows exists, and the limitations state that all verdicts are one person's. (R8)
-10. Version 2 is depositable: the bundle builds in CI, every version 1 check still passes, and a change list against version 1 ships with it. (R10)
+10. Version 2 is depositable: the bundle builds in CI, 100% of the version 1 checks on numbers, citations and forbidden content still pass, and a change list against version 1 ships with it. (R10)
+
+11. The key decisions and the final review are the author's: 100% of the listed key decisions carry the author's dated ruling, and the deposit bundle is built only after the author's sign-off of the final text. (R11)
 
 ## Out of scope
 
 - Any biological value written by an agent; any verdict not ruled by the principal.
 - Lab work of any kind; recruiting a second adjudicator.
+- Any evaluation, measurement or claim about the AI workflow, including the seeded-fault evaluation (Q6).
 - Fitting or evaluating a model; any simulator run beyond the sensitivity sweep; new chip records.
 - Extending the roster beyond 26 or repairing the two wrong-source rows (they stay disclosed defects).
 - Further OCT1 work.
@@ -100,19 +128,22 @@ The delivery is reviewed once, against these.
 
 ## Constraints
 
-- No coding agent authors a biological value. A drafted value is a verbatim quote with its source.
+- No coding agent authors a biological value. A drafted value is a verbatim quote with its source. This is a
+  working rule of the project; the paper does not present it as a method or a finding.
+- The paper does not name an AI tool or a coding agent outside its one statement of AI assistance.
 - No agent creates `configs/theta_priors.yaml` or `configs/assumptions.yaml`; a person copies the file into place.
 - No InChIKey, DrugBank accession or DrugBank record content in the paper; no `claude.ai` artifact URL.
 - A source that returns 403 or cannot be read is reported as unread, never worked around.
 - Hash-covered evidence under `workstreams/lung-on-chipsim/qgr/` and `workstreams/lung-on-chipsim/paper/` is unchanged.
 - One blueprint review before any build. The PDF is built in CI (no TeX toolchain on dev machines).
-- Version 1's checks (derived numbers, citations in evidence, forbidden content, labels) keep passing.
+- Version 1's checks on derived numbers, citations in evidence and forbidden content keep passing. Its label checks for the ratification notice and the agent wording are replaced by R7 and R11.
 
 ## Inputs held / missing
 
 | Input | Kind | Named in | Status | Where held / gate | Needed by |
 |---|---|---|---|---|---|
-| Version 1 manuscript, checks and generators | data | HACA-493 description ("the pre-print") | held | branch `lung-on-chipsim-preprint` @ `0242840`, `projects/lung-on-chipsim/paper` (not yet landed) | R1 to R10 |
+| Version 1 manuscript, checks and generators | data | HACA-493 description ("the pre-print") | held | branch `lung-on-chipsim-preprint` @ `0242840`, `projects/lung-on-chipsim/paper` (not yet landed) | R1 to R11 |
+| The author's sign-off of the final text | account | HACA-493 card `ebdc3ae1` ("review made by me") | owner-only, agreed | gate: interaction `ebdc3ae1-8090-49de-8057-67e6a0fd7ca4` on HACA-493, the principal's own condition (approvals row 9); given at the delivery review | R11 |
 | The record of the P-gp search | data | HACA-493 ("the recorded search protocol") | held | `workstreams/lung-on-chipsim/approvals.md` rows 53, 89, 97; the evidence-assembly ledger on `origin/lung-on-chipsim-staging`. Recorded as narrative, not as a protocol: see Open questions | R2, R4 |
 | Tracked verdicts and roster | data | HACA-493 ("all 26 rows") | held | `projects/lung-on-chipsim/configs/pgp_adjudication.csv`, `poc_compounds.yaml` | R3, R5, R8 |
 | Product labels, EMA and PMDA reviews, public assay databases | api | HACA-493 (E2) | held | public sources, no credential | R2, R3 |
@@ -125,7 +156,7 @@ The delivery is reviewed once, against these.
 
 ## Requirements
 
-Terms used below. A **control** is a compound, not on the roster, whose P-gp class (substrate or non-substrate)
+Terms used below. The **principal** is the author of record; text that reaches the paper says "author". A **control** is a compound, not on the roster, whose P-gp class (substrate or non-substrate)
 a regulator has stated and the principal has ruled. A control is **detected** when the search protocol, run
 without its class, returns the verdict that matches its class. The three **result labels** are exclusive:
 "pre-registered" is the version 1 literature-only primary result and nothing else; "added after version 1" is
@@ -139,7 +170,7 @@ Acceptance:
 - Given a version 2 result file committed before the analysis-plan commit, when the plan check runs, then it fails and names the file.
 - Given a result with no entry in the analysis plan, when the plan check runs, then it fails and names the result.
 - Given a plan entry introduced by a commit that is not older than its result, when the paper is built, then that result is printed with the label "exploratory".
-- Given the analysis plan, when it is read, then it states the control inclusion rule, the minimum detection rate for the control run, the test for the yes versus no contrast, the simulator's detection threshold and range rule, and the fault classes with their pass rate.
+- Given the analysis plan, when it is read, then it states the control inclusion rule, the minimum detection rate for the control run, the test for the yes versus no contrast, the simulator's detection threshold and range rule, and the AI term list for the paper check (R7).
 - Given the remote repository, when the plan check runs, then it fails if the analysis-plan commit was not pushed before the first version 2 result was committed.
 - Given a plan entry amended after its result existed, when the paper is built, then that result is printed with the label "exploratory".
 
@@ -203,16 +234,19 @@ Acceptance:
 - Given the sweep figure, when it is generated, then its caption or an adjacent table lists every assumed range with its width.
 - Given the sweep section, when the label check runs, then it requires the words "assumed values" and "not a prediction" in the section's first paragraph.
 
-### R7: Seeded-fault evaluation of the paper's checks
-Story: As a referee, I want the detection rate of the paper's own checks measured on planted errors, so that the method is tested and not only described.
+### R7: A plain statement of AI assistance
+Story: As the author, I want the use of AI tools stated once and plainly, so that the paper is read as my scientific work and not as a claim about a way of working with AI.
 Acceptance:
-- Given the fault set, when it is read, then it holds at least 25 faults in each of three classes: a fabricated DOI, a misattributed quote and a hand-typed number.
-- Given the fault set, when its record is read, then each fault was drawn at random from the fault classes fixed in the analysis plan, with the seed recorded.
-- Given the evaluation, when it runs, then it fails if the fault set or the checks differ from those at the analysis-plan commit.
-- Given the fault set, when the evaluation runs, then it reports for each class the number planted, the number caught and the rate with a 95% interval.
-- Given a fault class whose interval's lower limit is below the pass rate fixed in the analysis plan, when the paper is built, then the results and the abstract name that class as not reliably caught.
-- Given the evaluation, when it plants faults, then no hash-covered evidence file of version 1 is modified at any point.
-- Given the evaluation, when it finishes, then no planted fault remains in any tracked evidence file.
+- Given the paper, when the paper check runs, then it finds exactly one section headed "Use of AI tools" and at most 150 words under it.
+- Given that statement, when it is read, then it says what the tools were used for.
+- Given that statement, when it is read, then it says the author made every scientific decision and verdict, reviewed all content and is responsible for it.
+- Given the title, the abstract or a section heading that holds a term from the AI term list fixed in the analysis plan, when the paper check runs, then it fails and names the line.
+- Given a sentence outside that statement that holds a term from that list, when the paper check runs, then it fails and names the line.
+- Given the name of the project's own software or a command in the methods or the availability section, when the paper check runs, then it passes.
+- Given the results, tables and figures, when they are read, then none measures the AI workflow or the paper's automated checks.
+- Given the title, abstract, introduction and results, when they are read, then no sentence presents the way of working, its validators or the build checks as a contribution or a finding.
+- Given the methods, when they are read, then they describe each value's provenance in neutral terms: cited with a quote and source, derived by stated code, or assumed with a stated width.
+- Given the version 2 title, when it is read, then it names the evidence finding only.
 
 ### R8: Blinded packet for a second adjudicator
 Story: As the principal, I want a packet a second reader can rule from without seeing my verdicts, so that agreement can be measured when a second reader exists.
@@ -229,26 +263,43 @@ Acceptance:
 - Given the abstract and the results, when they are read, then the literature-only result is named as the pre-registered primary result.
 - Given the abstract and the results, when they are read, then the regulatory source is named as added afterwards.
 - Given the verdict table, when it is generated, then each verdict row names the assay system and tissue its evidence was produced in.
-- Given unratified material, when the paper is built, then every place it appears carries the label "unratified" at that place.
+- Given material the author has not yet reviewed, when a draft is built, then every place it appears is marked "draft" at that place.
 
 ### R10: Version 2 deposit bundle
 Story: As the author of record, I want version 2 as a bundle with a change list against version 1, so that depositing it is one reviewed step.
 Acceptance:
 - Given the branch, when the packaging job runs in CI, then it produces the compiled PDF and the source bundle.
-- Given version 2, when the version 1 checks run, then all pass.
+- Given version 2, when the version 1 checks for derived numbers, citations in evidence and forbidden content run, then all pass.
+- Given a version 1 check that requires the ratification notice or the agent wording, when version 2 is built, then that check is replaced by the R7 and R11 checks and the change list names it.
 - Given the bundle, when it is opened, then its change list names every number in the version 1 results that differs in version 2, with the reason.
 - Given a new biological value with no quote, no source or no ruling, when the provenance check runs, then it fails and names the value.
 - Given an assumed simulator range in the parameter file the principal put in place, when the provenance check runs, then it passes only if the range is labelled "assumed" and has a stated width.
+
+### R11: The author's decisions and sign-off
+Story: As the author of record, I want every key decision and the final review recorded as mine, so that the deposited paper is my own professional work.
+Acceptance:
+- Given the decision record, when it is generated, then it lists each key decision (each analysis-plan threshold, each control, each verdict change, each audit verdict and each OCT1 verdict carried from version 1, the simulator parameter file, the title, the final text) with the author's ruling and its date.
+- Given a key decision with no ruling by the author, when the decision check runs, then it fails and names the decision.
+- Given no recorded sign-off of the final text by the author, when the packaging job runs, then it produces a PDF marked "draft" on every page and no deposit bundle (R9's in-place marks are for working drafts; this mark is for any packaged PDF).
+- Given a sign-off recorded against an earlier text than the one being packaged, when the packaging job runs, then it refuses and names the files that changed since the sign-off.
+- Given the author's sign-off of the final text, when the packaging job runs, then the PDF carries no draft mark and no ratification notice.
 
 ## Open questions
 
 - Reviewed on 2026-12-16 by two independent agent reviewers (scientific method; requirement quality). Their
   blocking findings are folded into R1 to R10: the control run is blinded, excludes each control's defining
   document and is compared with a minimum fixed in advance; the power statement names its test; each plan
-  entry is dated against its own result; the fault set is 25 per class.
+  entry is dated against its own result. The seeded-fault findings no longer apply: that evaluation left
+  version 2 (Q6). R7 and R11 as rewritten on 2026-12-16 were reviewed by one further agent reviewer the same day; its two
+  blocking findings are folded in: no sentence may present the way of working as a contribution (R7), and
+  the audit and OCT1 verdicts carried from version 1 are key decisions the author rules (R11).
 - Numbers the analysis plan must fix before any run, and which this document does not set: the minimum
-  detection rate for the control run, the pass rate per fault class, the simulator's detection threshold.
-  Design proposes them; they are part of the blueprint review.
+  detection rate for the control run, the simulator's detection threshold and the AI term list for the paper
+  check (R7). Design proposes them; the
+  author decides them at the blueprint review (R11).
+- The version 2 title. Design proposes two or three without the method clause; the author chooses (R11).
+- The candidacy the paper supports is not named on record (A13). If it calls for a particular emphasis, the
+  principal says so at this approval or at the blueprint review.
 
 - Q5 is decided by the principal: yes (approvals row 7). Q4 was left unanswered and stands as assumption A11:
   no second adjudicator in version 2. Rejecting A11 at the final approval makes version 2 wait for that
@@ -257,6 +308,6 @@ Acceptance:
   their exact query strings and hit counts on record is not yet counted; design counts it, and R4 labels
   the rest "reconstructed". If most are reconstructed, the control run (R2) tests the reconstructed protocol
   and the paper says so.
-- A1 to A11 above, each open until the final approval.
+- A1 to A13 above, each open until the final approval.
 - Research: none commissioned. The open facts (query coverage, source access) are counted at design from
   the project's own record.
