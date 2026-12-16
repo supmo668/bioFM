@@ -7,19 +7,31 @@ of the shapes the content check refuses.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 from chipsim.paper import checks
 from chipsim.paper.bundle import read_metadata
-from chipsim.paper.claims import CLAIM_KEYS, Claim, ClaimsManifest, build_manifest, source_class
-from chipsim.paper.generate import render_all
+from chipsim.paper.claims import (
+    CLAIM_KEYS,
+    SINGULAR_SUBJECTS,
+    SUBJECTS,
+    Claim,
+    ClaimsManifest,
+    build_manifest,
+    source_class,
+)
+from chipsim.paper.generate import breakable_tt, evidence_bar_table, render_all
 from chipsim.paper.ledgers import (
     BAR_MEASURED,
+    BAR_WRONG_SOURCE,
     LEDGER_DIR,
     REAUDIT_LEDGER,
+    EvidenceBarRow,
     classify_status,
     evidence_bar_rows,
     load_ledger,
@@ -114,6 +126,41 @@ def test_macro_carries_subject() -> None:
     tex = render_macros(_manifest())
     assert "\\newcommand{\\claimSnapshotRows}{0 snapshot_rows things}" not in tex  # escaped _
     assert "\\newcommand{\\claimSnapshotRowsValue}{0}" in tex
+
+
+def test_count_of_one_takes_the_singular_subject() -> None:
+    """HACA-524 defect 4: a count of one reads in the singular; any other count, zero included,
+    in the plural. The numeral is the claim's value, never typed."""
+    plural = SUBJECTS["pgp_yes_regulatory"]
+    one = Claim("pgp_yes_regulatory", 1, plural, "s", True)
+    assert format_count(one) == f"1 {SINGULAR_SUBJECTS[plural]}"
+    assert format_count(one) == "1 compound adjudicated P-gp substrate on an FDA review document"
+    for value in (0, 2, 1001):
+        assert format_count(Claim("pgp_yes_regulatory", value, plural, "s", True)) == (
+            f"{value:,} {plural}"
+        )
+    tex = render_macros(ClaimsManifest((one,)))
+    assert (
+        "\\newcommand{\\claimPgpYesRegulatory}"
+        "{1 compound adjudicated P-gp substrate on an FDA review document}" in tex
+    )
+    assert "\\newcommand{\\claimPgpYesRegulatoryValue}{1}" in tex
+
+
+def test_every_subject_has_a_singular_and_an_unregistered_one_is_refused() -> None:
+    assert set(SUBJECTS.values()) <= set(SINGULAR_SUBJECTS)
+    assert all(s and s != p for p, s in SINGULAR_SUBJECTS.items())
+    with pytest.raises(ValueError, match="singular"):
+        format_count(Claim("snapshot_rows", 1, "widgets", "s", True))
+
+
+def test_real_macros_never_pair_one_with_a_plural_subject() -> None:
+    manifest = build_manifest(PROJECT_ROOT)
+    tex = (PAPER / "sections/generated_claims.tex").read_text(encoding="utf-8")
+    for claim in manifest.claims:
+        if claim.value == 1:
+            assert f"{{1 {SINGULAR_SUBJECTS[claim.subject]}}}" in tex
+            assert f"{{1 {claim.subject}}}" not in tex
 
 
 # ------------------------------------------------------------------ numbers (R1)
@@ -237,6 +284,38 @@ def test_labels(tmp_path: Path) -> None:
         (f.path, "exploratory" in f.message) for f in checks.check_labels(paper, ledgers)
     )
     assert found == [("bad.tex", False), ("expl_bad.tex", True)]
+
+
+def test_breakable_tt_keeps_every_character_and_breaks_after_separators() -> None:
+    doi = "10.1002/(sici)1099-081x(199712)18:9<769::aid-bdd60>3.0.co;2-k"
+    tex = breakable_tt(doi)
+    assert tex.startswith("\\texttt{") and tex.endswith("}")
+    pieces = re.findall(r"\\detokenize\{([^{}]*)\}", tex)
+    assert "".join(pieces) == doi  # nothing dropped, nothing added
+    assert len(pieces) > 1 and all(len(p) <= 12 for p in pieces)
+    assert tex.count("\\allowbreak") == len(pieces) - 1
+    assert breakable_tt("plain") == "\\texttt{\\detokenize{plain}}"
+
+
+def test_evidence_bar_table_wraps_inside_the_text_block() -> None:
+    """HACA-524 defect 1: every column is a fixed-width paragraph column summing to under the
+    line width, the DOI may break, and each bar's full text and defect mark survive."""
+    rows = (
+        EvidenceBarRow("Alpha", "10.1000/a.b-c", BAR_MEASURED, False),
+        EvidenceBarRow("Beta", "10.1000/x", BAR_WRONG_SOURCE, True),
+    )
+    tex = evidence_bar_table(rows)
+    spec = re.search(r"\\begin\{tabular\}\{(.*)\}\n", tex).group(1)
+    widths = [float(w) for w in re.findall(r"p\{([0-9.]+)\\linewidth\}", spec)]
+    assert len(widths) == 3 and "l" not in spec.replace("linewidth", "")
+    assert sum(widths) <= 0.93  # four inter-column gaps of 6pt fit in the rest
+    assert spec.startswith("@{}") and spec.endswith("@{}")
+    body = tex.split("\\midrule\n", 1)[1]
+    assert "\\\\" not in body  # rows end in \tabularnewline, safe under \raggedright
+    assert BAR_MEASURED in tex
+    assert f"{BAR_WRONG_SOURCE}; wrong-source defect, retained by ruling, not by evidence" in tex
+    assert "Beta$^\\dagger$" in tex and "Alpha$^\\dagger$" not in tex
+    assert breakable_tt("10.1000/a.b-c") in tex
 
 
 def test_evidence_bar_rows_match_the_roster_and_the_ruling() -> None:
@@ -472,3 +551,76 @@ def test_citation_abstract_is_the_manuscript_abstract() -> None:
     tex = (PAPER / "paper.tex").read_text(encoding="utf-8")
     body = tex.split("\\begin{abstract}", 1)[1].split("\\end{abstract}", 1)[0]
     assert " ".join(_cff_abstract().split()) == " ".join(body.split())
+
+
+def test_ledger_paths_can_break_across_lines() -> None:
+    """HACA-524 defects 2 and 3: a ledger path breaks after its slashes and hyphens (url's
+    ``hyphens`` option, typeset through ``\\nolinkurl``) instead of running past the margin."""
+    tex = (PAPER / "paper.tex").read_text(encoding="utf-8")
+    assert re.search(r"^\\usepackage\[hyphens\]\{url\}", tex, re.MULTILINE)
+    definition = re.search(r"^\\newcommand\{\\ledger\}\[1\]\{(.*)\}$", tex, re.MULTILINE)
+    assert definition is not None
+    assert definition.group(1) == "\\nolinkurl{workstreams/lung-on-chipsim/findings-staging/#1.md}"
+    assert "\\detokenize" not in definition.group(1)
+
+
+def _arxiv_package():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "arxiv_package", REPO_ROOT / "scripts" / "arxiv_package.py"
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules.setdefault(spec.name, module)  # its dataclasses resolve their own module
+    spec.loader.exec_module(module)
+    return sys.modules[spec.name]
+
+
+_LOG = (
+    "Overfull \\hbox (127.93071pt too wide) in paragraph at lines 7--39\n"
+    "[]\\T1/lmr/m/n/10 x\n"
+    "Overfull \\hbox (0.5pt too wide) in paragraph at lines 3--3\n"
+    "Overfull \\hbox (1.0pt too wide) in alignment at lines 9--40\n"
+)
+
+
+def test_overfull_guard_reads_every_box_and_fails_only_above_the_threshold() -> None:
+    """HACA-524 guard: a box wider than the paper's stated threshold fails the build; one at or
+    under it does not. The threshold is the paper's own opt-in, so a paper without it is untouched."""
+    ap = _arxiv_package()
+    boxes = ap.overfull_boxes(_LOG)
+    assert [b[0] for b in boxes] == [127.93071, 0.5, 1.0]
+    assert boxes[2][1] == "in alignment at lines 9--40"
+    over = ap.overfull_over(boxes, 1.0)
+    assert [b[0] for b in over] == [127.93071]
+    assert ap.overfull_over(boxes, 200.0) == []
+
+
+def test_this_paper_opts_into_the_overfull_guard_and_perturb_seq_does_not() -> None:
+    ap = _arxiv_package()
+    assert ap.load_config(PAPER)["max_overfull_pt"] == 1.0
+    perturb = REPO_ROOT / "projects" / "perturb-seq-eval" / "paper"
+    assert "max_overfull_pt" not in ap.load_config(perturb)
+
+
+def test_overfull_guard_fails_closed_on_a_missing_log_and_skips_a_paper_not_opted_in(
+    tmp_path: Path,
+) -> None:
+    ap = _arxiv_package()
+    assert ap.check_overfull(tmp_path, {"root_tex": "paper.tex", "max_overfull_pt": 1.0}) == 1
+    _write(tmp_path / "paper.log", _LOG)
+    assert ap.check_overfull(tmp_path, {"root_tex": "paper.tex", "max_overfull_pt": 1.0}) == 1
+    assert ap.check_overfull(tmp_path, {"root_tex": "paper.tex", "max_overfull_pt": 200}) == 0
+    assert ap.check_overfull(tmp_path, {"root_tex": "paper.tex"}) == 0
+
+
+@pytest.mark.parametrize("value", ["nan", "inf", "-0.5", "true", '"1"'])
+def test_overfull_threshold_must_be_a_finite_non_negative_number(
+    tmp_path: Path, value: str
+) -> None:
+    """QG F1: a NaN threshold made every comparison false and silently passed any box."""
+    ap = _arxiv_package()
+    _write(tmp_path / "arxiv.toml", f'root_tex = "paper.tex"\nmax_overfull_pt = {value}\n')
+    with pytest.raises(SystemExit, match="max_overfull_pt"):
+        ap.load_config(tmp_path)
