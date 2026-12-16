@@ -732,7 +732,12 @@ def _run_guard(tmp_path, files, *, count=None, head_ref="feature/x", head_repo="
         "HEAD_REPO": head_repo,
     }
     return subprocess.run(
-        ["bash", "-c", step["run"]], env=env, capture_output=True, text=True, timeout=30
+        ["bash", "-c", step["run"]],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
     )
 
 
