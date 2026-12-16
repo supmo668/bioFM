@@ -561,3 +561,53 @@ def test_ledger_paths_can_break_across_lines() -> None:
     assert definition is not None
     assert definition.group(1) == "\\nolinkurl{workstreams/lung-on-chipsim/findings-staging/#1.md}"
     assert "\\detokenize" not in definition.group(1)
+
+
+def _arxiv_package():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "arxiv_package", REPO_ROOT / "scripts" / "arxiv_package.py"
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_LOG = (
+    "Overfull \\hbox (127.93071pt too wide) in paragraph at lines 7--39\n"
+    "[]\\T1/lmr/m/n/10 x\n"
+    "Overfull \\hbox (0.5pt too wide) in paragraph at lines 3--3\n"
+    "Overfull \\hbox (1.0pt too wide) in alignment at lines 9--40\n"
+)
+
+
+def test_overfull_guard_reads_every_box_and_fails_only_above_the_threshold() -> None:
+    """HACA-524 guard: a box wider than the paper's stated threshold fails the build; one at or
+    under it does not. The threshold is the paper's own opt-in, so a paper without it is untouched."""
+    ap = _arxiv_package()
+    boxes = ap.overfull_boxes(_LOG)
+    assert [b[0] for b in boxes] == [127.93071, 0.5, 1.0]
+    assert boxes[2][1] == "in alignment at lines 9--40"
+    over = ap.overfull_over(boxes, 1.0)
+    assert [b[0] for b in over] == [127.93071]
+    assert ap.overfull_over(boxes, 200.0) == []
+
+
+def test_this_paper_opts_into_the_overfull_guard_and_perturb_seq_does_not() -> None:
+    ap = _arxiv_package()
+    assert ap.load_config(PAPER)["max_overfull_pt"] == 1.0
+    perturb = REPO_ROOT / "projects" / "perturb-seq-eval" / "paper"
+    assert "max_overfull_pt" not in ap.load_config(perturb)
+
+
+def test_overfull_guard_fails_closed_on_a_missing_log_and_skips_a_paper_not_opted_in(
+    tmp_path: Path,
+) -> None:
+    ap = _arxiv_package()
+    assert ap.check_overfull(tmp_path, {"root_tex": "paper.tex", "max_overfull_pt": 1.0}) == 1
+    _write(tmp_path / "paper.log", _LOG)
+    assert ap.check_overfull(tmp_path, {"root_tex": "paper.tex", "max_overfull_pt": 1.0}) == 1
+    assert ap.check_overfull(tmp_path, {"root_tex": "paper.tex", "max_overfull_pt": 200}) == 0
+    assert ap.check_overfull(tmp_path, {"root_tex": "paper.tex"}) == 0
