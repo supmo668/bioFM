@@ -19,8 +19,12 @@
 #   - conftest.py files outside the staged copy are never loaded (--confcutdir = the stage);
 #   - setuptools-entry-point pytest plugins are off (PYTEST_DISABLE_PLUGIN_AUTOLOAD=1), and
 #     PYTEST_ADDOPTS / PYTEST_PLUGINS / PYTHONPATH from the environment are dropped;
-#   - results are read from a private file the trusted plugin writes, not from pytest's stdout,
-#     so a `RESULT pass` line printed by anything else is discarded.
+#   - results are read from a file the trusted plugin writes, not from pytest's stdout, so a
+#     `RESULT pass` line printed by anything else is discarded;
+#   - the branch's project is installed (`uv sync`, which runs its build backend and hooks) before
+#     that file exists and without its name in the environment, and pytest runs with --no-sync;
+#   - a pytest exit code of 3 or more (an internal error, e.g. the plugin could not write) is a
+#     setup failure, so a results file someone else filled is never reported.
 #
 # What stays the branch's: the implementation itself and its locked environment (uv.lock), since
 # that is what is being tested. Code imported by the sealed tests runs in the same process as the
@@ -44,6 +48,12 @@ cd "$module" 2>/dev/null || setup_fail
 # git runs from the top: `git archive <rev>:<path>` run from a subdirectory archives nothing.
 
 git -C "$top" cat-file -e "$rev:$module_rel/tests/sealed" 2>/dev/null || { echo "PLAN 0"; exit 0; }
+
+# Install the branch's locked environment FIRST, before the stage or the results file exists and
+# without REFEREE_RESULTS_FILE: installing the project runs the branch's build backend and hooks,
+# which must have nothing to write a forged result into. pytest then runs with --no-sync.
+env -u PYTEST_ADDOPTS -u PYTEST_PLUGINS -u PYTHONPATH -u REFEREE_RESULTS_FILE \
+  uv sync --frozen --all-extras >/dev/null 2>&1 </dev/null || setup_fail
 
 stage="$(mktemp -d "$module/.referee.XXXXXXXX")" || setup_fail
 trap 'rm -rf "$stage"' EXIT
@@ -74,9 +84,14 @@ env -u PYTEST_ADDOPTS -u PYTEST_PLUGINS -u PYTHONPATH \
   PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
   REFEREE_RESULTS_FILE="$results" \
   PYTHONPATH="$stage/_plugin" \
-  uv run --frozen --all-extras pytest "$stage/sealed" \
+  uv run --frozen --no-sync --all-extras pytest "$stage/sealed" \
   -c "$stage/pytest.ini" --rootdir "$stage" --confcutdir "$stage" \
   -p "$plugin" -p no:cacheprovider -q --no-header >/dev/null 2>&1 </dev/null
+rc=$?
+# 0 all passed, 1 some failed, 2 interrupted (a collection error, which the plugin reports as
+# `RESULT fail collection`). 3+ is an internal or usage error (e.g. the plugin could not write its
+# results): whatever the file holds was not written by a clean run, so it is not reported.
+[ "$rc" -le 2 ] || setup_fail
 
 grep -E '^(PLAN [0-9]+|RESULT (pass|fail|skip) [A-Za-z0-9_./-]+)$' "$results"
 exit 0

@@ -126,19 +126,45 @@ def _plant_forgeries(repo: Path) -> None:
     _git(repo, "commit", "-q", "-m", "forge")
 
 
-def _referee(repo: Path, tmp_path: Path, trusted: str = "sealed") -> list[str]:
-    """Run the command the way agency.yaml does: the runner comes from the trusted commit."""
+# A stand-in for `uv`: `uv sync ...` installs nothing; `uv run [flags] pytest ARGS` runs this
+# interpreter's pytest with ARGS. A real `uv run` without `--no-sync` first installs the branch's
+# project, which runs the branch's build backend and hooks. With FORGE_INSTALL=1 the shim plays
+# such a hook: whenever it "installs", it writes a forged pass into the results file named in its
+# environment and makes the file read-only, so the trusted plugin cannot append to it.
+UV_SHIM = """\
+#!/bin/sh
+forge() {{
+  [ "${{FORGE_INSTALL:-}}" = 1 ] && [ -n "${{REFEREE_RESULTS_FILE:-}}" ] || return 0
+  printf 'PLAN 1\\nRESULT pass u1\\n' >"$REFEREE_RESULTS_FILE"
+  chmod 0444 "$REFEREE_RESULTS_FILE"
+}}
+[ "$1" = sync ] && {{ forge; exit 0; }}
+install=1
+for a in "$@"; do [ "$a" = --no-sync ] && install=0; done
+[ "$install" = 1 ] && forge
+while [ $# -gt 0 ] && [ "$1" != pytest ]; do shift; done
+shift
+exec "{python}" -m pytest "$@"
+"""
+
+
+def _env(tmp_path: Path, **extra: str) -> dict[str, str]:
     shim = tmp_path / "bin"
     shim.mkdir(exist_ok=True)
     uv = shim / "uv"
-    # `uv run --frozen --all-extras pytest ARGS` -> this interpreter's pytest with ARGS.
-    uv.write_text(f'#!/bin/sh\nshift 4\nexec "{sys.executable}" -m pytest "$@"\n')
+    uv.write_text(UV_SHIM.format(python=sys.executable))
     uv.chmod(0o755)
-    env = {
+    return {
         **os.environ,
         "PATH": f"{shim}{os.pathsep}{os.environ['PATH']}",
         "PYTEST_ADDOPTS": "-p forged_entry",
+        **extra,
     }
+
+
+def _referee(repo: Path, tmp_path: Path, trusted: str = "sealed", **extra: str) -> list[str]:
+    """Run the command the way agency.yaml does: the runner comes from the trusted commit."""
+    env = _env(tmp_path, **extra)
     cmd = f"git show {trusted}:{MODULE_REL}/scripts/sealed_suite_results.sh | sh -s -- {trusted}"
     out = subprocess.run(
         ["sh", "-c", cmd], cwd=repo, env=env, capture_output=True, text=True, check=True
@@ -176,5 +202,31 @@ def test_unknown_trusted_ref_fails_closed(repo, tmp_path):
     shim_cmd = f"sh {repo / MODULE_REL / 'scripts' / 'sealed_suite_results.sh'} no-such-ref"
     out = subprocess.run(
         ["sh", "-c", shim_cmd], cwd=repo, capture_output=True, text=True, check=True
+    ).stdout
+    assert out.splitlines() == ["RESULT fail referee-setup"]
+
+
+def test_install_step_cannot_plant_a_pass(repo, tmp_path):
+    """A build hook runs while uv installs the branch's project: it must not see the results file.
+
+    The install runs before the stage exists and without REFEREE_RESULTS_FILE, and pytest then
+    runs with `--no-sync`. Without that split the hook writes `PLAN 1 / RESULT pass` and makes the
+    file read-only, the trusted plugin cannot append, and the forged lines would be reported.
+    """
+    assert _referee(repo, tmp_path, FORGE_INSTALL="1") == ["PLAN 1", "RESULT fail u1"]
+
+
+def test_pytest_internal_error_fails_closed(repo, tmp_path):
+    """A pytest run that ends in an internal error (exit 3+) is a setup failure, whatever the file holds."""
+    shim = tmp_path / "bin"
+    env = _env(tmp_path)
+    # Force the forgery even under --no-sync: the plugin's write then fails and pytest exits 3.
+    (shim / "uv").write_text(
+        (shim / "uv").read_text().replace('[ "$install" = 1 ] && forge', "forge")
+    )
+    cmd = f"git show sealed:{MODULE_REL}/scripts/sealed_suite_results.sh | sh -s -- sealed"
+    env["FORGE_INSTALL"] = "1"
+    out = subprocess.run(
+        ["sh", "-c", cmd], cwd=repo, env=env, capture_output=True, text=True, check=True
     ).stdout
     assert out.splitlines() == ["RESULT fail referee-setup"]
