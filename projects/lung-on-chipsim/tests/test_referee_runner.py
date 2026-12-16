@@ -606,3 +606,31 @@ def test_honest_unchanged_fixtures_still_run(repo, tmp_path):
     """The byte-for-byte compare passes an untouched checkout (an empty dir in it is fine)."""
     (repo / MODULE_REL / "tests" / "fixtures" / "sub").mkdir()
     assert _referee(repo, tmp_path) == ["PLAN 1", "RESULT fail u1"]
+
+
+def test_the_sealed_dir_guard_watches_the_configured_sealed_dir():
+    """The CI check's SEALED_DIR is a copy of tests.sealed_dir; drift would watch the wrong path.
+
+    Also pins the properties its trust rests on: main's copy runs (pull_request_target), the token
+    is read-only, nothing is checked out, and no PR field is expanded into the script.
+    """
+    import yaml
+
+    workflow = Path(__file__).resolve().parents[3] / ".github/workflows/sealed-dir-guard.yml"
+    wf = yaml.safe_load(workflow.read_text())
+    job = wf["jobs"]["sealed-dir"]
+    assert job["env"]["SEALED_DIR"] == _agency_tests()["sealed_dir"]
+    on = wf[True] if True in wf else wf["on"]  # YAML 1.1 reads a bare `on` key as True
+    assert list(on) == ["pull_request_target"]
+    assert on["pull_request_target"]["branches"] == ["main"]
+    assert wf["permissions"] == {"contents": "read", "pull-requests": "read"}
+    for step in job["steps"]:
+        assert "uses" not in step
+        assert "${{" not in step.get("run", "")
+
+
+def test_a_sealed_commit_without_a_sealed_dir_plans_nothing(repo, tmp_path):
+    _git(repo, "rm", "-q", "-r", f"{MODULE_REL}/tests/sealed")
+    _git(repo, "commit", "-q", "-m", "no sealed dir")
+    _git(repo, "tag", "-f", "sealed")
+    assert _referee(repo, tmp_path, runner=TRUNK_RUNNER) == ["PLAN 0"]
