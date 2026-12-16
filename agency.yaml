@@ -105,7 +105,7 @@ quality:
   format_command_lung-on-chipsim: "cd projects/lung-on-chipsim && uv run ruff format --check ."
   lint_command_lung-on-chipsim: "cd projects/lung-on-chipsim && uv run ruff check ."
   typecheck_command_lung-on-chipsim: ""   # deliberate: no mypy/pyright configured (grep 0)
-  test_command_lung-on-chipsim: "cd projects/lung-on-chipsim && uv run pytest -q"
+  test_command_lung-on-chipsim: "cd projects/lung-on-chipsim && if [ -f .dvc/config.local ]; then uv run pytest -q; else echo 'SNAPSHOT-ABSENT no .dvc/config.local on this host: integration tests deselected (pyproject marker: requires the fetched snapshot on disk)'; uv run pytest -q -m 'not integration'; fi"   # CTO 2026-12-16 (HACA-414): a host with the machine-local DVC remote runs the full suite, as before. A host without it (the snapshot is CC BY-NC and never leaves the principal's machine) deselects only the `integration` marker, which pyproject.toml defines as needing that snapshot, and prints SNAPSHOT-ABSENT into the record. `network` tests still run. if/else, never `&& cmd || echo` (#565). Paperclip names the agent `worktree-agent`; the test role is the module's (.aiadlc-agent), AIR-4488.
   accession_oracle_extended_command_lung-on-chipsim: "cd projects/lung-on-chipsim && AIADLC_ACCESSION_ORACLE_EXTENDED=1 uv run pytest -q -p no:cacheprovider tests/test_accession_pattern_matrix.py"
   # Definition of Done (Scrum) — the explicit, shared statement of what "complete"
   # means, checked at /phase-complete by tools/dod-check. Recognised MECHANICAL
