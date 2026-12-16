@@ -68,7 +68,7 @@ paths:
 
 # ── Framework version tracking ──────────────────────────────────────────────
 framework:
-  version: "0.11.1"
+  version: "0.11.2"
 
 # ── Agent defaults ──────────────────────────────────────────────────────────
 agents:
@@ -267,8 +267,11 @@ docs:
 
 # ── Sealed-referee TDD (P2) ───────────────────────────────────────────────────
 tests:
-  sealed_dir: "tests/sealed"           # challenge suite root; test-seal hook blocks
-                                       # all agents except test-author/referee from reading it
+  # HACA-525: the one sealed dir in this repo. tools/git-push matches it from the repository root,
+  # so the old "tests/sealed" left the real dir unguarded. The test-seal hook still guards
+  # "tests/sealed" too (it always adds that default). A diff to this key is a change to the referee.
+  sealed_dir: "projects/lung-on-chipsim/tests/sealed"  # challenge suite root; the test-seal hook
+                                       # blocks all agents except test-author/referee from reading it
   referee_command: ""                  # how `referee` runs the sealed suite; emits
                                        # per-test "RESULT pass|fail <category>" (or TAP) lines.
                                        # Empty = sealed-referee TDD disabled.
@@ -282,13 +285,23 @@ tests:
   referee_command_aviary-biosim: "sh paper/scripts/sealed_suite_results.sh"
   # lung-on-chipsim (HACA-159, 2026-11-30): runs from the repository root (tools/referee cds there). The
   # output is `PLAN <n>` once and one `RESULT pass|fail|skip <category>` per item (category = the test's
-  # `v2r_category` marker), written by scripts/referee_plugin.py to a results file the runner prints.
+  # `v2r_category` marker), written by the result plugin to a results file the runner prints.
   # The module loop does not collect the sealed suite (pyproject norecursedirs).
-  # HACA-498: the runner, plugin, suite and conftests are fetched from the sealed branch at run time, not
-  # read from the branch under test (a branch could otherwise plant a forged pass). A failed fetch emits
-  # nothing, which the referee refuses. See the header of scripts/sealed_suite_results.sh.
-  # NOT CLOSED: tools/referee reads THIS line from the checkout it referees, so a branch that edits it
-  # bypasses the fetch. Review any diff to a tests.referee_command_* key as a change to the referee.
+  # HACA-498: the runner is fetched from the sealed branch at run time, not read from the branch under
+  # test (a branch could otherwise plant a forged pass). A failed fetch emits nothing, which the referee
+  # refuses. See the header of projects/lung-on-chipsim/scripts/sealed_suite_results.sh.
+  # HACA-525: that runner reads the suite, the result plugin and the shared conftest from the sealed
+  # dir on the sealed branch (the last two from its _referee/), to which tools/git-push limits a Test
+  # Author push (it does not limit who pushes the sealed branch). This line still names the runner under
+  # scripts/, a trunk path the sealed branch takes on re-sync; it moves to the sealed dir's _referee/ in
+  # a second landing, once the sealed branch holds it. On the trunk, a PR touching the sealed dir from
+  # any head but test/*-sealed fails sealed-dir-guard: advisory until main's branch protection requires
+  # it, so the CTO's refusal at landing is the control. The test-seal hook lets no reviewer read the
+  # _referee/ copies, so nothing checks them against the trunk sources they are copied from.
+  # NOT CLOSED (AIR-4491): tools/referee reads THIS line from the checkout it referees, so a branch that
+  # edits it bypasses all of the above; tools/git-push and the test-seal hook read tests.sealed_dir from
+  # the same checkout. Review any diff to a tests.referee_command_* or tests.sealed_dir key as a change
+  # to the referee.
   referee_command_lung-on-chipsim: "git fetch -q origin refs/heads/test/lung-on-chipsim-preprint-sealed && git show FETCH_HEAD:projects/lung-on-chipsim/scripts/sealed_suite_results.sh | sh -s -- FETCH_HEAD"
 
 # ── Review fan-out ──────────────────────────────────────────────────────────

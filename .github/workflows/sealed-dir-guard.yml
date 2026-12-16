@@ -1,0 +1,75 @@
+# sealed-dir-guard (HACA-525): the sealed challenge suite changes on main only by a merge of its
+# sealed branch.
+#
+# The sealed dir (agency.yaml tests.sealed_dir) lives on main as well as on the sealed branch.
+# tools/git-push limits a Test Author push to the sealed dir, but a PR to main could change it from
+# any branch, and the next re-sync would carry that change onto the sealed branch. This check
+# fails a PR to main that adds, edits, deletes or renames anything under the sealed dir unless its
+# head is a test/*-sealed branch of this repository. The CTO refuses the same at landing.
+#
+# Trust: pull_request_target runs THIS file as it is on main, never the PR's copy, so a PR cannot
+# edit the check away. It checks out nothing and runs no PR code: it reads only the PR's file list
+# from the API with a read-only token.
+#
+# Limits, stated:
+#   - It is advisory until main's branch protection lists it as a required status check: as of
+#     HACA-525 landing 1, main has no branch protection and no ruleset, so a red run does not stop
+#     a merge and nothing on the server stops a direct push to main. Until then the CTO's refusal
+#     at landing is the control.
+#   - It trusts the branch name: anyone with push rights can name a branch test/x-sealed, and
+#     nothing restricts who pushes one. The CTO checks who pushed it at landing.
+#   - It sees PRs to main only.
+name: sealed-dir-guard
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: sealed-dir-guard-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  sealed-dir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      # Keep in step with agency.yaml tests.sealed_dir (a diff to either is a referee change).
+      SEALED_DIR: projects/lung-on-chipsim/tests/sealed
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_REF: ${{ github.event.pull_request.head.ref }}
+      HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+    steps:
+      - name: Refuse sealed-dir changes from any head but a sealed branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Every file the PR touches (filename, and the old name of a rename). --paginate: past 30.
+          gh api --paginate "repos/$REPO/pulls/$PR/files" \
+            --jq '.[] | [.filename, (.previous_filename // "")] | @tsv' > "$RUNNER_TEMP/files"
+          count="$(gh api "repos/$REPO/pulls/$PR" --jq '.changed_files')"
+          listed="$(grep -c '' "$RUNNER_TEMP/files" || true)"
+          if [ "$listed" -lt "$count" ]; then
+            echo "::error::The API listed $listed of $count changed files (it caps at 3000), so the sealed dir cannot be checked."
+            exit 1
+          fi
+          inside="$(tr '\t' '\n' < "$RUNNER_TEMP/files" | awk -v d="$SEALED_DIR/" 'index($0, d) == 1' | sort -u)"
+          if [ -z "$inside" ]; then
+            echo "No path under $SEALED_DIR/ changes: nothing to check."
+            exit 0
+          fi
+          echo "Paths under $SEALED_DIR/ this PR changes:"
+          printf '%s\n' "$inside" | sed 's/^/  /'
+          if [[ "$HEAD_REF" == test/*-sealed && "$HEAD_REPO" == "$REPO" ]]; then
+            echo "Head '$HEAD_REF' is a sealed branch of $REPO: allowed."
+            exit 0
+          fi
+          echo "::error::$SEALED_DIR/ may change on main only by a merge of a test/*-sealed branch of $REPO; this PR's head is '$HEAD_REF' from '$HEAD_REPO'. Move the change to the sealed branch (Test Author) or drop it."
+          exit 1
