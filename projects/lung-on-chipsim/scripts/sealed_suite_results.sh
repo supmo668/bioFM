@@ -10,17 +10,17 @@
 # that decides or reports a result is then taken from <commit>'s sealed directory, never from the
 # branch under test:
 #
+#   - this runner                 <commit>:<module>/tests/sealed/_referee/sealed_suite_results.sh
+#                                 (landing 2 of HACA-525; this file under scripts/ is its trunk
+#                                 source, which the Test Author copies into _referee/)
 #   - the sealed suite            <commit>:<module>/tests/sealed/      (incl. its conftest.py;
 #                                 _referee/ is dropped from the staged copy, it holds no tests)
 #   - the shared test conftest    <commit>:<module>/tests/sealed/_referee/tests_conftest.py
 #   - the result plugin           <commit>:<module>/tests/sealed/_referee/referee_plugin.py
 #   - the pytest configuration    written below; the branch's pyproject [tool.pytest] is ignored
 #
-# Two inputs are NOT from the sealed directory:
+# One input is NOT from the sealed directory:
 #
-#   - this runner. agency.yaml (landing 1 of HACA-525) still pipes <commit>:<module>/scripts/
-#     sealed_suite_results.sh, a trunk path the sealed branch takes on re-sync. Landing 2 points it
-#     at the copy in _referee/ once the sealed branch holds one.
 #   - the test fixtures. <module>/tests/fixtures (the branch's copy; the staged conftest reads them
 #     from the module) must equal <commit>'s byte for byte after the install step, or the run is
 #     refused. But <commit>'s tests/fixtures is itself a trunk path: the guard does not cover it,
@@ -38,9 +38,9 @@
 #     branch's project is installed (`uv sync`, which runs its build backend and hooks), before
 #     anything is staged, before the results file exists and without its name in the environment;
 #     pytest then runs with --no-sync;
-#   - this script's own git reads ignore replace refs (GIT_NO_REPLACE_OBJECTS=1), so a ref the
-#     install step plants cannot change what it reads from <commit>. The `git show` in agency.yaml
-#     that reads THIS file runs before that export and still honours them (see NOT CLOSED);
+#   - git reads ignore replace refs (GIT_NO_REPLACE_OBJECTS=1), so a ref the install step plants
+#     cannot change what is read from <commit>: this script's own reads, and (since landing 2) the
+#     `git fetch` and `git show` in agency.yaml that read THIS file, which export it first;
 #   - after the install step, the fixtures, the staged suite and the staged helpers are compared
 #     as raw bytes (`git hash-object --no-filters`) with those listings, so what it writes into
 #     the checkout or .git (export-ignore, export-subst or eol attributes; objects rewritten under
@@ -58,12 +58,10 @@
 #
 # NOT CLOSED HERE (HACA-498 review, R1; plugin change AIR-4491): tools/referee reads this command
 # line from agency.yaml in the checkout it referees, i.e. from the branch under test, and evals it.
-# A branch that rewrites tests.referee_command_lung-on-chipsim skips everything above. That
-# command's `git fetch` and `git show` also honour replace refs a previous run's install step may
-# have left in the shared .git; landing 2 adds GIT_NO_REPLACE_OBJECTS=1 to it. tests.sealed_dir is
-# read from the same checkout by tools/git-push and the test-seal hook (tools/referee does not use
-# it): a branch that widens or moves it unguards the sealed dir after the next re-sync. Until these
-# come from a trusted ref, a diff to either key is a referee change.
+# A branch that rewrites tests.referee_command_lung-on-chipsim skips everything above.
+# tests.sealed_dir is read from the same checkout by tools/git-push and the test-seal hook
+# (tools/referee does not use it): a branch that widens or moves it unguards the sealed dir after
+# the next re-sync. Until these come from a trusted ref, a diff to either key is a referee change.
 #
 # TRUST ANCHOR (HACA-525): tests.sealed_dir is <module>/tests/sealed, so the sealed-push guard
 # (tools/git-push) limits a Test Author push to that directory (plus a clean trunk merge). It does
