@@ -13,6 +13,9 @@
 #   - the shared test conftest    <commit>:<module>/tests/conftest.py
 #   - the result plugin           <commit>:<module>/scripts/referee_plugin.py
 #   - the pytest configuration    written below; the branch's pyproject [tool.pytest] is ignored
+#   - the test fixtures           <module>/tests/fixtures must equal <commit>'s, or the run is
+#                                 refused (the staged conftest reads them from the module); a
+#                                 fixture change therefore needs the sealed branch re-synced first
 #
 # and the branch's other ways in are shut:
 #
@@ -48,6 +51,13 @@ cd "$module" 2>/dev/null || setup_fail
 # git runs from the top: `git archive <rev>:<path>` run from a subdirectory archives nothing.
 
 git -C "$top" cat-file -e "$rev:$module_rel/tests/sealed" 2>/dev/null || { echo "PLAN 0"; exit 0; }
+
+# tests/conftest.py (staged from <commit>) reads its fixtures from <module>/tests/fixtures, which is
+# the branch's copy. A sealed test may compare against that data, so it must be <commit>'s exactly:
+# no tracked difference and no extra file (ignored ones included), or the run is refused.
+fixtures="$module_rel/tests/fixtures"
+git -C "$top" diff --quiet "$rev" -- "$fixtures" 2>/dev/null || setup_fail
+[ -z "$(git -C "$top" ls-files --others -- "$fixtures" 2>/dev/null)" ] || setup_fail
 
 # Install the branch's locked environment FIRST, before the stage or the results file exists and
 # without REFEREE_RESULTS_FILE: installing the project runs the branch's build backend and hooks,

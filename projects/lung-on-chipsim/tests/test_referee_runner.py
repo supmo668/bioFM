@@ -106,6 +106,7 @@ def repo(tmp_path: Path) -> Path:
     _write(module / "tests" / "sealed" / "conftest.py", SEALED_CONFTEST)
     _write(module / "tests" / "sealed" / "test_answer.py", SEALED_TEST)
     _write(module / "answer.txt", "41\n")
+    _write(module / "tests" / "fixtures" / "expected.yaml", "answer: 42\n")
     _git(r, "add", "-A")
     _git(r, "commit", "-q", "-m", "sealed")
     _git(r, "tag", "sealed")
@@ -301,3 +302,18 @@ def test_configured_command_emits_nothing_without_the_sealed_branch(repo, tmp_pa
     done = _run_configured(clone, tmp_path)
     assert done.returncode != 0
     assert done.stdout == ""
+
+
+def test_branch_fixtures_that_differ_from_the_sealed_commit_fail_closed(repo, tmp_path):
+    """The staged tests/conftest.py reads tests/fixtures from the module, i.e. the branch's copy.
+
+    A branch could edit the oracle data a sealed test compares against, so the runner refuses to
+    run unless the branch's fixtures are identical to the sealed commit's.
+    """
+    _write(repo / MODULE_REL / "tests" / "fixtures" / "expected.yaml", "answer: 41\n")
+    assert _referee(repo, tmp_path) == ["RESULT fail referee-setup"]
+
+
+def test_an_untracked_fixture_fails_closed(repo, tmp_path):
+    _write(repo / MODULE_REL / "tests" / "fixtures" / "extra.yaml", "answer: 41\n")
+    assert _referee(repo, tmp_path) == ["RESULT fail referee-setup"]
