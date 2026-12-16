@@ -42,6 +42,12 @@
 # take the command from a trusted ref (an airdlc plugin change), or a gate that refuses a diff to
 # tests.referee_command_*; until then a diff to that key must be reviewed as a referee change.
 #
+# TRUST ANCHOR (R3): the sealed-push guard (tools/git-push) lets only the sealed dir differ from the
+# workstream base, so on the sealed branch this file, the plugin and tests/conftest.py are the
+# base's copies as of the last re-sync, not the test author's. They are trustworthy only as far as
+# that re-sync is reviewed. Landing order: the command needs this runner ON the sealed branch;
+# before that, the old runner piped in emits `PLAN 0` and the referee refuses every run.
+#
 # The staged copy sits at <module>/.referee.XXXXXXXX/sealed/, the same depth as tests/sealed/,
 # so the suite's `Path(__file__).parents[2]` still resolves to the module. It is removed on exit.
 #
