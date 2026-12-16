@@ -77,7 +77,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         text = render_publish_yml(project_root, repo_root)
         if ns.check:
             same = target.is_file() and target.read_text(encoding="utf-8") == text
-            print("publish.yml: up to date" if same else "publish.yml: DRIFTED, rerun deposit-render")
+            print(
+                "publish.yml: up to date" if same else "publish.yml: DRIFTED, rerun deposit-render"
+            )
             return 0 if same else 1
         target.write_text(text, encoding="utf-8")
         print(target)

@@ -42,12 +42,23 @@ class _Zenodo:
         if "/actions/publish" in url:
             if "sandbox" not in url:
                 pytest.fail(f"publish action called: {url}")
-            return _Resp({"doi": "10.5072/zenodo.7", "links": {"latest_html": "https://sandbox.zenodo.org/records/7"}})
+            return _Resp(
+                {
+                    "doi": "10.5072/zenodo.7",
+                    "links": {"latest_html": "https://sandbox.zenodo.org/records/7"},
+                }
+            )
         if method == "GET":
             return _Resp({})
         if method == "POST" and url.endswith("/deposit/depositions"):
             return _Resp(
-                {"id": 7, "links": {"bucket": "https://files/bucket/7", "html": "https://zenodo.org/deposit/7"}},
+                {
+                    "id": 7,
+                    "links": {
+                        "bucket": "https://files/bucket/7",
+                        "html": "https://zenodo.org/deposit/7",
+                    },
+                },
                 201,
             )
         if method == "PUT" and url.endswith("/deposit/depositions/7"):
@@ -70,7 +81,7 @@ def _stub_httpx(server: _Zenodo) -> types.ModuleType:
         def __init__(self, base_url: str = "", **_: object) -> None:
             self.base = base_url
 
-        def __enter__(self) -> "Client":
+        def __enter__(self) -> Client:  # noqa: PYI034
             return self
 
         def __exit__(self, *_: object) -> None:
@@ -131,7 +142,9 @@ def test_draft_reserves_a_doi_records_it_and_never_publishes(env) -> None:
     submit, server, cfg_dir = env
     assert submit.main(["zenodo", "--draft", "--config", str(cfg_dir / "publish.yml")]) == 0
     assert not any("/actions/publish" in url for _, url, _ in server.calls)
-    meta_puts = [b for m, u, b in server.calls if m == "PUT" and u.endswith("/deposit/depositions/7")]
+    meta_puts = [
+        b for m, u, b in server.calls if m == "PUT" and u.endswith("/deposit/depositions/7")
+    ]
     assert meta_puts and meta_puts[0]["metadata"]["prereserve_doi"] is True
     state = _state(cfg_dir)["zenodo"]
     assert state["deposit_id"] == 7
@@ -155,7 +168,7 @@ def test_a_second_draft_is_refused_when_one_is_recorded(env) -> None:
 
 
 def test_sandbox_publish_is_allowed_and_recorded_apart(env) -> None:
-    submit, server, cfg_dir = env
+    submit, _server, cfg_dir = env
     assert submit.main(["zenodo", "--sandbox", "--config", str(cfg_dir / "publish.yml")]) == 0
     state = _state(cfg_dir)
     assert "zenodo" not in state
@@ -164,5 +177,5 @@ def test_sandbox_publish_is_allowed_and_recorded_apart(env) -> None:
 
 
 def test_draft_is_zenodo_only(env) -> None:
-    submit, server, cfg_dir = env
+    submit, _server, cfg_dir = env
     assert submit.main(["figshare", "--draft", "--config", str(cfg_dir / "publish.yml")]) == 2

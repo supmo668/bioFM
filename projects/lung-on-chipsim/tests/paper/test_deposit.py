@@ -58,7 +58,9 @@ def test_render_description_types_no_number_of_its_own() -> None:
     # only digits allowed are the ones those two sources carry.
     cfg = yaml.safe_load(deposit.render_publish_yml(PROJECT_ROOT, REPO_ROOT))
     sources = deposit.title_page_status(PROJECT_ROOT / "paper" / "paper.tex") + _cff()["abstract"]
-    extra_digits = {c for c in cfg["description"] if c.isdigit()} - {c for c in sources if c.isdigit()}
+    extra_digits = {c for c in cfg["description"] if c.isdigit()} - {
+        c for c in sources if c.isdigit()
+    }
     assert extra_digits == set()
 
 
@@ -131,7 +133,12 @@ def test_scan_allows_the_documented_synthetic_accession_range() -> None:
 def _roster(tmp: Path, rows: list[tuple[str, str]]) -> Path:
     body = {
         "compounds": [
-            {"canonical_inchikey": k, "name": n, "evidence_doi": "10.1/x", "retrieved": "2026-09-20"}
+            {
+                "canonical_inchikey": k,
+                "name": n,
+                "evidence_doi": "10.1/x",
+                "retrieved": "2026-09-20",
+            }
             for k, n in rows
         ]
     }
@@ -144,7 +151,15 @@ def _adjudication(tmp: Path, rows: list[tuple[str, str]]) -> Path:
     path = tmp / "pgp_adjudication.csv"
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator="\n")
-    w.writerow(["canonical_inchikey", "adjudicated_label", "evidence_doi", "adjudicated_by", "adjudicated_on"])
+    w.writerow(
+        [
+            "canonical_inchikey",
+            "adjudicated_label",
+            "evidence_doi",
+            "adjudicated_by",
+            "adjudicated_on",
+        ]
+    )
     for k, label in rows:
         w.writerow([k, label, "", "someone", "2026-10-26"])
     path.write_text(buf.getvalue())
@@ -180,7 +195,9 @@ def test_redacted_roster_keeps_names_and_citations_and_drops_keys(tmp_path: Path
 
 def test_redacting_the_tracked_configs_leaves_every_row(tmp_path: Path) -> None:
     configs = PROJECT_ROOT / "configs"
-    adj = deposit.redact_adjudication(configs / "pgp_adjudication.csv", configs / "poc_compounds.yaml")
+    adj = deposit.redact_adjudication(
+        configs / "pgp_adjudication.csv", configs / "poc_compounds.yaml"
+    )
     roster = deposit.redact_roster(configs / "poc_compounds.yaml")
     assert deposit.scan_text(adj) == [] and deposit.scan_text(roster) == []
     n_adj = len((configs / "pgp_adjudication.csv").read_text().strip().splitlines())
@@ -192,7 +209,9 @@ def test_redacting_the_tracked_configs_leaves_every_row(tmp_path: Path) -> None:
 # --------------------------------------------------------------------------- stage
 
 
-def _ci_artifact(tmp: Path, *, tex: str = "\\section{x}\n", bundles: int = 1, pdf: bytes = b"%PDF-1.5\n") -> Path:
+def _ci_artifact(
+    tmp: Path, *, tex: str = "\\section{x}\n", bundles: int = 1, pdf: bytes = b"%PDF-1.5\n"
+) -> Path:
     ci = tmp / "ci"
     (ci / "projects" / "lung-on-chipsim" / "paper").mkdir(parents=True)
     (ci / "projects" / "lung-on-chipsim" / "paper" / "paper.pdf").write_bytes(pdf)
@@ -201,7 +220,9 @@ def _ci_artifact(tmp: Path, *, tex: str = "\\section{x}\n", bundles: int = 1, pd
         src = tmp / f"src{i}"
         src.mkdir()
         (src / "paper.tex").write_text(tex)
-        with tarfile.open(ci / "dist" / "arxiv" / f"lung-on-chipsim-arxiv-2026121{i}.tar.gz", "w:gz") as tf:
+        with tarfile.open(
+            ci / "dist" / "arxiv" / f"lung-on-chipsim-arxiv-2026121{i}.tar.gz", "w:gz"
+        ) as tf:
             tf.add(src / "paper.tex", arcname="paper.tex")
     return ci
 
@@ -221,7 +242,9 @@ def test_stage_writes_every_rendered_artifact_and_their_checksums(tmp_path: Path
 
 def test_stage_refuses_a_bundle_carrying_an_inchikey(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="InChIKey"):
-        deposit.stage(PROJECT_ROOT, REPO_ROOT, _ci_artifact(tmp_path, tex=f"{KEY}\n"), tmp_path / "d")
+        deposit.stage(
+            PROJECT_ROOT, REPO_ROOT, _ci_artifact(tmp_path, tex=f"{KEY}\n"), tmp_path / "d"
+        )
 
 
 def test_stage_refuses_an_ambiguous_ci_artifact(tmp_path: Path) -> None:
@@ -231,7 +254,9 @@ def test_stage_refuses_an_ambiguous_ci_artifact(tmp_path: Path) -> None:
 
 def test_stage_refuses_a_pdf_that_is_not_a_pdf(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="not a PDF"):
-        deposit.stage(PROJECT_ROOT, REPO_ROOT, _ci_artifact(tmp_path, pdf=b"<html>"), tmp_path / "d")
+        deposit.stage(
+            PROJECT_ROOT, REPO_ROOT, _ci_artifact(tmp_path, pdf=b"<html>"), tmp_path / "d"
+        )
 
 
 def test_stage_clears_a_stale_staging_directory(tmp_path: Path) -> None:

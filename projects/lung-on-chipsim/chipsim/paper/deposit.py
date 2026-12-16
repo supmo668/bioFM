@@ -75,7 +75,9 @@ def cited_ledgers(paper_dir: Path, repo_root: Path) -> list[Path]:
     """
     slugs: set[str] = set()
     for tex in sorted(Path(paper_dir).rglob("*.tex")):
-        slugs.update(m.group(1).strip() for m in _LEDGER_MACRO.finditer(tex.read_text(encoding="utf-8")))
+        slugs.update(
+            m.group(1).strip() for m in _LEDGER_MACRO.finditer(tex.read_text(encoding="utf-8"))
+        )
     out = []
     for slug in sorted(s for s in slugs if s):
         path = Path(repo_root) / LEDGER_DIR / f"{slug}.md"
@@ -109,8 +111,14 @@ def _artifacts(project_root: Path, repo_root: Path) -> list[dict[str, str]]:
 
     rows = [
         at("paper.pdf", "The manuscript, compiled by the repository's arxiv-package CI job."),
-        at(ARXIV_BUNDLE_NAME, "The arXiv source bundle (LaTeX sources and the generated .bbl) from the same CI job."),
-        at("claims.json", "The claims manifest: every count the manuscript states, derived from tracked files."),
+        at(
+            ARXIV_BUNDLE_NAME,
+            "The arXiv source bundle (LaTeX sources and the generated .bbl) from the same CI job.",
+        ),
+        at(
+            "claims.json",
+            "The claims manifest: every count the manuscript states, derived from tracked files.",
+        ),
         at(
             "pgp_adjudication.csv",
             "The P-gp substrate adjudication (configs/pgp_adjudication.csv), keyed by compound name; "
@@ -121,10 +129,18 @@ def _artifacts(project_root: Path, repo_root: Path) -> list[dict[str, str]]:
             "The compound roster (configs/poc_compounds.yaml): name, evidence DOI and date of record; "
             "the structure key is not deposited.",
         ),
-        at("approvals.md", "The workstream's decision record (workstreams/lung-on-chipsim/approvals.md)."),
+        at(
+            "approvals.md",
+            "The workstream's decision record (workstreams/lung-on-chipsim/approvals.md).",
+        ),
     ]
     for ledger in cited_ledgers(Path(project_root) / "paper", repo_root):
-        rows.append(at(ledger.name, "A staged findings ledger the manuscript cites; its status is its own front matter."))
+        rows.append(
+            at(
+                ledger.name,
+                "A staged findings ledger the manuscript cites; its status is its own front matter.",
+            )
+        )
     rows.append(at(SHA256SUMS, "SHA-256 checksums of every other file in this deposit."))
     return rows
 
@@ -186,7 +202,11 @@ def render_publish_yml(project_root: Path, repo_root: Path) -> str:
 
 def scan_text(text: str) -> list[str]:
     """Each InChIKey-shaped string or real-range DrugBank accession in ``text``, named."""
-    hits = [f"InChIKey-shaped string on line {n}" for n, line in enumerate(text.splitlines(), 1) if INCHIKEY.search(line)]
+    hits = [
+        f"InChIKey-shaped string on line {n}"
+        for n, line in enumerate(text.splitlines(), 1)
+        if INCHIKEY.search(line)
+    ]
     for n, line in enumerate(text.splitlines(), 1):
         if DRUGBANK_ACCESSION.search(_SYNTHETIC_ACCESSION.sub("", line)):
             hits.append(f"database accession on line {n}")
@@ -293,7 +313,9 @@ def stage(project_root: Path, repo_root: Path, ci_dir: Path, out_dir: Path) -> l
         path = out_dir / name
         path.write_bytes(raw)
         staged.append(path)
-    sums = "".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in sorted(staged))
+    sums = "".join(
+        f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in sorted(staged)
+    )
     (out_dir / SHA256SUMS).write_text(sums, encoding="utf-8")
     staged.append(out_dir / SHA256SUMS)
     return staged
