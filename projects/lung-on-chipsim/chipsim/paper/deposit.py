@@ -15,7 +15,8 @@ What is not deposited: the drug-database snapshot (not redistributable), and any
 database accession. The roster and the adjudication are keyed by InChIKey, and whether a
 name-to-key pairing may sit on a public surface is an open question (``poc_compounds.yaml``
 header), so both are deposited as redacted copies keyed by compound name. Every staged text,
-the arXiv bundle's members and the compiled PDF's text layer included, is scanned and the stage
+the arXiv bundle's members and the compiled PDF (its text layer, metadata, link targets and
+outline) included, is scanned and the stage
 refuses on a hit. A PDF whose text cannot be extracted (no ``pypdf``, an unreadable file, no text
 layer) is refused too: the stage fails closed (HACA-520).
 """
@@ -52,6 +53,12 @@ _STATUS_BOX = re.compile(r"\\fbox\{\\parbox\{[^}]*\}\{(.*?)\}\}", re.DOTALL)
 _STATUS_HEAD = re.compile(r"^\s*\\small\s*\\textbf\{[^}]*\}\s*")
 #: A line break next to a hyphen: where a PDF wraps an InChIKey set in a narrow column.
 _HYPHEN_WRAP = re.compile(r"\s*-\s*\n\s*|\s*\n\s*-\s*")
+#: Dashes a PDF text layer can carry for an ASCII hyphen (U+2010-2015, minus sign).
+_DASHES = re.compile("[\u2010-\u2015\u2212]")
+#: The scan shapes without word boundaries, for text whose whitespace has been removed.
+_INCHIKEY_BARE = re.compile(r"[A-Z]{14}-[A-Z]{10}-[A-Z]")
+_ACCESSION_BARE = re.compile(r"DB\d{5}")
+_SYNTHETIC_BARE = re.compile(r"DB9\d{4}")
 
 
 # --------------------------------------------------------------------------- sources
@@ -272,12 +279,7 @@ def _scan_or_refuse(name: str, text: str) -> None:
         raise ValueError(f"{name}: refused, it would deposit " + "; ".join(hits))
 
 
-def pdf_text(pdf: Path) -> str:
-    """The text layer of ``pdf``, page by page; :class:`ValueError` when it cannot be read.
-
-    Fails closed: no extractor, an unreadable file and a PDF with no text at all each raise, so
-    a PDF the scan cannot see is never staged.
-    """
+def _pdf_reader(pdf: Path):
     try:
         from pypdf import PdfReader
     except ImportError as exc:
@@ -286,7 +288,21 @@ def pdf_text(pdf: Path) -> str:
             "(install the dev group: `uv sync` brings pypdf)"
         ) from exc
     try:
-        text = "\n".join(page.extract_text() or "" for page in PdfReader(pdf).pages)
+        return PdfReader(pdf)
+    except Exception as exc:  # any parse failure is a refusal, never a pass
+        raise ValueError(f"{Path(pdf).name}: cannot be scanned, it cannot be read ({exc})") from exc
+
+
+def pdf_text(pdf: Path) -> str:
+    """The text layer of ``pdf``, page by page; :class:`ValueError` when it cannot be read.
+
+    Fails closed: no extractor, an unreadable file and a PDF with no text at all each raise, so
+    a PDF the scan cannot see is never staged.
+    """
+    try:
+        text = "\n".join(page.extract_text() or "" for page in _pdf_reader(pdf).pages)
+    except ValueError:
+        raise
     except Exception as exc:  # any parse failure is a refusal, never a pass
         raise ValueError(
             f"{Path(pdf).name}: cannot be scanned, text extraction failed ({exc})"
@@ -296,11 +312,59 @@ def pdf_text(pdf: Path) -> str:
     return text
 
 
+def pdf_extras(pdf: Path) -> str:
+    """The PDF's text outside the page content: document info, XMP, link URIs and annotation
+    contents, outline titles. A ``\\href`` target or a hyperref title lands here."""
+    reader = _pdf_reader(pdf)
+    parts: list[str] = []
+    try:
+        parts += [str(v) for v in (reader.metadata or {}).values()]
+        xmp = reader.trailer["/Root"].get("/Metadata")
+        if xmp is not None:
+            parts.append(xmp.get_object().get_data().decode("utf-8", errors="replace"))
+        for page in reader.pages:
+            for annot in page.get("/Annots") or []:
+                annot = annot.get_object()
+                action = annot.get("/A")
+                if action is not None:
+                    parts.append(str(action.get_object().get("/URI", "")))
+                parts.append(str(annot.get("/Contents", "")))
+
+        def titles(items) -> None:
+            for item in items:
+                if isinstance(item, list):
+                    titles(item)
+                else:
+                    parts.append(str(getattr(item, "title", "") or ""))
+
+        titles(reader.outline)
+    except Exception as exc:  # unreadable metadata is a refusal, never a pass
+        raise ValueError(
+            f"{Path(pdf).name}: cannot be scanned, metadata extraction failed ({exc})"
+        ) from exc
+    return "\n".join(parts)
+
+
+def scan_pdf_text(text: str) -> list[str]:
+    """:func:`scan_text` over a PDF text layer, robust to how extraction splits a key.
+
+    The text is scanned as extracted, with line breaks next to a hyphen joined, and with dash
+    variants read as hyphens, soft hyphens dropped and every whitespace removed (a kerning space
+    or a wrap inside a block). The last form is matched without word boundaries.
+    """
+    hits = scan_text(text) + scan_text(_HYPHEN_WRAP.sub("-", text))
+    bare = re.sub(r"\s+", "", _DASHES.sub("-", text.replace("\u00ad", "")))
+    if _INCHIKEY_BARE.search(bare):
+        hits.append("InChIKey-shaped string once whitespace is removed")
+    if _ACCESSION_BARE.search(_SYNTHETIC_BARE.sub("", bare)):
+        hits.append("database accession once whitespace is removed")
+    return list(dict.fromkeys(hits))
+
+
 def _scan_pdf(pdf: Path) -> None:
-    text = pdf_text(pdf)
-    _scan_or_refuse("paper.pdf", text)
-    # A key wrapped at one of its hyphens spans two lines; join such breaks and scan again.
-    _scan_or_refuse("paper.pdf", _HYPHEN_WRAP.sub("-", text))
+    hits = scan_pdf_text(pdf_text(pdf)) + scan_pdf_text(pdf_extras(pdf))
+    if hits:
+        raise ValueError("paper.pdf: refused, it would deposit " + "; ".join(dict.fromkeys(hits)))
 
 
 def _scan_bundle(bundle: Path) -> None:
