@@ -691,6 +691,86 @@ def test_the_sealed_dir_guard_watches_the_configured_sealed_dir():
         assert "${{" not in step.get("run", "")
 
 
+# A stand-in `gh`: the PR's file list for `.../files`, the PR's changed_files count otherwise.
+_GH_STUB = """#!/bin/sh
+case "$*" in
+  *"/files"*) cat "$STUB_FILES" ;;
+  *) cat "$STUB_COUNT" ;;
+esac
+"""
+
+
+def _run_guard(tmp_path, files, *, count=None, head_ref="feature/x", head_repo="o/r"):
+    """Run the guard's own bash step with `gh` stubbed. `{S}` in a path is the workflow's SEALED_DIR."""
+    import yaml
+
+    workflow = Path(__file__).resolve().parents[3] / ".github/workflows/sealed-dir-guard.yml"
+    job = yaml.safe_load(workflow.read_text())["jobs"]["sealed-dir"]
+    (step,) = job["steps"]
+    sealed = job["env"]["SEALED_DIR"]
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    gh = bin_dir / "gh"
+    gh.write_text(_GH_STUB)
+    gh.chmod(0o755)
+    runner_temp = tmp_path / "runner"
+    runner_temp.mkdir()
+    rows = [(new.format(S=sealed), old.format(S=sealed)) for new, old in files]
+    listing = tmp_path / "files.tsv"
+    listing.write_text("".join(f"{new}\t{old}\n" for new, old in rows))
+    counted = tmp_path / "count"
+    counted.write_text(f"{len(rows) if count is None else count}\n")
+    env = {
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "RUNNER_TEMP": str(runner_temp),
+        "STUB_FILES": str(listing),
+        "STUB_COUNT": str(counted),
+        "SEALED_DIR": sealed,
+        "REPO": "o/r",
+        "PR": "7",
+        "HEAD_REF": head_ref,
+        "HEAD_REPO": head_repo,
+    }
+    return subprocess.run(
+        ["bash", "-c", step["run"]], env=env, capture_output=True, text=True, timeout=30
+    )
+
+
+@pytest.mark.parametrize(
+    ("files", "kwargs", "allowed"),
+    [
+        pytest.param([("README.md", "")], {}, True, id="outside-the-sealed-dir"),
+        pytest.param([("{S}/test_a.py", "")], {}, False, id="edit-inside"),
+        pytest.param([("{S}-x/test_a.py", "")], {}, True, id="prefix-lookalike-is-outside"),
+        pytest.param([("tests/test_a.py", "{S}/test_a.py")], {}, False, id="rename-out"),
+        pytest.param(
+            [("{S}/test_a.py", "")],
+            {"head_ref": "test/lung-on-chipsim-preprint-sealed"},
+            True,
+            id="sealed-branch-of-this-repo",
+        ),
+        pytest.param(
+            [("{S}/test_a.py", "")],
+            {"head_ref": "test/lung-on-chipsim-preprint-sealed", "head_repo": "fork/r"},
+            False,
+            id="sealed-name-from-a-fork",
+        ),
+        pytest.param(
+            [("{S}/test_a.py", "")],
+            {"head_ref": "test/lung-on-chipsim-preprint"},
+            False,
+            id="test-branch-not-sealed",
+        ),
+        pytest.param([("README.md", "")], {"count": 3001}, False, id="list-shorter-than-count"),
+    ],
+)
+def test_the_sealed_dir_guard_script(tmp_path, files, kwargs, allowed):
+    """The guard's bash, not only its YAML: each way into the sealed dir, and the list-cap check."""
+    result = _run_guard(tmp_path, files, **kwargs)
+    assert result.returncode == (0 if allowed else 1), result.stdout + result.stderr
+    assert ("::error::" in result.stdout) is (not allowed)
+
+
 def test_a_sealed_commit_without_a_sealed_dir_plans_nothing(repo, tmp_path):
     _git(repo, "rm", "-q", "-r", f"{MODULE_REL}/tests/sealed")
     _git(repo, "commit", "-q", "-m", "no sealed dir")
