@@ -35,6 +35,7 @@ import contextlib
 import datetime as dt
 import hashlib
 import io
+import math
 import re
 import sys
 import tarfile
@@ -202,9 +203,16 @@ def load_config(paper_dir: Path) -> dict:
         )
     if "max_overfull_pt" in cfg:
         limit = cfg["max_overfull_pt"]
-        if isinstance(limit, bool) or not isinstance(limit, (int, float)) or limit < 0:
+        # NaN and inf are legal TOML floats: NaN makes every comparison false and inf
+        # passes every box, so either would turn the guard off without saying so.
+        if (
+            isinstance(limit, bool)
+            or not isinstance(limit, (int, float))
+            or not math.isfinite(limit)
+            or limit < 0
+        ):
             raise SystemExit(
-                f"{cfg_path}: `max_overfull_pt` must be a number >= 0, got {limit!r}"
+                f"{cfg_path}: `max_overfull_pt` must be a finite number >= 0, got {limit!r}"
             )
     return cfg
 
@@ -956,6 +964,9 @@ def self_test() -> int:
     )
     for desc, body, limit, expect in (
         ("a 12.5pt box over a 1pt threshold", log_text, 1.0, 1),
+        ("mirror: a box exactly at the threshold", log_text, 12.5, 0),
+        ("mirror: a log with no overfull box", "clean\n", 1.0, 0),
+        ("mirror: a paper not opted in", log_text, None, 0),
         ("mirror: same log, 20pt threshold", log_text, 20.0, 0),
         ("an absent compile log", None, 1.0, 1),
     ):
@@ -966,13 +977,33 @@ def self_test() -> int:
             # Swallow the planted case's own ::error:: line: in CI it would surface as an
             # annotation about a paper that does not exist.
             with contextlib.redirect_stdout(io.StringIO()):
-                got = check_overfull(
-                    d, {"root_tex": "paper.tex", "max_overfull_pt": limit}
-                )
+                cfg: dict = {"root_tex": "paper.tex"}
+                if limit is not None:
+                    cfg["max_overfull_pt"] = limit
+                got = check_overfull(d, cfg)
             hit = got == expect
             print(f"  {'OK  ' if hit else 'DEAD'}  {'overfull':22s} planted: {desc}")
             if not hit:
                 print(f"         expected exit {expect}, got {got}")
+                failures += 1
+
+    # max_overfull_pt: a value that would silently disable the guard must be refused.
+    for bad in ("nan", "inf", "-1", "true", '"1"'):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            (d / "arxiv.toml").write_text(
+                f'root_tex = "paper.tex"\nmax_overfull_pt = {bad}\n', encoding="utf-8"
+            )
+            try:
+                load_config(d)
+                hit = False
+            except SystemExit as exc:
+                hit = "max_overfull_pt" in str(exc)
+            print(
+                f"  {'OK  ' if hit else 'DEAD'}  {'max_overfull_pt':22s} planted: {bad}"
+            )
+            if not hit:
+                print("         expected load_config to refuse it")
                 failures += 1
 
     if failures:

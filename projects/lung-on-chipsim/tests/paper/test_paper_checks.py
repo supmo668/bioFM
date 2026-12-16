@@ -613,3 +613,14 @@ def test_overfull_guard_fails_closed_on_a_missing_log_and_skips_a_paper_not_opte
     assert ap.check_overfull(tmp_path, {"root_tex": "paper.tex", "max_overfull_pt": 1.0}) == 1
     assert ap.check_overfull(tmp_path, {"root_tex": "paper.tex", "max_overfull_pt": 200}) == 0
     assert ap.check_overfull(tmp_path, {"root_tex": "paper.tex"}) == 0
+
+
+@pytest.mark.parametrize("value", ["nan", "inf", "-0.5", "true", '"1"'])
+def test_overfull_threshold_must_be_a_finite_non_negative_number(
+    tmp_path: Path, value: str
+) -> None:
+    """QG F1: a NaN threshold made every comparison false and silently passed any box."""
+    ap = _arxiv_package()
+    _write(tmp_path / "arxiv.toml", f'root_tex = "paper.tex"\nmax_overfull_pt = {value}\n')
+    with pytest.raises(SystemExit, match="max_overfull_pt"):
+        ap.load_config(tmp_path)
