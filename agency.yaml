@@ -288,9 +288,12 @@ tests:
   # HACA-498: the runner, plugin, suite and conftests are fetched from the sealed branch at run time, not
   # read from the branch under test (a branch could otherwise plant a forged pass). A failed fetch emits
   # nothing, which the referee refuses. See the header of scripts/sealed_suite_results.sh.
-  # NOT CLOSED: tools/referee reads THIS line from the checkout it referees, so a branch that edits it
-  # bypasses the fetch. Review any diff to a tests.referee_command_* key as a change to the referee.
-  referee_command_lung-on-chipsim: "git fetch -q origin refs/heads/test/lung-on-chipsim-preprint-sealed && git show FETCH_HEAD:projects/lung-on-chipsim/scripts/sealed_suite_results.sh | sh -s -- FETCH_HEAD"
+  # HACA-525: all of them are read from tests/sealed/ on that branch (the runner, plugin and shared
+  # conftest from tests/sealed/_referee/), the one path the sealed-push guard protects and only the Test
+  # Author writes; the trunk's scripts/ copies are the source the Test Author copies from, never run.
+  # NOT CLOSED (AIR-4491): tools/referee reads THIS line from the checkout it referees, so a branch that
+  # edits it bypasses the fetch. Review any diff to a tests.referee_command_* key as a referee change.
+  referee_command_lung-on-chipsim: "git fetch -q origin refs/heads/test/lung-on-chipsim-preprint-sealed && git show FETCH_HEAD:projects/lung-on-chipsim/tests/sealed/_referee/sealed_suite_results.sh | sh -s -- FETCH_HEAD"
 
 # ── Review fan-out ──────────────────────────────────────────────────────────
 review:

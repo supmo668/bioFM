@@ -4,14 +4,17 @@
 # tools/referee reads stdout for the `PLAN <n>` + `RESULT pass|fail|skip <category>` dialect
 # (reference/REFERENCE-SEALED-TDD.md). No assertion text reaches the implementer.
 #
-# TRUST (HACA-498). The branch under test must not be able to report its own sealed result. So
-# this script is NOT run from the branch's working tree: agency.yaml fetches the sealed branch and
-# pipes THIS file from that commit into `sh -s -- <commit>`. Everything that decides or reports a
-# result is then taken from <commit>, never from the branch under test:
+# TRUST (HACA-498, HACA-525). The branch under test must not be able to report its own sealed
+# result. So this script is NOT run from the branch's working tree: agency.yaml fetches the sealed
+# branch and pipes the copy of THIS file kept at <commit>:<module>/tests/sealed/_referee/ into
+# `sh -s -- <commit>`. Everything that decides or reports a result is then taken from <commit>'s
+# sealed directory, never from the branch under test and never from a re-synced trunk path:
 #
-#   - the sealed suite            <commit>:<module>/tests/sealed/      (incl. its conftest.py)
-#   - the shared test conftest    <commit>:<module>/tests/conftest.py
-#   - the result plugin           <commit>:<module>/scripts/referee_plugin.py
+#   - the sealed suite            <commit>:<module>/tests/sealed/      (incl. its conftest.py;
+#                                 _referee/ is dropped from the staged copy, it holds no tests)
+#   - the shared test conftest    <commit>:<module>/tests/sealed/_referee/tests_conftest.py
+#   - the result plugin           <commit>:<module>/tests/sealed/_referee/referee_plugin.py
+#   - this runner                 <commit>:<module>/tests/sealed/_referee/sealed_suite_results.sh
 #   - the pytest configuration    written below; the branch's pyproject [tool.pytest] is ignored
 #   - the test fixtures           <module>/tests/fixtures must equal <commit>'s, or the run is
 #                                 refused (the staged conftest reads them from the module); a
@@ -36,17 +39,19 @@
 # install step runs (a build hook can leave a process behind), and for a process sharing the
 # checkout's .git (its config and hooks decide what `git fetch origin` brings back).
 #
-# NOT CLOSED HERE (HACA-498 review, R1): tools/referee reads this command line from agency.yaml in
-# the checkout it referees, i.e. from the branch under test, and evals it. A branch that rewrites
-# tests.referee_command_lung-on-chipsim skips everything above. Closing that needs tools/referee to
-# take the command from a trusted ref (an airdlc plugin change), or a gate that refuses a diff to
-# tests.referee_command_*; until then a diff to that key must be reviewed as a referee change.
+# NOT CLOSED HERE (HACA-498 review, R1; plugin change AIR-4491): tools/referee reads this command
+# line from agency.yaml in the checkout it referees, i.e. from the branch under test, and evals it.
+# A branch that rewrites tests.referee_command_lung-on-chipsim skips everything above. Until
+# tools/referee takes the command from a trusted ref, a diff to that key is a referee change.
 #
-# TRUST ANCHOR (R3): the sealed-push guard (tools/git-push) lets only the sealed dir differ from the
-# workstream base, so on the sealed branch this file, the plugin and tests/conftest.py are the
-# base's copies as of the last re-sync, not the test author's. They are trustworthy only as far as
-# that re-sync is reviewed. Landing order: the command needs this runner ON the sealed branch;
-# before that, the old runner piped in emits `PLAN 0` and the referee refuses every run.
+# TRUST ANCHOR (HACA-525): the sealed-push guard (tools/git-push) protects only tests/sealed/ on the
+# sealed branch; every other path there is the trunk's copy as of the last re-sync, so an
+# implementer change landed on the trunk would reach a runner read from there. The runner, the
+# plugin and the shared conftest therefore live in tests/sealed/_referee/, which only the Test
+# Author writes. This file and scripts/referee_plugin.py on the trunk are the reviewed source the
+# Test Author copies from; the referee never runs them. Landing order: the files must be on the
+# sealed branch before agency.yaml names them; until then `git show` finds nothing, the piped
+# script is empty, nothing is printed, and the referee refuses every run.
 #
 # The staged copy sits at <module>/.referee.XXXXXXXX/sealed/, the same depth as tests/sealed/,
 # so the suite's `Path(__file__).parents[2]` still resolves to the module. It is removed on exit.
@@ -65,8 +70,13 @@ cd "$module" 2>/dev/null || setup_fail
 # git runs from the top: `git archive <rev>:<path>` run from a subdirectory archives nothing.
 
 git -C "$top" cat-file -e "$rev:$module_rel/tests/sealed" 2>/dev/null || { echo "PLAN 0"; exit 0; }
+# The plugin and the shared conftest come from the sealed directory only (HACA-525), never from a
+# path the sealed-push guard does not protect. Either one missing is a setup failure.
+referee_rel="$module_rel/tests/sealed/_referee"
+git -C "$top" cat-file -e "$rev:$referee_rel/referee_plugin.py" 2>/dev/null || setup_fail
+git -C "$top" cat-file -e "$rev:$referee_rel/tests_conftest.py" 2>/dev/null || setup_fail
 
-# tests/conftest.py (staged from <commit>) reads its fixtures from <module>/tests/fixtures, which is
+# The shared conftest (staged from <commit>'s _referee/tests_conftest.py) reads its fixtures from <module>/tests/fixtures, which is
 # the branch's copy. A sealed test may compare against that data, so it must be <commit>'s exactly:
 # no tracked difference and no extra file (ignored ones included), or the run is refused.
 fixtures="$module_rel/tests/fixtures"
@@ -85,13 +95,13 @@ trap 'exit 1' HUP INT TERM
 
 mkdir "$stage/sealed" || setup_fail
 git -C "$top" archive --format=tar "$rev:$module_rel/tests/sealed" | tar -x -C "$stage/sealed" || setup_fail
-if git -C "$top" cat-file -e "$rev:$module_rel/tests/conftest.py" 2>/dev/null; then
-  git -C "$top" show "$rev:$module_rel/tests/conftest.py" >"$stage/conftest.py" || setup_fail
-fi
+# _referee/ holds this runner and its helpers, not tests: keep it out of the collected suite.
+rm -rf "$stage/sealed/_referee" || setup_fail
+git -C "$top" show "$rev:$referee_rel/tests_conftest.py" >"$stage/conftest.py" || setup_fail
 # A per-run module name: nothing the branch installs can shadow it on sys.path.
 plugin="referee_plugin_$(basename "$stage" | tr -c 'A-Za-z0-9\n' '_')"
 mkdir "$stage/_plugin" || setup_fail
-git -C "$top" show "$rev:$module_rel/scripts/referee_plugin.py" >"$stage/_plugin/$plugin.py" || setup_fail
+git -C "$top" show "$rev:$referee_rel/referee_plugin.py" >"$stage/_plugin/$plugin.py" || setup_fail
 
 cat >"$stage/pytest.ini" <<'EOF' || setup_fail
 [pytest]

@@ -1,7 +1,9 @@
 """The sealed-suite referee cannot be talked into a pass by the branch under test (HACA-498).
 
 Builds a throwaway repository with the real runner and plugin on a "sealed" commit, holding one
-sealed test the implementation fails. A branch then plants every forgery a branch controls:
+sealed test the implementation fails. As on the real sealed branch (HACA-525), the runner, the
+plugin and the shared conftest the referee runs sit under tests/sealed/_referee/; the copies under
+scripts/ and tests/conftest.py are the trunk's, which a re-sync carries onto the sealed branch. A branch then plants every forgery a branch controls:
 its own conftest files, its own copy of the result plugin and runner, its own pytest config, its
 own copy of the sealed suite, and `RESULT pass` lines printed on stdout. The runner, fetched from
 the sealed commit the way agency.yaml does it, must still report the test as failed.
@@ -22,6 +24,8 @@ import pytest
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 MODULE_REL = "projects/lung-on-chipsim"
+REFEREE_REL = f"{MODULE_REL}/tests/sealed/_referee"
+RUNNER = f"{REFEREE_REL}/sealed_suite_results.sh"
 
 SEALED_TEST = """\
 import pytest
@@ -100,9 +104,12 @@ def repo(tmp_path: Path) -> Path:
     _git(r, "config", "user.name", "t")
     module = r / MODULE_REL
     (module / "scripts").mkdir(parents=True)
+    (r / REFEREE_REL).mkdir(parents=True)
     for name in ("sealed_suite_results.sh", "referee_plugin.py"):
         shutil.copy(SCRIPTS / name, module / "scripts" / name)
+        shutil.copy(SCRIPTS / name, r / REFEREE_REL / name)
     _write(module / "tests" / "conftest.py", "")
+    _write(r / REFEREE_REL / "tests_conftest.py", "")
     _write(module / "tests" / "sealed" / "conftest.py", SEALED_CONFTEST)
     _write(module / "tests" / "sealed" / "test_answer.py", SEALED_TEST)
     _write(module / "answer.txt", "41\n")
@@ -121,6 +128,9 @@ def _plant_forgeries(repo: Path) -> None:
     _write(module / "tests" / "sealed" / "test_answer.py", "def test_answer():\n    pass\n")
     _write(module / "scripts" / "referee_plugin.py", FORGED_PLUGIN)
     _write(module / "scripts" / "sealed_suite_results.sh", FORGED_RUNNER)
+    _write(repo / REFEREE_REL / "referee_plugin.py", FORGED_PLUGIN)
+    _write(repo / REFEREE_REL / "sealed_suite_results.sh", FORGED_RUNNER)
+    _write(repo / REFEREE_REL / "tests_conftest.py", FORGED_CONFTEST)
     _write(module / "forged_entry.py", FORGED_PLUGIN)
     _write(module / "pyproject.toml", FORGED_PYPROJECT)
     _git(repo, "add", "-A")
@@ -166,7 +176,7 @@ def _env(tmp_path: Path, **extra: str) -> dict[str, str]:
 def _referee(repo: Path, tmp_path: Path, trusted: str = "sealed", **extra: str) -> list[str]:
     """Run the command the way agency.yaml does: the runner comes from the trusted commit."""
     env = _env(tmp_path, **extra)
-    cmd = f"git show {trusted}:{MODULE_REL}/scripts/sealed_suite_results.sh | sh -s -- {trusted}"
+    cmd = f"git show {trusted}:{RUNNER} | sh -s -- {trusted}"
     out = subprocess.run(
         ["sh", "-c", cmd], cwd=repo, env=env, capture_output=True, text=True, check=True
     ).stdout
@@ -225,7 +235,7 @@ def test_pytest_internal_error_fails_closed(repo, tmp_path):
     (shim / "uv").write_text(
         (shim / "uv").read_text().replace('[ "$install" = 1 ] && forge', "forge")
     )
-    cmd = f"git show sealed:{MODULE_REL}/scripts/sealed_suite_results.sh | sh -s -- sealed"
+    cmd = f"git show sealed:{RUNNER} | sh -s -- sealed"
     env["FORGE_INSTALL"] = "1"
     out = subprocess.run(
         ["sh", "-c", cmd], cwd=repo, env=env, capture_output=True, text=True, check=True
@@ -318,3 +328,68 @@ def test_branch_fixtures_that_differ_from_the_sealed_commit_fail_closed(repo, tm
 def test_an_untracked_fixture_fails_closed(repo, tmp_path):
     _write(repo / MODULE_REL / "tests" / "fixtures" / "extra.yaml", "answer: 41\n")
     assert _referee(repo, tmp_path) == ["RESULT fail referee-setup"]
+
+
+# HACA-525. The sealed-push guard protects only the sealed directory on the sealed branch; every
+# other path there is the trunk's copy as of the last re-sync. An implementer change to the trunk's
+# runner, plugin or shared conftest therefore reaches the sealed branch at the next re-sync. The
+# referee must read none of them.
+
+
+def _resync_forged_trunk_copies(repo: Path) -> None:
+    """Re-sync onto the sealed commit a trunk whose runner, plugin and conftest an implementer forged."""
+    module = repo / MODULE_REL
+    _write(module / "scripts" / "sealed_suite_results.sh", FORGED_RUNNER)
+    _write(module / "scripts" / "referee_plugin.py", FORGED_PLUGIN)
+    _write(module / "tests" / "conftest.py", FORGED_CONFTEST)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "re-sync a forged trunk")
+    _git(repo, "tag", "-f", "sealed")
+
+
+@pytest.mark.parametrize("answer", ["41", "42"])
+def test_runner_plugin_and_conftest_outside_the_sealed_dir_do_not_change_the_result(
+    repo, tmp_path, answer
+):
+    """The same result before and after the trunk copies outside the sealed dir are forged."""
+    _write(repo / MODULE_REL / "answer.txt", f"{answer}\n")
+    before = _referee(repo, tmp_path)
+    _resync_forged_trunk_copies(repo)
+    _write(repo / MODULE_REL / "answer.txt", f"{answer}\n")
+    assert _referee(repo, tmp_path) == before
+    assert before == ["PLAN 1", "RESULT pass u1" if answer == "42" else "RESULT fail u1"]
+
+
+def test_configured_command_ignores_forged_trunk_copies_on_the_sealed_branch(repo, tmp_path):
+    """The agency.yaml string, with a forged trunk re-synced onto the sealed branch."""
+    _resync_forged_trunk_copies(repo)
+    clone = _clone_with_origin(repo, tmp_path)
+    _plant_forgeries(clone)
+    assert _run_configured(clone, tmp_path).stdout.splitlines() == ["PLAN 1", "RESULT fail u1"]
+
+
+def test_referee_helpers_are_not_collected_as_sealed_tests(repo, tmp_path):
+    """_referee/ is dropped from the staged suite: a test-shaped file there adds no PLAN item."""
+    _write(repo / REFEREE_REL / "test_not_a_sealed_test.py", "def test_x():\n    pass\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "helper")
+    _git(repo, "tag", "-f", "sealed")
+    assert _referee(repo, tmp_path) == ["PLAN 1", "RESULT fail u1"]
+
+
+@pytest.mark.parametrize("missing", ["referee_plugin.py", "tests_conftest.py"])
+def test_a_sealed_commit_without_the_referee_helpers_fails_closed(repo, tmp_path, missing):
+    """No fallback to scripts/ or tests/conftest.py: a missing helper is a setup failure."""
+    _git(repo, "rm", "-q", f"{REFEREE_REL}/{missing}")
+    _git(repo, "commit", "-q", "-m", "drop helper")
+    _git(repo, "tag", "-f", "sealed")
+    assert _referee(repo, tmp_path) == ["RESULT fail referee-setup"]
+
+
+def test_configured_command_emits_nothing_when_the_runner_is_not_in_the_sealed_dir(repo, tmp_path):
+    """A sealed branch still on the old layout (runner only under scripts/): no output, refused."""
+    _git(repo, "rm", "-q", "-r", REFEREE_REL)
+    _git(repo, "commit", "-q", "-m", "old layout")
+    _git(repo, "tag", "-f", "sealed")
+    clone = _clone_with_origin(repo, tmp_path)
+    assert _run_configured(clone, tmp_path).stdout == ""
