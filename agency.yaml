@@ -101,7 +101,7 @@ quality:
   lint_command_perturb-seq-eval: "cd projects/perturb-seq-eval && .venv/bin/ruff check --select E9,F63,F7,F82 src tests scripts"
   typecheck_command_perturb-seq-eval: ""
   test_command_perturb-seq-eval: "cd projects/perturb-seq-eval && .venv/bin/python -m pytest -q -p no:cacheprovider tests"
-  # lung-on-chipsim per-agent keys (G-14, principal-approved 2026-09-16; re-added on main by the CTO 2026-09-29 after #521 — the branch copy is superseded by this one). The extended accession oracle key (accession_oracle_extended_command_lung-on-chipsim) was RETIRED by the board 2026-12-16 (HACA-500, card 1d401d02): approvals row 24 excluded its test (tests/test_accession_pattern_matrix.py) and the E-22 modules it checks from every line after Stage 1, and row 47 keeps the Stage 1 archive off origin, so the key checked code main does not carry.
+  # lung-on-chipsim per-agent keys (G-14, principal-approved 2026-09-16; re-added on main by the CTO 2026-09-29 after #521 — the branch copy is superseded by this one). The extended accession oracle key (accession_oracle_extended_command_lung-on-chipsim) was RETIRED by the board 2026-12-16 (HACA-500, card 1d401d02): approvals row 24 excluded its test (tests/test_accession_pattern_matrix.py) and A1's exclusions (rows 15, 27) the E-22 modules it checks, from every line after Stage 1, and row 47 keeps the Stage 1 archive off origin, so the key checked code main does not carry.
   format_command_lung-on-chipsim: "cd projects/lung-on-chipsim && uv run ruff format --check ."
   lint_command_lung-on-chipsim: "cd projects/lung-on-chipsim && uv run ruff check ."
   typecheck_command_lung-on-chipsim: ""   # deliberate: no mypy/pyright configured (grep 0)
