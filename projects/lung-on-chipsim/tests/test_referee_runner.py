@@ -269,7 +269,8 @@ def _clone_with_origin(repo: Path, tmp_path: Path, push_sealed: bool = True) -> 
         _git(repo, "push", "-q", str(origin), f"sealed:refs/heads/{SEALED_BRANCH}")
     _git(repo, "push", "-q", str(origin), "main:refs/heads/main")
     clone = tmp_path / "clone"
-    subprocess.run(["git", "clone", "-q", str(origin), str(clone)], check=True)
+    subprocess.run(["git", "clone", "-q", "-b", "main", str(origin), str(clone)], check=True)
+    assert (clone / MODULE_REL / "answer.txt").is_file()
     _git(clone, "config", "user.email", "t@example.invalid")
     _git(clone, "config", "user.name", "t")
     return clone
