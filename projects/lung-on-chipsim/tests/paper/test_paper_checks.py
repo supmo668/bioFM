@@ -7,6 +7,7 @@ of the shapes the content check refuses.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -23,9 +24,11 @@ from chipsim.paper.claims import (
     build_manifest,
     source_class,
 )
-from chipsim.paper.generate import render_all
+from chipsim.paper.generate import breakable_tt, evidence_bar_table, render_all
 from chipsim.paper.ledgers import (
     BAR_MEASURED,
+    BAR_WRONG_SOURCE,
+    EvidenceBarRow,
     LEDGER_DIR,
     REAUDIT_LEDGER,
     classify_status,
@@ -280,6 +283,38 @@ def test_labels(tmp_path: Path) -> None:
         (f.path, "exploratory" in f.message) for f in checks.check_labels(paper, ledgers)
     )
     assert found == [("bad.tex", False), ("expl_bad.tex", True)]
+
+
+def test_breakable_tt_keeps_every_character_and_breaks_after_separators() -> None:
+    doi = "10.1002/(sici)1099-081x(199712)18:9<769::aid-bdd60>3.0.co;2-k"
+    tex = breakable_tt(doi)
+    assert tex.startswith("\\texttt{") and tex.endswith("}")
+    pieces = re.findall(r"\\detokenize\{([^{}]*)\}", tex)
+    assert "".join(pieces) == doi  # nothing dropped, nothing added
+    assert len(pieces) > 1 and all(len(p) <= 12 for p in pieces)
+    assert tex.count("\\allowbreak") == len(pieces) - 1
+    assert breakable_tt("plain") == "\\texttt{\\detokenize{plain}}"
+
+
+def test_evidence_bar_table_wraps_inside_the_text_block() -> None:
+    """HACA-524 defect 1: every column is a fixed-width paragraph column summing to under the
+    line width, the DOI may break, and each bar's full text and defect mark survive."""
+    rows = (
+        EvidenceBarRow("Alpha", "10.1000/a.b-c", BAR_MEASURED, False),
+        EvidenceBarRow("Beta", "10.1000/x", BAR_WRONG_SOURCE, True),
+    )
+    tex = evidence_bar_table(rows)
+    spec = re.search(r"\\begin\{tabular\}\{(.*)\}\n", tex).group(1)
+    widths = [float(w) for w in re.findall(r"p\{([0-9.]+)\\linewidth\}", spec)]
+    assert len(widths) == 3 and "l" not in spec.replace("linewidth", "")
+    assert sum(widths) <= 0.93  # four inter-column gaps of 6pt fit in the rest
+    assert spec.startswith("@{}") and spec.endswith("@{}")
+    body = tex.split("\\midrule\n", 1)[1]
+    assert "\\\\" not in body  # rows end in \tabularnewline, safe under \raggedright
+    assert BAR_MEASURED in tex
+    assert f"{BAR_WRONG_SOURCE}; wrong-source defect, retained by ruling, not by evidence" in tex
+    assert "Beta$^\\dagger$" in tex and "Alpha$^\\dagger$" not in tex
+    assert breakable_tt("10.1000/a.b-c") in tex
 
 
 def test_evidence_bar_rows_match_the_roster_and_the_ruling() -> None:
