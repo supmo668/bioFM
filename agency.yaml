@@ -292,13 +292,17 @@ tests:
   # test (a branch could otherwise plant a forged pass). A failed fetch emits nothing, which the referee
   # refuses. See the header of projects/lung-on-chipsim/scripts/sealed_suite_results.sh.
   # HACA-525: that runner reads the suite, the result plugin and the shared conftest from the sealed
-  # dir on the sealed branch (the last two from its _referee/), which tools/git-push lets only the Test
-  # Author change. This line still names the runner under scripts/, a trunk path the sealed branch takes
-  # on re-sync; it moves to the sealed dir's _referee/ in a second landing, once the sealed branch holds
-  # it. On the trunk the sealed dir changes only by a merge of a test/*-sealed branch (sealed-dir-guard).
-  # NOT CLOSED (AIR-4491): tools/referee reads THIS line, and tests.sealed_dir, from the checkout it
-  # referees, so a branch that edits either bypasses all of the above. Review any diff to a
-  # tests.referee_command_* or tests.sealed_dir key as a change to the referee.
+  # dir on the sealed branch (the last two from its _referee/), to which tools/git-push limits a Test
+  # Author push (it does not limit who pushes the sealed branch). This line still names the runner under
+  # scripts/, a trunk path the sealed branch takes on re-sync; it moves to the sealed dir's _referee/ in
+  # a second landing, once the sealed branch holds it. On the trunk, a PR touching the sealed dir from
+  # any head but test/*-sealed fails sealed-dir-guard: advisory until main's branch protection requires
+  # it, so the CTO's refusal at landing is the control. The test-seal hook lets no reviewer read the
+  # _referee/ copies, so nothing checks them against the trunk sources they are copied from.
+  # NOT CLOSED (AIR-4491): tools/referee reads THIS line from the checkout it referees, so a branch that
+  # edits it bypasses all of the above; tools/git-push and the test-seal hook read tests.sealed_dir from
+  # the same checkout. Review any diff to a tests.referee_command_* or tests.sealed_dir key as a change
+  # to the referee.
   referee_command_lung-on-chipsim: "git fetch -q origin refs/heads/test/lung-on-chipsim-preprint-sealed && git show FETCH_HEAD:projects/lung-on-chipsim/scripts/sealed_suite_results.sh | sh -s -- FETCH_HEAD"
 
 # ── Review fan-out ──────────────────────────────────────────────────────────

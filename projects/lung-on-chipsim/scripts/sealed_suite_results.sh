@@ -22,8 +22,9 @@
 #     sealed_suite_results.sh, a trunk path the sealed branch takes on re-sync. Landing 2 points it
 #     at the copy in _referee/ once the sealed branch holds one.
 #   - the test fixtures. <module>/tests/fixtures (the branch's copy; the staged conftest reads them
-#     from the module) must equal <commit>'s byte for byte, or the run is refused. But <commit>'s
-#     tests/fixtures is itself a trunk path: the guard does not cover it, so the oracle data is
+#     from the module) must equal <commit>'s byte for byte after the install step, or the run is
+#     refused. But <commit>'s tests/fixtures is itself a trunk path: the guard does not cover it,
+#     so the oracle data is
 #     only as trusted as the trunk's reviewed copy at the last re-sync. A fixture change therefore
 #     needs the sealed branch re-synced first.
 #
@@ -34,11 +35,16 @@
 #     PYTEST_ADDOPTS / PYTEST_PLUGINS / PYTHONPATH from the environment are dropped;
 #   - results are read from a file the trusted plugin writes, not from pytest's stdout, so a
 #     `RESULT pass` line printed by anything else is discarded;
-#   - the branch's project is installed (`uv sync`, which runs its build backend and hooks) before
-#     that file exists and without its name in the environment, and pytest runs with --no-sync;
-#   - git replace refs are ignored (GIT_NO_REPLACE_OBJECTS=1), so a ref the install step plants
-#     cannot change what is read from <commit>; fixtures are compared without the branch's
-#     .gitattributes filters (`git hash-object --no-filters`);
+#   - the branch's project is installed (`uv sync`, which runs its build backend and hooks) first,
+#     before anything is checked or staged, before the results file exists and without its name in
+#     the environment; pytest then runs with --no-sync;
+#   - this script's own git reads ignore replace refs (GIT_NO_REPLACE_OBJECTS=1), so a ref the
+#     install step plants cannot change what it reads from <commit>. The `git show` in agency.yaml
+#     that reads THIS file runs before that export and still honours them (see NOT CLOSED);
+#   - the fixtures and the staged suite are compared with <commit>'s blobs as raw bytes
+#     (`git hash-object --no-filters`), after the install step, so attributes it writes
+#     ($GIT_DIR/info/attributes: export-ignore, export-subst, eol) cannot drop or rewrite a test
+#     or a fixture; the helpers are read with `git cat-file blob`, which applies none;
 #   - a pytest exit code of 3 or more (an internal error, e.g. the plugin could not write) is a
 #     setup failure, so a results file someone else filled is never reported.
 #
@@ -50,19 +56,24 @@
 # checkout's .git (its config, hooks and object store decide what `git fetch origin` brings back).
 #
 # NOT CLOSED HERE (HACA-498 review, R1; plugin change AIR-4491): tools/referee reads this command
-# line, and tests.sealed_dir, from agency.yaml in the checkout it referees, i.e. from the branch
-# under test, and evals it. A branch that rewrites tests.referee_command_lung-on-chipsim or
-# tests.sealed_dir skips everything above. Until tools/referee takes them from a trusted ref, a
-# diff to either key is a referee change.
+# line from agency.yaml in the checkout it referees, i.e. from the branch under test, and evals it.
+# A branch that rewrites tests.referee_command_lung-on-chipsim skips everything above. That
+# command's `git fetch` and `git show` also honour replace refs a previous run's install step may
+# have left in the shared .git; landing 2 adds GIT_NO_REPLACE_OBJECTS=1 to it. tests.sealed_dir is
+# read from the same checkout by tools/git-push and the test-seal hook (tools/referee does not use
+# it): a branch that widens or moves it unguards the sealed dir after the next re-sync. Until these
+# come from a trusted ref, a diff to either key is a referee change.
 #
 # TRUST ANCHOR (HACA-525): tests.sealed_dir is <module>/tests/sealed, so the sealed-push guard
-# (tools/git-push) lets a Test Author push change nothing else, and nothing but a clean trunk merge
-# changes anything outside it. On the trunk, the sealed dir changes only by a merge of a
-# test/*-sealed branch (CI: .github/workflows/sealed-dir-guard.yml; the CTO refuses the same at
-# landing). Every other path on the sealed branch is the trunk's copy as of the last re-sync, so
-# the plugin and the shared conftest are read from _referee/, never from scripts/referee_plugin.py
-# or tests/conftest.py. Those trunk files, and this one, are the reviewed source the Test Author
-# copies into _referee/; once landing 2 is in, the referee runs none of them.
+# (tools/git-push) limits a Test Author push to that directory (plus a clean trunk merge). It does
+# not limit who pushes a test/*-sealed branch. On the trunk, a PR that touches the sealed dir from
+# any other head fails the sealed-dir-guard check (.github/workflows/sealed-dir-guard.yml); that
+# check is advisory until main's branch protection makes it required, so the CTO's refusal at
+# landing is the control. Every other path on the sealed branch is the trunk's copy as of the last
+# re-sync, so the plugin and the shared conftest are read from _referee/, never from
+# scripts/referee_plugin.py or tests/conftest.py. Those trunk files, and this one, are the
+# reviewed source the Test Author copies into _referee/. The test-seal hook keeps every other
+# agent from reading _referee/, so no reviewer can check the copies against that source.
 #
 # The staged copy sits at <module>/.referee.XXXXXXXX/sealed/, the same depth as tests/sealed/,
 # so the suite's `Path(__file__).parents[2]` still resolves to the module. It is removed on exit.

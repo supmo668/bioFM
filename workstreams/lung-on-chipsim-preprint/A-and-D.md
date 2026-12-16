@@ -47,7 +47,7 @@ projects/lung-on-chipsim/
 │   └── figures/fig_adjudication_outcome.tex, fig_evidence_bars.tex   GENERATED pgfplots     [U-006]
 ├── chipsim/paper/               the package (skeleton committed with this A&D)
 ├── scripts/sealed_suite_results.sh, referee_plugin.py   reviewed source of the referee (§8)
-└── tests/sealed/_referee/        the copies the referee runs (Test Author, §8)
+└── tests/sealed/_referee/        plugin + conftest the referee runs; runner from landing 2 (§8)
 ```
 
 `arxiv.toml` is **not** committed by the skeleton: the packaging workflow triggers on any
@@ -179,11 +179,14 @@ could plant a forged pass).
   `<module>/.referee.XXXXXXXX/` (the plugin under a per-run module name), writes its own
   `pytest.ini`, and runs `uv run --frozen --no-sync pytest` with `--confcutdir` = the stage,
   `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`, and `PYTEST_ADDOPTS` / `PYTEST_PLUGINS` / `PYTHONPATH`
-  dropped. The branch's project is installed first (`uv sync --frozen`), before the results file
-  exists. Git replace refs are ignored (`GIT_NO_REPLACE_OBJECTS=1`). `tests/fixtures` must equal
-  the sealed commit's byte for byte (raw blobs, no `.gitattributes` filters), or the run is
-  refused. A `_referee/` helper that is missing, a symlink, or not in a real directory is
-  `RESULT fail referee-setup`; there is no fallback to `scripts/` or `tests/conftest.py`.
+  dropped. The branch's project is installed first (`uv sync --frozen`), before anything is
+  checked or staged and before the results file exists. The runner's git reads ignore replace refs
+  (`GIT_NO_REPLACE_OBJECTS=1`). After the install, `tests/fixtures` and the staged suite must
+  equal the sealed commit's byte for byte (raw blobs, regular files only, no `.gitattributes`,
+  so an `export-ignore` the install step writes cannot drop a test), and the helpers are read with
+  `git cat-file blob`; otherwise the run is refused. A `_referee/` helper that is missing, a
+  symlink, or not in a real directory is `RESULT fail referee-setup`; there is no fallback to
+  `scripts/` or `tests/conftest.py`.
 - The plugin appends `PLAN <n>` once after collection and exactly one
   `RESULT pass|fail|skip <category>` per item at session end to the file named by
   `REFEREE_RESULTS_FILE`; pytest's stdout is discarded, and the runner prints only lines from that
@@ -192,21 +195,36 @@ could plant a forged pass).
   which the register halts on. A collection error is not converted into a result, so the run is
   unaccounted and halts. No assertion text, traceback or test name reaches stdout.
 - **Trust anchor (HACA-525).** `tests.sealed_dir` is `projects/lung-on-chipsim/tests/sealed`
-  (`tools/git-push` matches it from the repository root; the old `tests/sealed` matched nothing). A
-  Test Author push to the sealed branch may change only that directory; every other path there is
-  the trunk's copy as of the last re-sync. So the plugin and the shared conftest the referee runs
-  live in `tests/sealed/_referee/`, copied by the Test Author from the reviewed trunk sources
-  `scripts/referee_plugin.py` and `tests/conftest.py`. On `main`, the sealed dir changes only by a
-  merge of a `test/*-sealed` branch: the `sealed-dir-guard` workflow refuses any other PR that
-  touches it, and the CTO refuses the same at landing.
+  (`tools/git-push` matches it from the repository root; the old `tests/sealed` matched nothing).
+  `tools/git-push` limits a Test Author push to the sealed branch to that directory; every other
+  path there is the trunk's copy as of the last re-sync. So the plugin and the shared conftest the
+  referee runs live in `tests/sealed/_referee/`, copied by the Test Author from the reviewed trunk
+  sources `scripts/referee_plugin.py` and `tests/conftest.py`. On `main`, the sealed dir is meant
+  to change only by a merge of a `test/*-sealed` branch: the `sealed-dir-guard` workflow fails any
+  other PR that touches it, and the CTO refuses the same at landing.
 - **Not closed:**
-  - `tools/referee` reads the command line, and `tests.sealed_dir`, from the refereed checkout's
-    `agency.yaml` (AIR-4491), so a branch that edits either bypasses all of the above. A diff to a
-    `tests.referee_command_*` or `tests.sealed_dir` key is reviewed as a change to the referee.
+  - `tools/referee` reads the command line from the refereed checkout's `agency.yaml`
+    (AIR-4491), so a branch that edits it bypasses all of the above. `tools/git-push` and the
+    test-seal hook read `tests.sealed_dir` from the same checkout (`tools/referee` does not use
+    it), so a branch that widens or moves it unguards the sealed dir after the next re-sync. A
+    diff to a `tests.referee_command_*` or `tests.sealed_dir` key is reviewed as a change to the
+    referee.
+  - The command's own `git fetch` / `git show` run before the runner's `GIT_NO_REPLACE_OBJECTS=1`,
+    so a replace ref a previous run's install step left in the shared `.git` can swap the runner.
+    Landing 2 prefixes the command with `GIT_NO_REPLACE_OBJECTS=1`.
+  - `sealed-dir-guard` is advisory: `main` has no branch protection or ruleset, so a red run does
+    not stop a merge, and nothing on the server stops a direct push to `main`. The CTO's refusal at
+    landing is the control until `sealed-dir-guard / sealed-dir` is a required check.
+  - Nothing restricts who pushes a `test/*-sealed` branch; `tools/git-push` limits only what a
+    Test Author push contains, and `sealed-dir-guard` trusts the branch name. The CTO checks who
+    pushed it.
+  - The test-seal hook lets only the Test Author and the referee read `tests/sealed/`, so no
+    reviewer or CTO agent can check that the `_referee/` copies match the reviewed trunk sources
+    (from landing 2, the runner too). A blob-hash compare in CI on `test/*-sealed` PRs would close
+    this without read access; it is not built.
   - The fixtures are compared against `<commit>:tests/fixtures`, a trunk path on the sealed
     branch the guard does not cover: the oracle data is only as trusted as the trunk's reviewed
     copy at the last re-sync.
-  - `sealed-dir-guard` trusts the branch name `test/*-sealed`; the CTO checks who pushed it.
 - **Landing order (HACA-525).** Landing 1 moves `tests.sealed_dir`, adds the CI check and makes the
   runner read `_referee/`; the command still pipes `scripts/sealed_suite_results.sh` from the sealed
   branch. That runner needs `_referee/`, so the Test Author's re-sync of `main` onto the sealed

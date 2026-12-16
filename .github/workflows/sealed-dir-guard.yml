@@ -2,19 +2,23 @@
 # sealed branch.
 #
 # The sealed dir (agency.yaml tests.sealed_dir) lives on main as well as on the sealed branch.
-# tools/git-push lets only the Test Author change it on test/*-sealed, but a PR to main could
-# change it from any branch, and the next re-sync would carry that change onto the sealed branch.
-# This check refuses a PR to main that adds, edits, deletes or renames anything under the sealed
-# dir unless its head is a test/*-sealed branch of this repository. The CTO refuses the same at
-# landing.
+# tools/git-push limits a Test Author push to the sealed dir, but a PR to main could change it from
+# any branch, and the next re-sync would carry that change onto the sealed branch. This check
+# fails a PR to main that adds, edits, deletes or renames anything under the sealed dir unless its
+# head is a test/*-sealed branch of this repository. The CTO refuses the same at landing.
 #
 # Trust: pull_request_target runs THIS file as it is on main, never the PR's copy, so a PR cannot
 # edit the check away. It checks out nothing and runs no PR code: it reads only the PR's file list
 # from the API with a read-only token.
 #
-# Limits, stated: it trusts the branch name (anyone with push rights can name a branch
-# test/x-sealed; the CTO checks who pushed it at landing), and it sees PRs only, not a direct push
-# to main (branch protection covers that).
+# Limits, stated:
+#   - It is advisory until main's branch protection lists it as a required status check: as of
+#     HACA-525 landing 1, main has no branch protection and no ruleset, so a red run does not stop
+#     a merge and nothing on the server stops a direct push to main. Until then the CTO's refusal
+#     at landing is the control.
+#   - It trusts the branch name: anyone with push rights can name a branch test/x-sealed, and
+#     nothing restricts who pushes one. The CTO checks who pushed it at landing.
+#   - It sees PRs to main only.
 name: sealed-dir-guard
 
 on:
