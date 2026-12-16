@@ -573,9 +573,10 @@ relevant here (< 25 GB). No Modal spend either — this runs locally.
 Config: [`projects/lung-on-chipsim/publish.yml`](../projects/lung-on-chipsim/publish.yml), read by the
 generic [`scripts/publish/submit.py`](../scripts/publish/submit.py). It is GENERATED from
 `CITATION.cff` and the title page of `paper/paper.tex`; never edit it by hand. Deposit record:
-`projects/lung-on-chipsim/publish.state.json` (tracked). From the repository root:
+`projects/lung-on-chipsim/publish.state.json` (tracked). Steps 1-2 run in
+`projects/lung-on-chipsim`; steps 3-5 run from the repository root.
 
-1. 🤖 `cd projects/lung-on-chipsim && uv run python -m chipsim.paper deposit-render --check`
+1. 🤖 `uv run python -m chipsim.paper deposit-render --check`
    (rerun without `--check` after a CFF or title-page change).
 2. 🤖 Download the `arxiv-package` CI artifact of the trunk commit
    (`gh run download <run-id> -D <empty dir>`), then
@@ -594,7 +595,8 @@ generic [`scripts/publish/submit.py`](../scripts/publish/submit.py). It is GENER
    the config makes a production run without `--draft` refuse, and a second `--draft` refuses
    while the state file records a deposit.
 6. 👤 Publishing the draft waits for the delivery review and the CTO's word on the task
-   (HACA-492). Figshare is the mirror: dry-run only until then.
+   (HACA-492). Figshare is the mirror: `dry_run_only: true` makes any real Figshare run refuse,
+   and `all` refuses a real run while a venue is guarded.
 
 ---
 

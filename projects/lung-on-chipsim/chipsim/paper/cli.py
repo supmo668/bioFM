@@ -23,7 +23,8 @@ def _default_repo_root() -> Path:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """The three subcommands and their options (``--paper-dir``, ``--repo-root``, ``--base``)."""
+    """The subcommands and their options: ``claims``/``generate``/``check`` (``--paper-dir``,
+    ``--repo-root``, ``--base``) and ``deposit-render``/``deposit-stage`` (``--repo-root``)."""
     parser = argparse.ArgumentParser(
         prog="python -m chipsim.paper",
         description="Claims manifest, generated tables and figures, and the paper checks.",
