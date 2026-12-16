@@ -68,7 +68,7 @@ paths:
 
 # ── Framework version tracking ──────────────────────────────────────────────
 framework:
-  version: "0.10.0"
+  version: "0.10.1"
 
 # ── Agent defaults ──────────────────────────────────────────────────────────
 agents:
