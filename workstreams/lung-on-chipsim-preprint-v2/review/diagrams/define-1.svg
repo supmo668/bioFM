@@ -32,8 +32,8 @@ questions, 0 not decided" data-shape="rectangle">
   <text x="130.9995" y="237" text-anchor="middle" font-size="13" font-weight="500" fill="#27272A"><tspan x="130.9995" dy="-3.9000000000000012">Stage A: method: 2</tspan><tspan x="130.9995" dy="16.900000000000002">questions, 0 not decided</tspan></text>
 </g>
 <g class="node" data-id="s3" data-label="Stage A2: inputs: 2
-questions, 2 not decided" data-shape="rectangle">
+questions, 0 not decided" data-shape="rectangle">
   <rect x="40" y="380.20000000000005" width="181.99900000000002" height="53.800000000000004" rx="0" ry="0" fill="#F4F4F5" stroke="#A1A1AA" stroke-width="0.75" />
-  <text x="130.9995" y="407.1" text-anchor="middle" font-size="13" font-weight="500" fill="#27272A"><tspan x="130.9995" dy="-3.9000000000000012">Stage A2: inputs: 2</tspan><tspan x="130.9995" dy="16.900000000000002">questions, 2 not decided</tspan></text>
+  <text x="130.9995" y="407.1" text-anchor="middle" font-size="13" font-weight="500" fill="#27272A"><tspan x="130.9995" dy="-3.9000000000000012">Stage A2: inputs: 2</tspan><tspan x="130.9995" dy="16.900000000000002">questions, 0 not decided</tspan></text>
 </g>
 </svg>
