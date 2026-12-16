@@ -4,7 +4,7 @@
 Usage (run from repo root unless ``--config`` overrides path):
 
     python scripts/publish/submit.py validate
-    python scripts/publish/submit.py zenodo          [--dry-run] [--sandbox]
+    python scripts/publish/submit.py zenodo          [--dry-run] [--sandbox] [--draft]
     python scripts/publish/submit.py figshare        [--dry-run]
     python scripts/publish/submit.py osf             [--dry-run]
     python scripts/publish/submit.py all             [--dry-run] [--sandbox]
@@ -19,8 +19,15 @@ Tokens read from env vars (or a ``.env`` file at repo root via python-dotenv):
     OSF_TOKEN      — OSF personal access token (scope: osf.full_write)
 
 Outputs:
-    artifacts/publish/dois.json  — accumulated DOIs + URLs per venue
-    artifacts/publish/state.json — resumable state for the ``all`` driver
+    artifacts/publish/dois.json  — accumulated DOIs + URLs per venue (when publish.yml names
+                                   no ``state_file``)
+    <state_file>                 — publish.yml's ``state_file`` (relative to publish.yml): the
+                                   tracked deposit record, written instead of dois.json
+
+Zenodo draft (``zenodo --draft``): create the deposition with a reserved DOI, upload the files,
+attach the metadata and STOP — the publish action is never called (a published record cannot be
+deleted). The deposit id and reserved DOI go to the state file. ``venues.zenodo.draft_only: true``
+makes a production run without ``--draft`` refuse before any call; the sandbox is exempt.
 
 Design invariants:
     * Idempotent where the venue allows it (OSF: create-if-missing; Zenodo/Figshare: one-shot only).
@@ -86,6 +93,7 @@ class PublishConfig:
     artifacts: list[ArtifactFile]
     venues: dict[str, VenueConfig]
     related_url: str | None = None
+    state_file: Path | None = None
 
     @classmethod
     def load(cls, path: Path) -> "PublishConfig":
@@ -110,6 +118,7 @@ class PublishConfig:
                 for name, body in d.get("venues", {}).items()
             },
             related_url=d.get("related_url"),
+            state_file=(path.parent / d["state_file"]) if d.get("state_file") else None,
         )
 
 
@@ -145,6 +154,25 @@ def _record_doi(venue: str, doi: str, url: str, extra: dict[str, Any] | None = N
     if extra:
         dois[venue].update(extra)
     _save_json(DOIS_PATH, dois)
+
+
+def _record(cfg: PublishConfig, venue: str, payload: dict[str, Any]) -> None:
+    """Record a venue's outcome in the config's state file, or in dois.json without one."""
+    if cfg.state_file is None:
+        doi = payload.get("doi") or payload.get("reserved_doi", "")
+        _record_doi(venue, doi, payload.get("url", ""), extra=payload)
+        return
+    state = _load_json(cfg.state_file)
+    state[venue] = {**payload, "recorded_at": int(time.time())}
+    _save_json(cfg.state_file, state)
+
+
+def _sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 # ---------------------------------------------------------------------------
@@ -196,7 +224,7 @@ def _zenodo_base(sandbox: bool) -> tuple[str, str]:
     return "https://zenodo.org/api", os.environ.get("ZENODO_TOKEN", "")
 
 
-def _zenodo_metadata(cfg: PublishConfig) -> dict[str, Any]:
+def _zenodo_metadata(cfg: PublishConfig, *, reserve_doi: bool = False) -> dict[str, Any]:
     extra = cfg.venues.get("zenodo", VenueConfig()).extra
     meta: dict[str, Any] = {
         "title": cfg.title,
@@ -215,6 +243,8 @@ def _zenodo_metadata(cfg: PublishConfig) -> dict[str, Any]:
         "license": extra.get("zenodo_license", cfg.license.lower().replace(" ", "-")),
         "version": cfg.version,
     }
+    if reserve_doi:
+        meta["prereserve_doi"] = True
     if "related_identifiers" in extra:
         meta["related_identifiers"] = extra["related_identifiers"]
     elif cfg.related_url:
@@ -232,7 +262,20 @@ def cmd_zenodo(cfg: PublishConfig, args: argparse.Namespace) -> int:
         return 1
     headers = {"Authorization": f"Bearer {token}"}
     dry = args.dry_run
-    print(f"[zenodo] base={base} token={_redact(token)} dry_run={dry}")
+    draft = getattr(args, "draft", False)
+    venue_key = "zenodo_sandbox" if args.sandbox else "zenodo"
+    extra = cfg.venues.get("zenodo", VenueConfig()).extra
+    if extra.get("draft_only") and not args.sandbox and not draft and not dry:
+        print("ERROR: venues.zenodo.draft_only is set: a production run must use --draft "
+              "(a published record cannot be deleted)")
+        return 1
+    if draft and not dry and cfg.state_file is not None:
+        recorded = _load_json(cfg.state_file).get(venue_key, {})
+        if recorded.get("deposit_id"):
+            print(f"ERROR: {cfg.state_file} already records {venue_key} deposit "
+                  f"{recorded['deposit_id']}; refusing to create a second draft")
+            return 1
+    print(f"[zenodo] base={base} token={_redact(token)} dry_run={dry} draft={draft}")
 
     with httpx.Client(base_url=base, headers=headers, timeout=60.0) as c:
         if dry:
@@ -261,8 +304,26 @@ def cmd_zenodo(cfg: PublishConfig, args: argparse.Namespace) -> int:
 
         # 3. Attach metadata
         r = c.put(f"/deposit/depositions/{dep_id}",
-                  json=_zenodo_metadata(cfg))
+                  json=_zenodo_metadata(cfg, reserve_doi=draft))
         r.raise_for_status()
+
+        if draft:
+            body = r.json()
+            reserved = body.get("metadata", {}).get("prereserve_doi", {}).get("doi", "")
+            if not reserved:
+                print(f"ERROR: deposition {dep_id} returned no reserved DOI; it is left as an "
+                      "unpublished draft")
+            _record(cfg, venue_key, {
+                "deposit_id": dep_id,
+                "reserved_doi": reserved,
+                "published": False,
+                "state": body.get("state", "unsubmitted"),
+                "url": body.get("links", {}).get("html", ""),
+                "sandbox": bool(args.sandbox),
+                "files": [{"name": a.path.name, "sha256": _sha256(a.path)} for a in cfg.artifacts],
+            })
+            print(f"[zenodo] DRAFT (unpublished)  deposit={dep_id}  reserved_doi={reserved}")
+            return 0 if reserved else 1
 
         # 4. Publish → mints DOI
         r = c.post(f"/deposit/depositions/{dep_id}/actions/publish")
@@ -271,8 +332,8 @@ def cmd_zenodo(cfg: PublishConfig, args: argparse.Namespace) -> int:
         doi = published["doi"]
         url = published["links"]["latest_html"]
         print(f"[zenodo] PUBLISHED  doi={doi}  url={url}")
-        _record_doi("zenodo_sandbox" if args.sandbox else "zenodo", doi, url,
-                    extra={"deposition_id": dep_id})
+        _record(cfg, venue_key, {"doi": doi, "url": url, "deposit_id": dep_id,
+                                 "published": True, "sandbox": bool(args.sandbox)})
     return 0
 
 
@@ -503,7 +564,12 @@ def main(argv: list[str] | None = None) -> int:
                    help="GET the venue's index but skip POST/PUT/PATCH")
     p.add_argument("--sandbox", action="store_true",
                    help="Zenodo only: route to sandbox.zenodo.org")
+    p.add_argument("--draft", action="store_true",
+                   help="Zenodo only: create the deposit with a reserved DOI and stop (never publish)")
     args = p.parse_args(argv)
+    if args.draft and args.command != "zenodo":
+        print("ERROR: --draft applies to the zenodo command only")
+        return 2
 
     # Load .env from repo root if python-dotenv is installed.
     try:

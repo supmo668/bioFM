@@ -100,6 +100,7 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setitem(sys.modules, "httpx", _stub_httpx(server))
     spec = importlib.util.spec_from_file_location("submit_under_test", SUBMIT)
     submit = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, "submit_under_test", submit)  # dataclasses resolve it here
     spec.loader.exec_module(submit)
     monkeypatch.setenv("ZENODO_TOKEN", "t" * 20)
     monkeypatch.chdir(tmp_path)
