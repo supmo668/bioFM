@@ -68,7 +68,7 @@ paths:
 
 # ── Framework version tracking ──────────────────────────────────────────────
 framework:
-  version: "0.9.0"
+  version: "0.9.1"
 
 # ── Agent defaults ──────────────────────────────────────────────────────────
 agents:
@@ -282,10 +282,15 @@ tests:
   # would shadow this file), so its referee command lives here. Runs from the aviary worktree root.
   referee_command_aviary-biosim: "sh paper/scripts/sealed_suite_results.sh"
   # lung-on-chipsim (HACA-159, 2026-11-30): runs from the repository root (tools/referee cds there). The
-  # script runs pytest over projects/lung-on-chipsim/tests/sealed with scripts/referee_plugin.py, which prints
-  # `PLAN <n>` once and one `RESULT pass|fail|skip <category>` per item (category = the test's
-  # `v2r_category` marker). The module loop does not collect the sealed suite (pyproject norecursedirs).
-  referee_command_lung-on-chipsim: "sh projects/lung-on-chipsim/scripts/sealed_suite_results.sh"
+  # output is `PLAN <n>` once and one `RESULT pass|fail|skip <category>` per item (category = the test's
+  # `v2r_category` marker), written by scripts/referee_plugin.py to a results file the runner prints.
+  # The module loop does not collect the sealed suite (pyproject norecursedirs).
+  # HACA-498: the runner, plugin, suite and conftests are fetched from the sealed branch at run time, not
+  # read from the branch under test (a branch could otherwise plant a forged pass). A failed fetch emits
+  # nothing, which the referee refuses. See the header of scripts/sealed_suite_results.sh.
+  # NOT CLOSED: tools/referee reads THIS line from the checkout it referees, so a branch that edits it
+  # bypasses the fetch. Review any diff to a tests.referee_command_* key as a change to the referee.
+  referee_command_lung-on-chipsim: "git fetch -q origin refs/heads/test/lung-on-chipsim-preprint-sealed && git show FETCH_HEAD:projects/lung-on-chipsim/scripts/sealed_suite_results.sh | sh -s -- FETCH_HEAD"
 
 # ── Review fan-out ──────────────────────────────────────────────────────────
 review:
