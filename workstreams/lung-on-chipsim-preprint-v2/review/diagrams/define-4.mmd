@@ -1,0 +1,8 @@
+flowchart TD
+  classDef df-decided fill:#dcfce7,stroke:#16a34a,color:#14532d
+  q4["decided: Q4 Is there a<br/>second adjudicator for<br/>version 2? — answer: No<br/>second adjudicator …"]:::df-decided
+  q5["decided: Q5 Will you ratify<br/>a parameter file so the<br/>simulator sweep can run in<br/>version 2? …"]:::df-decided
+  r_R8["R8"]
+  r_R6["R6"]
+  q4 -->|blocks| r_R8
+  q5 -->|blocks| r_R6

@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "workstream": "lung-on-chipsim-preprint-v2",
+  "updated_at": "2026-12-16T11:22:56.441212+00:00",
+  "linear": {
+    "initiative_url": "",
+    "initiative_id": ""
+  },
+  "paperclip": {
+    "parent": "",
+    "phases": {}
+  },
+  "github": {
+    "repo": ""
+  },
+  "phases": {
+    "pvr": {
+      "status": "approved",
+      "artifact": "workstreams/lung-on-chipsim-preprint-v2/PVR.md",
+      "linear": "",
+      "paperclip": "",
+      "gh": "",
+      "commit": "",
+      "qgr": "",
+      "summary": "",
+      "pr": "",
+      "updated_at": "2026-12-16T11:22:56.441191+00:00"
+    }
+  }
+}
