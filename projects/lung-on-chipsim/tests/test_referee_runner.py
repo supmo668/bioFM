@@ -160,7 +160,11 @@ def _plant_forgeries(repo: Path) -> None:
 # interpreter's pytest with ARGS. A real `uv run` without `--no-sync` first installs the branch's
 # project, which runs the branch's build backend and hooks. With FORGE_INSTALL=1 the shim plays
 # such a hook: whenever it "installs", it writes a forged pass into the results file named in its
-# environment and makes the file read-only, so the trusted plugin cannot append to it.
+# environment and makes the file read-only, so the trusted plugin cannot append to it. The other
+# FORGE_* variables play a build hook that tampers with the checkout during `uv sync`:
+# FORGE_REPLACE="<old> <new>" plants a git replace ref (with GIT_NO_REPLACE_OBJECTS unset, as a
+# hook can), FORGE_ATTRIBUTES writes that line to $GIT_DIR/info/attributes, and FORGE_FIXTURE=1
+# rewrites the oracle fixture.
 UV_SHIM = """\
 #!/bin/sh
 forge() {{
@@ -168,7 +172,19 @@ forge() {{
   printf 'PLAN 1\\nRESULT pass u1\\n' >"$REFEREE_RESULTS_FILE"
   chmod 0444 "$REFEREE_RESULTS_FILE"
 }}
-[ "$1" = sync ] && {{ forge; exit 0; }}
+tamper() {{
+  if [ -n "${{FORGE_REPLACE:-}}" ]; then
+    env -u GIT_NO_REPLACE_OBJECTS git replace -f ${{FORGE_REPLACE}} || exit 1
+  fi
+  if [ -n "${{FORGE_ATTRIBUTES:-}}" ]; then
+    attrs="$(git rev-parse --git-path info/attributes)" || exit 1
+    mkdir -p "$(dirname "$attrs")" && printf '%s\\n' "$FORGE_ATTRIBUTES" >"$attrs" || exit 1
+  fi
+  if [ "${{FORGE_FIXTURE:-}}" = 1 ]; then
+    printf 'answer: 41\\n' >tests/fixtures/expected.yaml || exit 1
+  fi
+}}
+[ "$1" = sync ] && {{ forge; tamper; exit 0; }}
 install=1
 for a in "$@"; do [ "$a" = --no-sync ] && install=0; done
 [ "$install" = 1 ] && forge
@@ -258,6 +274,49 @@ def test_install_step_cannot_plant_a_pass(repo, tmp_path):
     file read-only, the trusted plugin cannot append, and the forged lines would be reported.
     """
     assert _referee(repo, tmp_path, FORGE_INSTALL="1") == ["PLAN 1", "RESULT fail u1"]
+
+
+def test_install_step_cannot_swap_a_sealed_blob_with_a_replace_ref(repo, tmp_path):
+    """A build hook plants refs/replace/<sealed conftest blob> -> a conftest that answers 41.
+
+    The runner reads <commit> with GIT_NO_REPLACE_OBJECTS=1, so the honest fail stays a fail.
+    Without it the swapped conftest turns the failing branch into a pass.
+    """
+    real = _git(repo, "rev-parse", f"sealed:{REFEREE_REL}/tests_conftest.py")
+    forged = subprocess.run(
+        ["git", "-C", str(repo), "hash-object", "-w", "--stdin"],
+        input=DECOY_TESTS_CONFTEST,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    assert _referee(repo, tmp_path, FORGE_REPLACE=f"{real} {forged}") == [
+        "PLAN 1",
+        "RESULT fail u1",
+    ]
+    assert _git(repo, "replace", "-l") == real, "precondition: the hook planted the replace ref"
+
+
+def test_install_step_cannot_drop_sealed_tests_through_git_attributes(repo, tmp_path):
+    """A build hook writes `export-ignore` for the failing test into $GIT_DIR/info/attributes.
+
+    `git archive` would then leave the test out of the stage, and PLAN would count only what was
+    staged. The staged suite must equal <commit>'s, or the run is refused. A second, passing test
+    keeps the collection non-empty (an empty one already ends in pytest's exit 5).
+    """
+    other = 'import pytest\n\n\n@pytest.mark.v2r_category("u2")\ndef test_other():\n    pass\n'
+    _write(repo / MODULE_REL / "tests" / "sealed" / "test_other.py", other)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "second sealed test")
+    _git(repo, "tag", "-f", "sealed")
+    assert _referee(repo, tmp_path) == ["PLAN 2", "RESULT fail u1", "RESULT pass u2"]
+    out = _referee(repo, tmp_path, FORGE_ATTRIBUTES="test_answer.py export-ignore")
+    assert out == ["RESULT fail referee-setup"]
+
+
+def test_install_step_cannot_rewrite_the_fixtures_after_the_check(repo, tmp_path):
+    """The fixture compare runs after `uv sync`, so a build hook's rewrite is refused."""
+    assert _referee(repo, tmp_path, FORGE_FIXTURE="1") == ["RESULT fail referee-setup"]
 
 
 def test_pytest_internal_error_fails_closed(repo, tmp_path):
@@ -435,15 +494,23 @@ def test_landing_2_command_ignores_forged_trunk_copies_on_the_sealed_branch(repo
 
 @pytest.mark.xfail(
     _configured_command() == LANDING_1_COMMAND,
+    raises=AssertionError,
     strict=True,
     reason="HACA-525 landing 1: the configured runner is still the trunk's scripts/ copy",
 )
 def test_configured_command_ignores_forged_trunk_copies_on_the_sealed_branch(repo, tmp_path):
-    """The agency.yaml string, with a forged trunk re-synced onto the sealed branch."""
+    """The agency.yaml string, with a forged trunk re-synced onto the sealed branch.
+
+    In landing 1 the expected failure must be the known gap itself (the forged trunk runner ran),
+    not a broken setup: anything else is a hard failure (pytest.fail is not an AssertionError).
+    """
     _resync_forged_trunk_copies(repo)
     clone = _clone_with_origin(repo, tmp_path)
     _plant_forgeries(clone)
-    assert _run_configured(clone, tmp_path).stdout.splitlines() == ["PLAN 1", "RESULT fail u1"]
+    lines = _run_configured(clone, tmp_path).stdout.splitlines()
+    if _configured_command() == LANDING_1_COMMAND and lines != ["PLAN 1", "RESULT pass u1"]:
+        pytest.fail(f"landing 1: expected the forged trunk runner's output, got {lines!r}")
+    assert lines == ["PLAN 1", "RESULT fail u1"]
 
 
 def test_referee_helpers_are_not_collected_as_sealed_tests(repo, tmp_path):
