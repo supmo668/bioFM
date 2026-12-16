@@ -284,6 +284,7 @@ def _run_configured(clone: Path, tmp_path: Path) -> subprocess.CompletedProcess[
         env=_env(tmp_path),
         capture_output=True,
         text=True,
+        check=False,
     )
 
 
