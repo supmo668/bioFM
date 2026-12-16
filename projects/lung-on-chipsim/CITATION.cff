@@ -1,0 +1,39 @@
+cff-version: 1.2.0
+message: >-
+  If you use this work, please cite it by its title and authors below. This is a draft pre-print:
+  its text is unratified until the author of record ratifies it.
+type: software
+title: >-
+  A Pre-registered Grouping Variable the Literature Could Not Populate:
+  P-glycoprotein Substrate Status over an Inhaled-Drug Roster, and a Method
+  in Which No Coding Agent Authors a Biological Value
+# The manuscript abstract of paper/paper.tex, verbatim (ASCII, under arXiv's 1920-character limit).
+abstract: >-
+  We pre-registered P-glycoprotein (P-gp) substrate status as the grouping variable for a
+  lung-on-chip transport study of an inhaled-drug roster, and asked whether the published literature could
+  populate it. It could not. Searching every roster compound, the literature supported a substrate
+  verdict for a few compounds, a non-substrate verdict for none, and left the rest unknown, so one
+  contrast group was empty and the variable was reported unpopulated rather than swapped. Reading
+  the FDA review documents as a second named source settles further rows and populates both
+  groups; every regulatory determination, however, rests on Caco-2 or transfected cells, which are
+  intestinal or engineered rather than lung tissue. We report both results side by side. The paper
+  is also a method: no coding agent authors a biological value, every value carries its provenance
+  class, grouping variables and stopping rules are fixed before the data are read, and every
+  number in this manuscript is derived from tracked files at build time and checked against them.
+  An audit of the roster's own citations finds that only a minority rest on measured target-site
+  exposure. No simulation, fit or evaluation was run; the claim concerns the literature, the FDA
+  review documents and the method, not lung P-gp biology.
+# The principal only (PVR A8); further authors and the affiliation line are left for the author of
+# record at ratification. Name and ORCID as in projects/perturb-seq-eval/CITATION.cff.
+authors:
+  - family-names: "Mo"
+    given-names: "Mang-yin"
+    orcid: "https://orcid.org/0009-0009-5233-3142"
+license: CC-BY-4.0
+repository-code: "https://github.com/supmo668/bioFM"
+keywords:
+  - P-glycoprotein
+  - pre-registration
+  - negative result
+  - provenance
+  - lung-on-chip

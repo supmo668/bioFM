@@ -68,7 +68,7 @@ paths:
 
 # ── Framework version tracking ──────────────────────────────────────────────
 framework:
-  version: "0.7.1"
+  version: "0.8.0"
 
 # ── Agent defaults ──────────────────────────────────────────────────────────
 agents:
@@ -105,7 +105,7 @@ quality:
   format_command_lung-on-chipsim: "cd projects/lung-on-chipsim && uv run ruff format --check ."
   lint_command_lung-on-chipsim: "cd projects/lung-on-chipsim && uv run ruff check ."
   typecheck_command_lung-on-chipsim: ""   # deliberate: no mypy/pyright configured (grep 0)
-  test_command_lung-on-chipsim: "cd projects/lung-on-chipsim && uv run pytest -q"
+  test_command_lung-on-chipsim: "cd projects/lung-on-chipsim && if [ -f .dvc/config.local ]; then uv run pytest -q; else echo 'SNAPSHOT-ABSENT no .dvc/config.local on this host: integration tests deselected (pyproject marker: requires the fetched snapshot on disk)'; uv run pytest -q -m 'not integration'; fi"   # CTO 2026-12-16 (HACA-414): a host with the machine-local DVC remote runs the full suite, as before. A host without it (the snapshot is CC BY-NC and never leaves the principal's machine) deselects only the `integration` marker, which pyproject.toml defines as needing that snapshot, and prints SNAPSHOT-ABSENT into the record. `network` tests still run. if/else, never `&& cmd || echo` (#565). Paperclip names the agent `worktree-agent`; the test role is the module's (.aiadlc-agent), AIR-4488.
   accession_oracle_extended_command_lung-on-chipsim: "cd projects/lung-on-chipsim && AIADLC_ACCESSION_ORACLE_EXTENDED=1 uv run pytest -q -p no:cacheprovider tests/test_accession_pattern_matrix.py"
   # Definition of Done (Scrum) — the explicit, shared statement of what "complete"
   # means, checked at /phase-complete by tools/dod-check. Recognised MECHANICAL
@@ -281,6 +281,11 @@ tests:
   # aviary-biosim (#429 G1, 2026-09-26): the separate Aviary-BioSim repo has no agency.yaml and may not get one (it
   # would shadow this file), so its referee command lives here. Runs from the aviary worktree root.
   referee_command_aviary-biosim: "sh paper/scripts/sealed_suite_results.sh"
+  # lung-on-chipsim (HACA-159, 2026-11-30): runs from the repository root (tools/referee cds there). The
+  # script runs pytest over projects/lung-on-chipsim/tests/sealed with scripts/referee_plugin.py, which prints
+  # `PLAN <n>` once and one `RESULT pass|fail|skip <category>` per item (category = the test's
+  # `v2r_category` marker). The module loop does not collect the sealed suite (pyproject norecursedirs).
+  referee_command_lung-on-chipsim: "sh projects/lung-on-chipsim/scripts/sealed_suite_results.sh"
 
 # ── Review fan-out ──────────────────────────────────────────────────────────
 review:
