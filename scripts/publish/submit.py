@@ -35,14 +35,15 @@ refuse before any call, and ``all`` refuses a real run while any enabled venue i
 
 The recorded draft (HACA-520). Both commands act on the deposit the state file records and never
 create one; each needs a confirm flag naming that deposit id, and refuses before any call without
-it.
+it. With ``--sandbox`` they take only ``ZENODO_SANDBOX_TOKEN``, never the production token.
 
 * ``zenodo-replace-files`` deletes the draft's files and uploads the config's artifacts to the same
   deposit (same reserved DOI), then rewrites the state file's ``files`` from the bytes it sent. The
   list is emptied and ``replace_pending`` set before the first delete, so an interrupted replace
   blocks ``zenodo-publish`` until a rerun completes it.
-* ``zenodo-publish`` publishes the recorded draft. It refuses unless the deposit is
-  ``unsubmitted``, its reserved DOI is the recorded one, and the files on it (downloaded and
+* ``zenodo-publish`` publishes the recorded draft. ``draft_only`` guards the ordinary ``zenodo``
+  run only; this command is gated by ``--confirm-publish``. It refuses unless the record carries
+  a reserved DOI, the deposit is ``unsubmitted``, its reserved DOI is the recorded one, and the files on it (downloaded and
   hashed) are exactly the recorded SHA-256 list. On success it records the DOI, ``published: true``
   and the record URL. This is the irreversible step: a published record cannot be deleted.
 
@@ -400,7 +401,19 @@ def _recorded_draft(cfg: PublishConfig, args: argparse.Namespace,
     if record.get("published"):
         print(f"ERROR: {cfg.state_file} records {venue_key} deposit {dep_id} as published")
         return None
+    if not record.get("reserved_doi"):
+        print(f"ERROR: {cfg.state_file} records no reserved DOI for {venue_key} deposit {dep_id}; "
+              "the draft was not completed")
+        return None
     return venue_key, record
+
+
+def _draft_token(sandbox: bool) -> tuple[str, str]:
+    """(base, token) for the recorded-draft commands: the sandbox takes only its own token,
+    never the production ``ZENODO_TOKEN``."""
+    if sandbox:
+        return "https://sandbox.zenodo.org/api", os.environ.get("ZENODO_SANDBOX_TOKEN", "")
+    return "https://zenodo.org/api", os.environ.get("ZENODO_TOKEN", "")
 
 
 def _check_unsubmitted(c: Any, dep_id: int, record: dict[str, Any]) -> dict[str, Any] | None:
@@ -413,7 +426,7 @@ def _check_unsubmitted(c: Any, dep_id: int, record: dict[str, Any]) -> dict[str,
               f"submitted={dep.get('submitted')!r}, not an unsubmitted draft")
         return None
     reserved = dep.get("metadata", {}).get("prereserve_doi", {}).get("doi", "")
-    if record.get("reserved_doi") and reserved != record["reserved_doi"]:
+    if reserved != record["reserved_doi"]:
         print(f"ERROR: deposit {dep_id} reserves {reserved!r}, the state file records "
               f"{record['reserved_doi']!r}")
         return None
@@ -441,9 +454,9 @@ def cmd_zenodo_replace_files(cfg: PublishConfig, args: argparse.Namespace) -> in
     if len(set(names)) != len(names):
         print("ERROR: two artifacts share a file name; a deposit keys files by name")
         return 1
-    base, token = _zenodo_base(args.sandbox)
+    base, token = _draft_token(args.sandbox)
     if not token:
-        print(f"ERROR: ZENODO_TOKEN unset (sandbox={args.sandbox})")
+        print(f"ERROR: {'ZENODO_SANDBOX_TOKEN' if args.sandbox else 'ZENODO_TOKEN'} unset")
         return 1
     headers = {"Authorization": f"Bearer {token}"}
     print(f"[zenodo] base={base} token={_redact(token)} replace files on draft {dep_id}")
@@ -473,8 +486,10 @@ def cmd_zenodo_replace_files(cfg: PublishConfig, args: argparse.Namespace) -> in
                 sent_md5 = hashlib.md5(raw).hexdigest()  # noqa: S324 - Zenodo reports MD5
                 got = str(r.json().get("checksum", "")).removeprefix("md5:")
                 if got and got != sent_md5:
-                    raise RuntimeError(f"{art.path.name}: the deposit stored md5 {got}, "
-                                       f"sent {sent_md5}")
+                    # replace_pending stays set: publishing refuses until a rerun completes.
+                    print(f"ERROR: {art.path.name}: the deposit stored md5 {got}, sent "
+                          f"{sent_md5}; rerun zenodo-replace-files")
+                    return 1
                 uploaded.append({"name": art.path.name, "sha256": hashlib.sha256(raw).hexdigest()})
                 print(f"[zenodo]   uploaded {art.path.name}")
     done = {k: v for k, v in record.items() if k != "replace_pending"}
@@ -498,9 +513,9 @@ def cmd_zenodo_publish(cfg: PublishConfig, args: argparse.Namespace) -> int:
     if not expected:
         print(f"ERROR: {cfg.state_file} records no files for deposit {dep_id}")
         return 1
-    base, token = _zenodo_base(args.sandbox)
+    base, token = _draft_token(args.sandbox)
     if not token:
-        print(f"ERROR: ZENODO_TOKEN unset (sandbox={args.sandbox})")
+        print(f"ERROR: {'ZENODO_SANDBOX_TOKEN' if args.sandbox else 'ZENODO_TOKEN'} unset")
         return 1
     headers = {"Authorization": f"Bearer {token}"}
     print(f"[zenodo] base={base} token={_redact(token)} publish draft {dep_id}")
@@ -535,7 +550,7 @@ def cmd_zenodo_publish(cfg: PublishConfig, args: argparse.Namespace) -> int:
     links = published.get("links", {})
     doi = published.get("doi", "")
     url = links.get("record_html") or links.get("latest_html") or links.get("html", "")
-    if record.get("reserved_doi") and doi != record["reserved_doi"]:
+    if doi != record["reserved_doi"]:
         print(f"WARNING: published DOI {doi!r} is not the reserved {record['reserved_doi']!r}")
     _record(cfg, venue_key, {**record, "doi": doi, "url": url, "published": True,
                              "state": published.get("state", "done")})
