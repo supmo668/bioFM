@@ -113,7 +113,7 @@
 - **Finding:** The entry for one of the two primary datasets has the wrong journal, volume, pages and DOI: it gives Cell 179(7):1541-1554, doi 10.1016/j.cell.2019.05.031, which resolves to Stuart et al. 'Comprehensive Integration of Single-Cell Data' (the Seurat v3 paper), a different paper. Norman et al. was published in Science 365(6455):786-793 (2019), doi 10.1126/science.aax4438. The bib's title and authors are right; the venue and DOI are wrong.
 - **Proposed fix:** Replace with journal=Science, volume=365, number=6455, pages=786--793, year=2019, doi=10.1126/science.aax4438.
 
-### F15 (major, open)
+### F15 (major, fixed)
 
 - **Location:** paper.tex l.132-134 (Introduction), key muennighoff2025s1
 - **Finding:** The text attributes "internal chain-of-thought trained via reinforcement learning~\citep{deepseek2025r1, muennighoff2025s1}" -- fits DeepSeek-R1 but not s1 (arXiv:2501.19393), which is supervised fine-tuning on ~1,000 reasoning traces plus budget forcing at decoding, not RL. The method is wrongly attributed.

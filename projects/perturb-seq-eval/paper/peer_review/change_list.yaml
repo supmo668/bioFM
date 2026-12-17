@@ -12,3 +12,11 @@ changes:
   commit: 1750e7923f43b16b261d0ca76e1d14fc83b00519
   before: Cell 179(7):1541--1554, doi 10.1016/j.cell.2019.05.031
   after: Science 365(6455):786--793, doi 10.1126/science.aax4438
+- id: CH02
+  finding: F15
+  location: paper.tex Introduction, TTC paragraph
+  files:
+  - paper/paper.tex
+  commit: 4a407e9c765fdded0b4a0e54edebb5d46c83f386
+  before: internal chain-of-thought trained via RL [deepseek2025r1, muennighoff2025s1]
+  after: RL [deepseek2025r1] or SFT on a small set of reasoning traces plus budget forcing [muennighoff2025s1]
