@@ -181,7 +181,12 @@ equalled the stated one on every step; the count of steps where they differ is
 $H+(K-1)/(2M)$, with $K=\resHThreeMenuSize$ backbones and $M=\resHThreeNCounted$ counted steps, is
 \resHThreeMillerMadowNats{} nats; the criterion uses the plug-in value, as pre-registered. The
 correction is pre-registered for breakdowns with $M<50$; the smallest breakdown here, by serving
-model, has $M=\resHThreeSmallestBreakdownN$, so the correction is \resHThreeMillerMadow. All
+model, has $M=\resHThreeSmallestBreakdownN$, so the correction is \resHThreeMillerMadow. The
+\resHThreeNCounted{} steps are not independent draws: they come from \resNLifecycleRuns{} runs of
+three rounds each over \resNTasks{} tasks, and each later round is stated after the earlier ones.
+$M$ therefore overstates the number of independent picks, which makes the bias correction look
+smaller and the breakdown look larger than an effective sample size would. No interval is
+reported for the entropy. All
 Architect steps were served by one model, Claude Haiku 4.5 (\resRosterHaiku;
 \resHThreeNModels{} distinct serving model), so the breakdown by serving model coincides with the pooled value. The pre-registration
 also lists per-role counts of distinct proposals as a descriptive statistic, but those counts
