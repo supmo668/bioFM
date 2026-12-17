@@ -1690,9 +1690,7 @@ def test_cr11_review_report_manuscript_block_is_required(repo):
 def test_cr11_block_with_neither_doi_nor_title_fails(repo):
     write_yaml(pr(repo) / "review_report.yaml", report(manuscript={"version": "0.6.3"}))
     assert _caltech_lines(repo)[0] == 1
-    write_yaml(
-        pr(repo) / "change_list.yaml", {"base": "v0.6.3", "manuscript": {}, "changes": []}
-    )
+    write_yaml(pr(repo) / "change_list.yaml", {"base": "v0.6.3", "manuscript": {}, "changes": []})
     write_yaml(pr(repo) / "review_report.yaml", report())
     assert _caltech_lines(repo)[0] == 1
 
@@ -1754,7 +1752,9 @@ def test_cr11_every_package_receipt_is_checked_and_each_breach_reported(repo):
     for slug in ("tmlr", "icml", "plos-one"):
         (pr(repo) / "package" / slug).mkdir(parents=True)
     write_yaml(pr(repo) / "package/tmlr/receipt.yaml", rec)
-    write_yaml(pr(repo) / "package/plos-one/receipt.yaml", dict(rec, manuscript={"title": FULL_TITLE}))
+    write_yaml(
+        pr(repo) / "package/plos-one/receipt.yaml", dict(rec, manuscript={"title": FULL_TITLE})
+    )
     assert _caltech_lines(repo)[0] == 0
     write_yaml(pr(repo) / "package/tmlr/receipt.yaml", dict(rec, manuscript={"doi": FOREIGN_DOI}))
     write_yaml(pr(repo) / "package/icml/receipt.yaml", dict(rec, manuscript={"title": "x"}))
