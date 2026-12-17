@@ -1637,3 +1637,133 @@ def test_cr9_naming_google_scholar_writes_it_once(monkeypatch, cit_file):
     assert code == 0
     e = yaml.safe_load(cit_file.read_text())["entries"][0]
     assert [s["source"] for s in e["sources"]] == ["openalex", "google_scholar"]
+
+
+# ---------------------------------------------------------------- CR11: T6.2's subject rule, file by file
+
+FULL_TITLE = (
+    "Does Multi-Agent Confidence Predict Task Difficulty, "
+    "or Only React to It? A Pre-registered Test on Perturb-seq"
+)
+FOREIGN_DOI = "10.1101/2026.01.01.000001"
+
+
+def _caltech_lines(repo) -> tuple[int, list[str]]:
+    return run(repo, "caltech")
+
+
+def test_cr11_citations_tracking_no_paper_fails(repo):
+    write_yaml(pr(repo) / "citations.yaml", citations_doc(tracked=[]))
+    code, lines = _caltech_lines(repo)
+    assert code == 1 and any("exactly one" in ln for ln in lines), lines
+
+
+def test_cr11_citations_tracked_title_must_start_with_the_paper_title(repo):
+    d = citations_doc()
+    d["tracked"][0]["title"] = "Another paper"
+    write_yaml(pr(repo) / "citations.yaml", d)
+    code, lines = _caltech_lines(repo)
+    assert code == 1 and any("title" in ln for ln in lines), lines
+    d["tracked"][0]["title"] = FULL_TITLE + " (preprint)"
+    write_yaml(pr(repo) / "citations.yaml", d)
+    assert _caltech_lines(repo)[0] == 0
+
+
+def test_cr11_citations_entry_for_another_paper_key_fails(repo):
+    e = entry("2026-12", "2026-12-17T10:00:00Z", partial=True)
+    write_yaml(pr(repo) / "citations.yaml", citations_doc([e]))
+    assert _caltech_lines(repo)[0] == 0
+    e["paper"] = "caltech"
+    write_yaml(pr(repo) / "citations.yaml", citations_doc([e]))
+    code, lines = _caltech_lines(repo)
+    assert code == 1 and any("entries[0]" in ln for ln in lines), lines
+
+
+def test_cr11_review_report_manuscript_block_is_required(repo):
+    d = report()
+    del d["manuscript"]
+    write_yaml(pr(repo) / "review_report.yaml", d)
+    code, lines = _caltech_lines(repo)
+    assert code == 1 and any("review_report.yaml" in ln for ln in lines), lines
+
+
+def test_cr11_block_with_neither_doi_nor_title_fails(repo):
+    write_yaml(pr(repo) / "review_report.yaml", report(manuscript={"version": "0.6.3"}))
+    assert _caltech_lines(repo)[0] == 1
+    write_yaml(
+        pr(repo) / "change_list.yaml", {"base": "v0.6.3", "manuscript": {}, "changes": []}
+    )
+    write_yaml(pr(repo) / "review_report.yaml", report())
+    assert _caltech_lines(repo)[0] == 1
+
+
+def test_cr11_paper_title_with_a_doi_outside_cr8_fails(repo):
+    """The gap the CTO found: a DOI that is given must be in CR8, even when the title matches."""
+    m = {"title": FULL_TITLE, "doi": FOREIGN_DOI}
+    write_yaml(pr(repo) / "review_report.yaml", report(manuscript=m))
+    code, lines = _caltech_lines(repo)
+    assert code == 1 and any(FOREIGN_DOI in ln for ln in lines), lines
+    assert run(repo, "review")[0] == 1
+
+
+def test_cr11_paper_doi_with_a_foreign_title_fails(repo):
+    m = {"title": "Another paper", "doi": PAPER_DOIS[0]}
+    write_yaml(pr(repo) / "review_report.yaml", report(manuscript=m))
+    assert _caltech_lines(repo)[0] == 1
+
+
+def test_cr11_title_alone_or_doi_alone_names_the_paper(repo):
+    write_yaml(pr(repo) / "review_report.yaml", report(manuscript={"title": FULL_TITLE}))
+    assert _caltech_lines(repo)[0] == 0
+    write_yaml(pr(repo) / "review_report.yaml", report(manuscript={"doi": PAPER_DOIS[-1]}))
+    assert _caltech_lines(repo)[0] == 0
+    # The short form of the title is not the paper's title.
+    short = {"title": "Does Multi-Agent Confidence Predict Task Difficulty"}
+    write_yaml(pr(repo) / "review_report.yaml", report(manuscript=short))
+    assert _caltech_lines(repo)[0] == 1
+
+
+def test_cr11_title_comes_from_citation_cff(repo):
+    (repo / PROJ / "CITATION.cff").write_text(
+        "cff-version: 1.2.0\ntitle: >-\n  A Renamed\n  Paper\n"
+    )
+    write_yaml(pr(repo) / "review_report.yaml", report(manuscript={"title": "A Renamed Paper"}))
+    assert _caltech_lines(repo)[0] == 0
+    write_yaml(pr(repo) / "review_report.yaml", report(manuscript={"title": FULL_TITLE}))
+    assert _caltech_lines(repo)[0] == 1
+
+
+def test_cr11_preprint_manuscript_is_optional_and_its_own_doi_is_not_checked(repo):
+    pp = {
+        "server": "arxiv",
+        "status": "posted",
+        "doi": "10.48550/arXiv.2701.00001",
+        "url": "https://arxiv.org/abs/2701.00001",
+    }
+    write_yaml(pr(repo) / "preprint.yaml", pp)
+    assert _caltech_lines(repo)[0] == 0
+    write_yaml(pr(repo) / "preprint.yaml", dict(pp, manuscript={"doi": PAPER_DOIS[9]}))
+    assert _caltech_lines(repo)[0] == 0
+    write_yaml(pr(repo) / "preprint.yaml", dict(pp, manuscript={"doi": FOREIGN_DOI}))
+    code, lines = _caltech_lines(repo)
+    assert code == 1 and any("preprint.yaml" in ln for ln in lines), lines
+
+
+def test_cr11_every_package_receipt_is_checked_and_each_breach_reported(repo):
+    rec = {"manuscript_number": "TMLR-1", "date": "2027-01-10", "manuscript_version": "0.6.3"}
+    for slug in ("tmlr", "icml", "plos-one"):
+        (pr(repo) / "package" / slug).mkdir(parents=True)
+    write_yaml(pr(repo) / "package/tmlr/receipt.yaml", rec)
+    write_yaml(pr(repo) / "package/plos-one/receipt.yaml", dict(rec, manuscript={"title": FULL_TITLE}))
+    assert _caltech_lines(repo)[0] == 0
+    write_yaml(pr(repo) / "package/tmlr/receipt.yaml", dict(rec, manuscript={"doi": FOREIGN_DOI}))
+    write_yaml(pr(repo) / "package/icml/receipt.yaml", dict(rec, manuscript={"title": "x"}))
+    code, lines = _caltech_lines(repo)
+    assert code == 1, lines
+    assert any("package/tmlr/receipt.yaml" in ln for ln in lines), lines
+    assert any("package/icml/receipt.yaml" in ln for ln in lines), lines
+
+
+def test_cr11_change_list_without_manuscript_passes(repo):
+    write_yaml(pr(repo) / "change_list.yaml", {"base": "v0.6.3", "changes": []})
+    assert _caltech_lines(repo)[0] == 0
