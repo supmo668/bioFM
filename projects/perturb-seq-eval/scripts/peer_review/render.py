@@ -26,7 +26,11 @@ def cell(value) -> str:
 
 def not_read(v: dict) -> list[str]:
     out = [k for k, x in v.items() if isinstance(x, str) and x.strip() == NOT_READ]
-    out += [f"proof.{k}" for k, x in (v.get("proof") or {}).items() if x == NOT_READ]
+    proof = v.get("proof")
+    if isinstance(proof, dict):
+        out += [f"proof.{k}" for k, x in proof.items() if x == NOT_READ]
+    elif proof == NOT_READ:
+        out.append("proof")
     return out
 
 
@@ -50,7 +54,11 @@ def render_venues(doc: dict) -> str:
         for key in ("fit", "preprint_policy", "anonymised_copy_with_public_version", "indexing"):
             lines.append(f"- **{key.replace('_', ' ')}:** {cell(v.get(key))}")
         lines.append(f"- **prior publication source:** {v.get('prior_publication_source')}")
-        for kind, cap in (v.get("proof") or {}).items():
+        proof = v.get("proof")
+        if not isinstance(proof, dict):
+            lines.append(f"- **proof:** {cell(proof)}")
+            proof = {}
+        for kind, cap in proof.items():
             if isinstance(cap, dict):
                 lines.append(
                     f"- **proof ({kind.replace('_', ' ')}):** {cap.get('url')}, captured "
@@ -74,6 +82,19 @@ def render_venues(doc: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def sections(doc: dict) -> list[tuple[str, bool]]:
+    """(name, none_found) per section; a section is a name or {name, none_found: true}, and a
+    top-level `none_found` list names sections with no finding."""
+    top = doc.get("none_found") if isinstance(doc.get("none_found"), list) else []
+    out = []
+    for s in doc.get("sections") or []:
+        if isinstance(s, dict):
+            out.append((str(s.get("name")), s.get("none_found") is True or s.get("name") in top))
+        else:
+            out.append((str(s), s in top))
+    return out
+
+
 def render_review(doc: dict) -> str:
     m = doc.get("manuscript") or {}
     lines = [
@@ -86,17 +107,17 @@ def render_review(doc: dict) -> str:
             lines += [f"**{key.capitalize()}.** {cell(doc[key])}", ""]
     findings = doc.get("findings") or []
     lines += ["| Section | Blocking | Major | Minor |", "|---|---|---|---|"]
-    for s in doc.get("sections") or []:
+    for s, _ in sections(doc):
         fs = [f for f in findings if f.get("section") == s]
         counts = [
             sum(f.get("severity") == sev for f in fs) for sev in ("blocking", "major", "minor")
         ]
         lines.append(f"| {s} | " + " | ".join(map(str, counts)) + " |")
-    for s in doc.get("sections") or []:
+    for s, none_found in sections(doc):
         lines += ["", f"## {s}", ""]
         fs = [f for f in findings if f.get("section") == s]
         if not fs:
-            lines.append("No finding (none_found).")
+            lines.append("No finding (none_found)." if none_found else "No finding recorded yet.")
         for f in fs:
             extra = ""
             if f.get("repeat_of"):

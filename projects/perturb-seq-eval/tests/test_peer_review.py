@@ -910,7 +910,7 @@ def test_render_venues_lists_every_venue_and_its_unread_fields(repo):
 
 
 def test_render_review_counts_by_section_and_shows_none_found():
-    d = report()
+    d = report(none_found=["language"])
     d["findings"] = d["findings"][:4]
     md = render.render_review(d)
     assert "| statistics | 0 | 0 | 1 |" in md
@@ -1015,7 +1015,9 @@ def test_q03_collect_a_paper_without_dois_does_not_crash(monkeypatch, tmp_path):
 def test_q04_render_venues_with_an_unread_proof(repo):
     d = venues_doc(repo)
     d["shortlist"][0]["proof"] = "not read"
-    assert "proof: not read" in render.render_venues(d)
+    md = render.render_venues(d)
+    assert "- **proof:** not read" in md
+    assert "| first_decision_time, proof |" in md  # listed among the unread fields
 
 
 @pytest.mark.parametrize(
