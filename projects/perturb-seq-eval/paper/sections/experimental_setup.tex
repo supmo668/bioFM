@@ -79,6 +79,12 @@ on the full gene axis after quality control (QC) and are shared by the trainer s
 the analysis refuses an experiment in which the two lists differ. They are chosen using the
 held-out cells.
 
+\paragraph{What ``held-out'' means.} The MSD on a task is called its \emph{held-out error}
+because the task's perturbation is held out from the model the trainer fits. It is not held
+out from the agents: from round $1$ on, every agent is shown the previous round's held-out
+error and may adjust to it (\S\ref{subsec:lifecycle}), and the evaluation genes are chosen
+on the held-out cells. Throughout, ``held-out'' means held out from the trained model only.
+
 \subsection{Backbone pool}\label{subsec:backbones}
 
 A \emph{backbone} is the prediction model fitted for a task. The Architect agent
