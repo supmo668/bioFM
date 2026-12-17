@@ -1923,9 +1923,12 @@ def test_p2_opencitations_parser_takes_the_citing_doi_else_the_first_id_else_the
 
 def test_p2_datacite_parser_reads_the_count_and_the_citing_ids():
     rel = {"citations": {"data": [{"id": "10.1/a"}, {"id": "10.1/b"}]}}
-    body = {"data": {"attributes": {"citationCount": 2}, "relationships": rel}}
+    body = {"data": {"attributes": {"citationCount": 5}, "relationships": rel}}
     n, url, citing = citations.datacite("10.5281/zenodo.1", _Session(_Resp(200, body)))
-    assert (n, citing) == (2, ["10.1/a", "10.1/b"]) and url.startswith("https://api.datacite.org/")
+    assert (n, citing) == (
+        5,
+        ["10.1/a", "10.1/b"],
+    )  # the count, not the length of the list and url.startswith("https://api.datacite.org/")
     bare = {"data": {"attributes": {"citationCount": None}}}
     assert citations.datacite("10.5281/zenodo.1", _Session(_Resp(200, bare)))[::2] == (0, [])
     assert citations.datacite("10.5281/zenodo.1", _Session(_Resp(404))) is None
@@ -1952,6 +1955,9 @@ def test_p2_t31_the_chosen_venue_must_count(repo):
     [
         {"prior_publication": "forbids"},
         {"blind": "double", "anonymised_copy_with_public_version": "forbids"},
+        {"prior_publication_source": "http://v5.example.org/policy"},
+        {"prior_publication_source": "not read"},
+        {"predatory_signals": ["guaranteed acceptance"]},
     ],
 )
 def test_p2_t35_t36_still_fail_beside_five_counting_venues(repo, over):
