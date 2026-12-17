@@ -448,7 +448,7 @@ PAPER_DOIS = (
 )
 LATER_STATE_RE = re.compile(r"^publish\.state\.v(\d+)\.json$")
 # CR11: the paper's title is the `title` in CITATION.cff; this is its value at 0.6.3, used only when
-# the project has no CITATION.cff.
+# the project has no CITATION.cff or its CITATION.cff has no title.
 PAPER_TITLE = (
     "Does Multi-Agent Confidence Predict Task Difficulty, or Only React to It? "
     "A Pre-registered Test on Perturb-seq"
