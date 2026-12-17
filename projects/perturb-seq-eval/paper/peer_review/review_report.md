@@ -37,17 +37,19 @@
 - **Finding:** The flat phrase "mean confidence ... does not rank tasks by error" treats a non-significant result as evidence of no association. generated_exploratory.tex gives Adamson rho=0.003 CI [-0.462,0.482] n=21 and Norman rho=0.214 CI [-0.219,0.589] n=20; both intervals admit moderate associations and the Norman upper bound exceeds the 0.5 H4 criterion. The round-0 predictor barely varies (SD 0.030 Adamson, 0.012 Norman), so the rank test has heavy ties and little power. No power/equivalence analysis supports "does not".
 - **Proposed fix:** Use "shows no detectable rank association (intervals [-0.46,0.48] and [-0.22,0.59]); round-0 confidence hardly varies across tasks, so this cannot exclude a moderate association" in the abstract, intro, conclusion and the subsection heading.
 
-### F04 (major, open)
+### F04 (major, out_of_scope)
 
 - **Location:** paper/sections/results.tex subsec sec:tdi-real l.267-281 and subsec:h5 l.283-302; paper/paper.tex l.296-302, l.593; paper/paper.tex sec:limits 'Sample size and the sign of confidence entropy' l.698-707; summary.json preregistered.H4/H5
 - **Finding:** The simplex ACE_norm feature still sits in a near-degenerate band (Adamson mean 0.9962, SD 0.0046; observed task range ~0.980-0.9997 with 19 distinct values in 21 tasks, 15 in 20 Norman tasks), so the pre-registration's A2-10 fix (ace_d with "full range [0,1]") did not remove the band problem in practice. H5 standardises this near-constant feature (divides by 0.0046) and gives it the largest fitted weight (-1.53 vs -0.29 for 1-DeltaC), so the index and its Spearman ranks are driven by sub-0.01 differences in a near-ceiling evenness index. The paper reports the ACE mean and SD but not the observed range, distinct-value or tie counts; the limits paragraph attributes the uninterpretable sign to sample size, not to near-constancy.
 - **Proposed fix:** Report the observed ACE_norm range, distinct-value and tie counts per screen; state that the simplex range was ~0.02 here so the band problem A2-10 addressed persisted, that the H5 index is dominated by this feature, and (limits) that the near-constancy, not just n, is why the sign carries no information and why TDI_lifecycle reparametrises 1-DeltaC.
+- **Notes:** Ticket: CONA-172.
 
-### F05 (major, open)
+### F05 (major, out_of_scope)
 
 - **Location:** paper/sections/results.tex subsec:h5 l.285-302; summary.json preregistered.H5
 - **Finding:** The H5 ridge target is raw per-task lifecycle MSD, and one Adamson task dominates its scale. SPI1 has a median final MSD of 7.856; every other Adamson task is <=1.004 and 18/21 are below 0.2 (the trainer-side H1 max of 7.821 is the same task). SPI1 also has the lowest ACE (0.980) and the largest 1-DeltaC of its screen, so with n_fit=21 and squared-error loss on unscaled MSD the fitted weights (-1.53,-0.29) and the noted 1-DeltaC sign reversal may be set by this single high-leverage point. The paper says only that "the individual weights should not be interpreted" and does not disclose the leverage.
 - **Proposed fix:** State that the target is untransformed MSD and that SPI1 (MSD ~7.9) is ~8x the next largest, so the fit may be dominated by it; optionally add a labelled exploratory leave-SPI1-out or rank-target refit that re-decides nothing.
+- **Notes:** Ticket: CONA-173.
 
 ### F06 (minor, open)
 

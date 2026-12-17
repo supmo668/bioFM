@@ -220,7 +220,16 @@ def collect(args, out: Callable[[str], None]) -> int:
     text = path.read_text()
     doc = yaml.safe_load(text) or {}
     entries = doc.get("entries") or []
-    names = args.sources.split(",") if args.sources else list(SOURCES)
+    names = [n.strip() for n in args.sources.split(",")] if args.sources else list(SOURCES)
+    # CR9: the entry lists exactly the named open sources, so a name that is not a source is a
+    # usage error (nothing is written); google_scholar may be named and is written once anyway.
+    unknown = [n for n in names if n not in SOURCES and n != "google_scholar"]
+    if unknown:
+        out(
+            f"--sources: unknown source {', '.join(repr(n) for n in unknown)}; "
+            f"choose from {','.join([*SOURCES, 'google_scholar'])}"
+        )
+        return 2
     made_at = args.now or dt.datetime.now(dt.timezone.utc).replace(
         microsecond=0
     ).isoformat().replace("+00:00", "Z")

@@ -103,7 +103,8 @@ findings:
     range was ~0.02 here so the band problem A2-10 addressed persisted, that the H5 index is dominated by this feature,
     and (limits) that the near-constancy, not just n, is why the sign carries no information and why TDI_lifecycle
     reparametrises 1-DeltaC.
-  status: open
+  status: out_of_scope
+  ticket: CONA-172
   needs_new_experiment_or_locked_change: true
   verdict: confirmed
   verifier_note: 'Recomputed simplex ACE final-round (median over seeds): Adamson range 0.9804-0.9997, 19 distinct
@@ -127,7 +128,8 @@ findings:
   proposed_fix: State that the target is untransformed MSD and that SPI1 (MSD ~7.9) is ~8x the next largest, so
     the fit may be dominated by it; optionally add a labelled exploratory leave-SPI1-out or rank-target refit that
     re-decides nothing.
-  status: open
+  status: out_of_scope
+  ticket: CONA-173
   needs_new_experiment_or_locked_change: true
   verdict: confirmed
   verifier_note: 'Recomputed: Adamson per-task median final MSD sorted = SPI1 7.856, next 1.004, then 0.445; 18/21
