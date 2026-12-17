@@ -97,7 +97,7 @@
 - **Finding:** The limits enumeration of what the later-round prompts carry omits the 'constant placeholder value labelled as a foundation-model cosine, which is not computed' that experimental_setup.tex l.152-153 includes in that same rationale. Agents were shown a value labelled as a meaningful similarity that is a constant placeholder; it belongs in the threat enumeration.
 - **Proposed fix:** Add the constant placeholder 'foundation-model cosine' to the list of fed-in quantities and note that a constant labelled as an informative signal is a further uncontrolled element of the later-round prompts.
 
-### F13 (minor, open)
+### F13 (minor, fixed)
 
 - **Location:** paper/paper.tex sec:limits 'Cell-line and dataset scope' l.709-712; results.tex subsec:h5 l.283-302
 - **Finding:** Cross-dataset generalisation rests on a single transfer fit in one direction (weights fitted on Adamson, applied to Norman) between the only two datasets, both K562. The reverse direction is neither pre-registered nor reported. The limits note the K562 scope and the one-fit CI but do not flag the single-direction, two-screen nature of the transfer test.

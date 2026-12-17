@@ -160,3 +160,11 @@ changes:
   commit: 161aeea7a003f711bcf1dba07f839f2bb865605b
   before: rationale listed sign agreement and verdict only
   after: adds the constant placeholder 'foundation-model cosine'; constant, cannot reorder tasks, still uncontrolled
+- id: CH19
+  finding: F13
+  location: paper.tex sec:limits 'Cell-line and dataset scope'
+  files:
+  - paper/paper.tex
+  commit: 6573258062bee4ff8bf399a407bf23e5a1e66055
+  before: K562 scope only
+  after: 'adds: one transfer fit, Adamson to Norman only, no reverse or third screen, generalisation not established'
