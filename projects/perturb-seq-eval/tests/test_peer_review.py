@@ -2340,6 +2340,17 @@ def test_t23_a_change_commit_must_be_in_the_range(repo, commit):
     assert code == 1 and any("CH01" in ln and "v0.6.3..HEAD" in ln for ln in lines), lines
 
 
+@pytest.mark.parametrize("ref", ["HEAD", "SHORT6"])
+def test_t23_a_change_commit_must_be_a_sha_not_a_ref(repo, ref):
+    """A ref name or a too-short sha resolves to a commit in range, but does not pin one."""
+    sha = commit_files(repo, {"paper/paper.tex": "a\n"})
+    commit = sha[:6] if ref == "SHORT6" else ref
+    rep = report()
+    rep["findings"][0].update(status="fixed", change_ids=["CH01"])
+    code, lines = run_changes(repo, rep, change_doc(change(1, "F01", commit, ["paper/paper.tex"])))
+    assert code == 1 and any("CH01" in ln and "v0.6.3..HEAD" in ln for ln in lines), lines
+
+
 def test_t23_repo_relative_file_names_are_accepted(repo):
     sha = commit_files(repo, {"paper/paper.tex": "a\n"})
     rep = report()
