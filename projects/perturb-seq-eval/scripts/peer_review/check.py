@@ -15,6 +15,7 @@ import argparse
 import ast
 import datetime as dt
 import hashlib
+import json
 import re
 import subprocess
 import sys
@@ -449,15 +450,38 @@ LATER_STATE_RE = re.compile(r"^publish\.state\.v(\d+)\.json$")
 PAPER_TITLE = "Does Multi-Agent Confidence Predict Task Difficulty"
 
 
+def _state_dois(doc: Any) -> set[str]:
+    """The archive DOIs one publish state file records, in the shape submit_to_venues.py writes:
+    the Zenodo version (and concept) DOI, and, once Figshare is published, its new public
+    version, `<figshare DOI>.v<public_baseline[0] + 1>` (the file keeps only the base DOI).
+    Only the paper's own Zenodo and Figshare records count; any other DOI in the file does not."""
+    out: set[str] = set()
+    if not isinstance(doc, dict):
+        return out
+    z = doc.get("zenodo")
+    if isinstance(z, dict):
+        for k in ("doi", "concept_doi"):
+            d = str(z.get(k) or "").strip().lower()
+            if d.startswith("10.5281/zenodo."):
+                out.add(d)
+    f = doc.get("figshare")
+    base = FIGSHARE_DOI.lower()
+    if isinstance(f, dict) and str(f.get("doi") or "").strip().lower().startswith(base):
+        out.add(base)
+        pb = f.get("public_baseline")
+        if f.get("published") is True and isinstance(pb, list) and pb and type(pb[0]) is int:
+            out.add(f"{base}.v{pb[0] + 1}")
+    return out
+
+
 def paper_dois(project: Path) -> set[str]:
-    """CR8: the Perturb-seq paper's DOI set (lower case): PAPER_DOIS plus every DOI in a
-    publish.state.vNNN.json after 0.6.3 (v064 on). Exact members only; no suffix is implied."""
+    """CR8: the Perturb-seq paper's DOI set (lower case): PAPER_DOIS plus the archive DOIs of
+    every publish.state.vNNN.json after 0.6.3 (v064 on). Exact members only; no suffix is implied."""
     dois = {d.lower() for d in PAPER_DOIS}
-    for f in project.glob("publish.state.v*.json"):
+    for f in sorted(project.glob("publish.state.v*.json")):
         m = LATER_STATE_RE.match(f.name)
         if m and int(m.group(1)) > 63:
-            found = re.findall(r'"(?:concept_)?doi"\s*:\s*"(10\.[^"]+)"', f.read_text())
-            dois.update(d.lower() for d in found)
+            dois |= _state_dois(json.loads(f.read_text()))
     return dois
 
 
