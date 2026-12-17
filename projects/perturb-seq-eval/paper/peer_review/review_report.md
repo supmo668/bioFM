@@ -170,7 +170,7 @@
 
 ## language
 
-### F23 (minor, open)
+### F23 (minor, fixed)
 
 - **Location:** paper/paper.tex abstract l.95 and Conclusion l.883-884; macro \resGateSummary in sections/generated_numbers.tex l.47
 - **Finding:** The headline is a tally that can mislead: abstract and conclusion lead with "four of the five pre-registered hypotheses are supported and the cross-dataset transfer hypothesis is not; every hypothesis could be evaluated," although (results.tex l.25-29) two of the four are oracle feasibility checks, one checks a design lever, and the one supported hypothesis bearing on the title is read as reactive. A reader who stops at "four of five" takes away the opposite of the conclusion.

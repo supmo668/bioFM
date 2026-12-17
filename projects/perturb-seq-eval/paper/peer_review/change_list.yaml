@@ -199,3 +199,12 @@ changes:
   before: mean confidence stated before any feedback does not rank tasks (by error)
   after: shows no detectable rank association with error; it hardly varies across tasks, so a moderate association is not
     excluded (intervals from the explConfRZeroMsdCI macros)
+- id: CH23
+  finding: F23
+  location: paper.tex abstract (results sentence) and Conclusion
+  files:
+  - paper/paper.tex
+  commit: 08741782fc7c1b7f3ab23956192e59e45154aa7d
+  before: 'We find that \resGateSummary. / The test gives this answer: \resGateSummary.'
+  after: the answer to the title question first, then 'As a tally, \resGateSummary' split into feasibility checks, a design-lever
+    check and the ranking hypothesis

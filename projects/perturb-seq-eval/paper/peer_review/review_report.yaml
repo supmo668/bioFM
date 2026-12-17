@@ -506,7 +506,9 @@ findings:
   proposed_fix: Lead with the answer to the title question (round-0 confidence does not rank by error; the ranking
     criterion is met only by post-feedback change; the composite does not transfer), then give the 4/5 tally split
     into its three kinds.
-  status: open
+  status: fixed
+  change_ids:
+  - CH23
   needs_new_experiment_or_locked_change: false
   verdict: partly
   verifier_note: '\resGateSummary text confirmed (generated_numbers.tex l.47) and it leads the abstract (l.95) and
