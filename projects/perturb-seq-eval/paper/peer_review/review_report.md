@@ -218,7 +218,7 @@
 - **Finding:** Several symbols carry two meanings: R = agent rounds and the trainer iteration-budget index; alpha = TDI weight and ridge penalty; B = compute budget and bootstrap count; N = number of agents and CATTS candidate actions. The paper even has to warn 'In the sweep R is not a number of agent rounds'.
 - **Proposed fix:** Rename the trainer index (k), the ridge penalty (lambda_ridge), the bootstrap count (n_boot), and the CATTS count (M).
 
-### F31 (minor, open)
+### F31 (minor, fixed)
 
 - **Location:** paper.tex l.776-826 (merge revision, PR 8, ulp notes, workstreams/ path, secret store), corrections.tex l.11-19, l.99-113; results.tex l.33-63 (Table 6 commit/tag columns), l.458-461
 - **Finding:** Long passages are version-control/operations narrative (merge revisions, PR numbers, files changed after the run, 'replay is a finalisable status', analyser 'licence', Python/BLAS ulp differences, internal tracker paths, secret-store bookkeeping, commit hashes as evidence) that an ML-venue reader cannot follow and that bury the reproducibility statement.

@@ -657,7 +657,9 @@ findings:
     the reproducibility statement.
   proposed_fix: Keep one S9 paragraph (repo URL+tag, run id, one command, the re-run reproduces every value) and
     move merge diff, ulp note, secret-store amendment, commit hashes and internal paths to a REPRODUCIBILITY.md.
-  status: open
+  status: fixed
+  change_ids:
+  - CH31
   needs_new_experiment_or_locked_change: false
   verdict: partly
   verifier_note: The passages are confirmed present (paper.tex l.804-826 merge-revision diff and Python-3.12/BLAS

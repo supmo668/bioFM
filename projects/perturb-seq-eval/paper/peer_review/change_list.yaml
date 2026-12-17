@@ -278,3 +278,14 @@ changes:
   commit: b07454895c38d2d07c1c6b3a596ab45668f68704
   before: alpha=1.0 ridge penalty; B=10000 and B=explBootstrapB bootstraps; N candidate actions (CATTS)
   after: lambda_ridge=1.0; n_boot; M candidate actions; R kept with the existing warning (pinned)
+- id: CH31
+  finding: F31
+  location: paper.tex sec:reproducibility and new appendix app:repro; results.tex subsec:runrecord amendment paragraph
+  files:
+  - paper/paper.tex
+  - paper/sections/results.tex
+  commit: f69b5cf6352e9fe8b6958fa6d5a0443b04ffbe4b
+  before: provenance table, run-file and manifest paragraph, merge-revision diff and ulp notes in sec:reproducibility; secret-store
+    bookkeeping in results; internal tracker path
+  after: 'sec:reproducibility: supersession, one command, preflight, run identity; details in appendix app:repro; tracker
+    path dropped; results says only that a field supporting no claim was dropped'
