@@ -137,7 +137,7 @@
 - **Finding:** The bib title 'Multi-Agent Verification: Scaling Test-Time Compute with Goal Verifiers' does not match arXiv:2502.20379, titled '... with Multiple Verifiers'. The text also groups MAV with Archon as treating 'inference-time architecture itself as the search space'; MAV instead proposes scaling the NUMBER of verifiers (aspect verifiers + best-of-n), not architecture search.
 - **Proposed fix:** Correct the title to '... with Multiple Verifiers' and rewrite l.225-227 so Archon searches architectures and MAV scales the number of verifiers.
 
-### F19 (minor, open)
+### F19 (minor, fixed)
 
 - **Location:** paper.tex l.124-127, key snell2024scaling
 - **Finding:** The text says optimal allocation 'lets a small model match a 14x larger model when the two are matched on floating-point operations' but omits Snell et al.'s condition that this holds only on problems where the smaller model already has non-trivial success; on the hardest problems pretraining compute was more effective. The omitted condition matters for a difficulty paper.

@@ -48,3 +48,12 @@ changes:
   commit: 8edb33b382dcc77642ee0a9ff18eac7119567bcb
   before: title '...with Goal Verifiers'; Archon and MAV treat architecture as the search space
   after: title '...with Multiple Verifiers'; Archon searches architectures, MAV scales the number of verifiers with best-of-n
+- id: CH06
+  finding: F19
+  location: paper.tex Introduction, first paragraph
+  files:
+  - paper/paper.tex
+  commit: b092e1a18dbef0b18ef799c4c5cc62686315f4e2
+  before: small model matches a 14x larger model when FLOPs-matched, allocation depends on difficulty
+  after: outperforms a 14x larger model on problems with non-trivial small-model success; on hardest problems pretraining
+    compute more effective

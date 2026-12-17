@@ -409,7 +409,9 @@ findings:
     The omitted condition matters for a difficulty paper.
   proposed_fix: Add the qualifier about non-trivial-success prompts, with pretraining preferable on the hardest
     prompts.
-  status: open
+  status: fixed
+  change_ids:
+  - CH06
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: Text at paper.tex l.124-127 confirmed; the FLOPs-matched 14x claim is stated without Snell's non-trivial-success
