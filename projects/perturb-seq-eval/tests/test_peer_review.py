@@ -831,3 +831,21 @@ def test_render_review_counts_by_section_and_shows_none_found():
     md = render.render_review(d)
     assert "| statistics | 0 | 0 | 1 |" in md
     assert "No finding (none_found)." in md
+
+
+def test_collect_drops_citations_by_the_papers_own_records(monkeypatch, cit_file):
+    """DataCite lists the paper's own Figshare versions as citations of the Zenodo concept DOI;
+    a citing record that is one of the tracked paper's DOIs (or a Figshare .vN of one) is not a
+    citation."""
+    def dc(doi, session):
+        if doi == "10.5281/zenodo.19716140":
+            return 4, "https://api.datacite.org/x", [
+                "10.6084/m9.figshare.32086920.v4", "10.6084/M9.FIGSHARE.32086920",
+                "10.1234/other.paper", "10.5281/zenodo.24519260"]
+        return 0, "https://api.datacite.org/x", []
+
+    _fake_sources(monkeypatch, datacite=dc)
+    citations.main(["collect", "--month", "2026-12", "--file", str(cit_file), "--now", "2026-12-31T23:00:00Z"],
+                   out=lambda s: None)
+    s = yaml.safe_load(cit_file.read_text())["entries"][0]["sources"][0]
+    assert s["count"] == 1
