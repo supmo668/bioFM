@@ -126,7 +126,12 @@ run.
 The Validator must state an acceptance threshold on the MSD, in $[0.02,0.3]$. The threshold
 decides whether the round's fit is accepted, and that decision selects a rule-based
 adjustment to the configuration, which is applied at the highest precedence in the next
-round; in the rest of this section, ``Validator delta'' means that rule-based adjustment. The LLM Validator's own
+round; in the rest of this section, ``Validator delta'' means that rule-based adjustment.
+An accepted round gets no adjustment. When a round is rejected and fewer than half of the
+evaluation genes have the observed sign of change, the adjustment replaces the backbone by the
+next one in the fixed menu of three, cyclically (the Validator's \emph{rotation rule});
+otherwise it sets the learning rate to $10^{-3}$ and, when the MSD exceeds ten times the
+threshold, also sets the ridge penalty to $5$ and the number of epochs to $20$. The LLM Validator's own
 suggested adjustment is recorded and \emph{not} applied. In this experiment the threshold was stated
 on all \resNValidatorSteps{} Validator steps (\resValidatorAccepted{} accepted and
 \resValidatorRejected{} rejected), and a value from the Validator was applied in
@@ -163,7 +168,8 @@ each value cut to its first $120$ characters: the MSD; a one-line rationale that
 MSD and adds the fraction of evaluation genes whose predicted sign agrees with the observed
 one (a second held-out quantity), a constant placeholder value labelled as a foundation-model
 cosine, which is not computed, and the accept-or-reject verdict against the Validator's
-threshold; the rule-based adjustment; the failed-gene labels; and the Literature genes. The
+threshold; the rule-based adjustment; the failed-gene labels; and the genes the Literature role expects to be up- or
+down-regulated. The
 failed-gene labels are placeholder column labels, not gene symbols, and the list is empty when
 the round was accepted, as is the rule-based adjustment. The confidences of rounds $1$ and $2$
 are therefore stated after every role has been shown a held-out error, measured on the same

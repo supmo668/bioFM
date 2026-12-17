@@ -289,12 +289,11 @@ where $\overline{S}$ is the mean severity received). We let
 $\mathbf{C}(r)\!\in\!\mathbb{R}^N$ and $\mathbf{S}(r)\!\in\!\mathbb{R}^{N\times(N-1)}$
 denote the per-round tuples.
 
-A task $t$ has a latent intrinsic difficulty $d_t\!\in\![0,1]$. The team's
-downstream utility on the task is proxied by the prediction error
+The difficulty of a task $t$ is not observed; it is proxied by the prediction error
 $u(t, \varphi)$ on the held-out perturbation (the mean squared deviation, MSD, on its top-$20$
 differentially expressed genes, \S\ref{subsec:eval}), where
 $\varphi = (N, R, b)$ with $b$ the choice of backbone.
-\emph{Agentic hyperparameter tuning} is the problem of picking, from a set
+The probe and recommender of \S\ref{sec:probe} address the problem of picking, from a set
 $\Phi$ of candidate configurations, the
 $\varphi^\star\!\in\!\Phi$ that minimises compute subject to a target error ---
 the multi-agent analogue of \citet{snell2024scaling}'s compute-optimal
@@ -714,7 +713,8 @@ every role's prompt carries the previous round's held-out MSD (\S\ref{par:feedba
 The confidence-change feature that meets the ranking criterion is therefore stated after an
 error measured on the same evaluation genes as the target has been shown. The
 later-round prompts carry more than that error. The Architect's prompt adds the
-rule-based adjustment, failed-gene labels and the Literature genes. The prompts of the
+rule-based adjustment, failed-gene labels and the genes the Literature role expects to
+be up- or down-regulated. The prompts of the
 other four roles add those and a one-line rationale holding the held-out sign
 agreement, a constant placeholder value labelled as a foundation-model cosine, which is
 not computed, and the accept-or-reject verdict against the Validator's threshold. The
