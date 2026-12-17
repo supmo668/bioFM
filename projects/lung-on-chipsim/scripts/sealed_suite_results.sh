@@ -68,15 +68,15 @@
 #
 # TRUST ANCHOR (HACA-525, CONA-171): tests.sealed_dir is tests/sealed, the one sealed root with one
 # directory per workstream under it, so the sealed-push guard (tools/git-push) limits a Test Author
-# push to that root (plus a clean trunk merge). It does not limit which workstream's directory
-# under the root a push touches, nor who pushes a test/*-sealed branch. On the trunk, a PR that touches the sealed dir from
-# any other head fails the sealed-dir-guard check (.github/workflows/sealed-dir-guard.yml); that
-# check is advisory until main's branch protection makes it required, so the CTO's refusal at
-# landing is the control. Every other path on the sealed branch is the trunk's copy as of the last
-# re-sync, so the plugin and the shared conftest are read from _referee/, never from
-# scripts/referee_plugin.py or tests/conftest.py. Those trunk files, and this one, are the
-# reviewed source the Test Author copies into _referee/. The test-seal hook keeps every other
-# agent from reading _referee/, so no reviewer can check the copies against that source.
+# push to that root (plus a clean trunk merge). It does not limit which workstream's directory under
+# the root a push touches, nor who pushes a test/*-sealed branch. On the trunk, a PR that touches
+# the sealed dir from any other head fails the sealed-dir-guard check
+# (.github/workflows/sealed-dir-guard.yml); that check is advisory until main's branch protection
+# makes it required, so the CTO's refusal at landing is the control. Every other path on the sealed
+# branch is the trunk's copy as of the last re-sync, so the plugin and the shared conftest are read
+# from _referee/, never from scripts/referee_plugin.py or tests/conftest.py. Those trunk files, and
+# this one, are the reviewed source the Test Author copies into _referee/. The test-seal hook keeps
+# every other agent from reading _referee/, so no reviewer can check the copies against that source.
 #
 # The staged copy sits at <module>/.referee.XXXXXXXX/sealed/, the depth of the suite's old home
 # <module>/tests/sealed/ (before CONA-171), so the suite's `Path(__file__).parents[2]` still

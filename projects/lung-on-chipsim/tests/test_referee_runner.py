@@ -548,8 +548,8 @@ def test_an_extra_fixture_in_an_unlistable_directory_fails_closed(repo, tmp_path
 
 
 # HACA-525. The sealed-push guard (tests.sealed_dir, the one sealed root since CONA-171) protects
-# only that directory on the sealed branch; every other path there is the trunk's copy as of the last
-# re-sync. An implementer change to the trunk's plugin or shared conftest therefore reaches the
+# only that directory on the sealed branch; every other path there is the trunk's copy as of the
+# last re-sync. An implementer change to the trunk's plugin or shared conftest therefore reaches the
 # sealed branch at the next re-sync. The runner must read neither, and since landing 2 the
 # configured command reads the runner itself from the sealed dir too.
 
