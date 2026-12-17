@@ -7,14 +7,18 @@ Each test builds a small fixture repository in tmp_path (a git repo with the pro
 
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
+import html as _html
 import importlib.util
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+import requests
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -1825,3 +1829,345 @@ def test_cr11_citations_tracked_paper_without_a_key_fails(repo):
     write_yaml(pr(repo) / "citations.yaml", d)
     code, lines = _caltech_lines(repo)
     assert code == 1 and any("key" in ln for ln in lines), lines
+
+
+# ---------------------------------------------------------------- phase 2 (CONA-183)
+# The CONA-168 Reviewer's below-threshold findings (comment of 2026-12-17 08:47), numbered as there,
+# the K1 record in venues.yaml and the TMLR venue addendum in review_report.yaml.
+
+
+# #1: T3.1's host match is on a dot boundary, so a host that only ends with a venue domain is foreign.
+def test_p2_capture_host_must_match_on_a_dot_boundary(repo):
+    d = venues_doc(repo)
+    d["shortlist"][3]["proof"]["editorial_board"]["url"] = "https://evilv3.example.org/x"
+    code, lines = run_venues(repo, d)
+    assert code == 1 and any("evilv3.example.org" in ln for ln in lines), lines
+
+
+# #2: T6.1 row 6 needs its date and its card id.
+def _row6(repo: Path, row: str) -> None:
+    f = repo / APPROVALS_REL
+    kept = [ln for ln in f.read_text().splitlines() if not ln.startswith("| 6 |")]
+    f.write_text("\n".join([*kept, row]) + "\n")
+
+
+@pytest.mark.parametrize(
+    "row,needle",
+    [
+        (
+            (
+                "| 6 |  | Q1: the Caltech paper is left out | principal | Human | session: paperclip "
+                "interaction eebb5707-133c-41a6-b340-e9f9fab9f8e4 on CONA-146 |  |"
+            ),
+            "no date",
+        ),
+        (
+            (
+                '| 6 | 2026-12-15 | Q1: the Caltech paper is left out | principal | Human | quote: "Leave '
+                'it out for now" |  |'
+            ),
+            "card id",
+        ),
+    ],
+)
+def test_p2_caltech_row_6_needs_its_date_and_card_id(repo, row, needle):
+    _row6(repo, row)
+    code, lines = run(repo, "caltech")
+    assert code == 1 and any(needle in ln for ln in lines), lines
+
+
+# #3: citations.py's HTTP helper and the OpenCitations and DataCite parsers, tested directly.
+class _Resp:
+    def __init__(self, status: int, body=None):
+        self.status_code, self._body = status, body
+
+    def json(self):
+        return self._body
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise requests.HTTPError(str(self.status_code))
+
+
+class _Session:
+    def __init__(self, resp: _Resp):
+        self.resp, self.urls = resp, []
+
+    def get(self, url, timeout):
+        self.urls.append(url)
+        return self.resp
+
+
+def test_p2_get_404_is_unknown_429_and_5xx_retry_and_other_errors_raise():
+    assert citations._get(_Session(_Resp(404)), "https://api.example.org/x") is None
+    for status in (429, 500, 503):
+        with pytest.raises(citations.Retryable):
+            citations._get(_Session(_Resp(status)), "https://api.example.org/x")
+    with pytest.raises(requests.HTTPError):
+        citations._get(_Session(_Resp(403)), "https://api.example.org/x")
+    assert citations._get(_Session(_Resp(200, {"a": 1})), "https://api.example.org/x") == {"a": 1}
+
+
+def test_p2_opencitations_parser_takes_the_citing_doi_else_the_first_id_else_the_oci():
+    body = [
+        {"citing": "omid:br/1 doi:10.1/a pmid:9", "oci": "o1"},
+        {"citing": "omid:br/2", "oci": "o2"},
+        {"citing": "", "oci": "o3"},
+    ]
+    s = _Session(_Resp(200, body))
+    n, url, citing = citations.opencitations("10.5281/zenodo.1", s)
+    assert (n, citing) == (3, ["10.1/a", "omid:br/2", "o3"])
+    assert url == s.urls[0] and url.startswith("https://api.opencitations.net/")
+    assert citations.opencitations("10.5281/zenodo.1", _Session(_Resp(404))) is None
+
+
+def test_p2_datacite_parser_reads_the_count_and_the_citing_ids():
+    rel = {"citations": {"data": [{"id": "10.1/a"}, {"id": "10.1/b"}]}}
+    body = {"data": {"attributes": {"citationCount": 5}, "relationships": rel}}
+    n, url, citing = citations.datacite("10.5281/zenodo.1", _Session(_Resp(200, body)))
+    assert (n, citing) == (5, ["10.1/a", "10.1/b"])  # the count, not len(citing)
+    assert url.startswith("https://api.datacite.org/")
+    bare = {"data": {"attributes": {"citationCount": None}}}
+    assert citations.datacite("10.5281/zenodo.1", _Session(_Resp(200, bare)))[::2] == (0, [])
+    assert citations.datacite("10.5281/zenodo.1", _Session(_Resp(404))) is None
+
+
+# #4: T3.1 asks that at least five venues count; a sixth that does not count is not a failure,
+# but the chosen venue must count, and T3.5 and T3.6 still fail beside five counting venues.
+def test_p2_t31_a_sixth_venue_that_does_not_count_passes(repo):
+    d = venues_doc(repo, n=6)
+    d["shortlist"][5]["fee"] = ""
+    code, lines = run_venues(repo, d)
+    assert code == 0, lines
+
+
+def test_p2_t31_the_chosen_venue_must_count(repo):
+    d = venues_doc(repo, n=6, chosen={"slug": "v5", "approvals_row": 14, "date": "2026-12-20"})
+    d["shortlist"][5]["fee"] = ""
+    code, lines = run_venues(repo, d)
+    assert code == 1 and any("v5" in ln and "fee" in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"prior_publication": "forbids"},
+        {"blind": "double", "anonymised_copy_with_public_version": "forbids"},
+        {"prior_publication_source": "http://v5.example.org/policy"},
+        {"prior_publication_source": "not read"},
+        {"predatory_signals": ["guaranteed acceptance"]},
+    ],
+)
+def test_p2_t35_t36_still_fail_beside_five_counting_venues(repo, over):
+    d = venues_doc(repo, n=6)
+    d["shortlist"][5].update(over)
+    code, lines = run_venues(repo, d)
+    assert code == 1 and any("v5" in ln for ln in lines), lines
+
+
+# #5: CR4's default clock, CR5's K2 stopped on a blocking finding, and a stopped archive_timing.
+def test_p2_cr4_without_today_the_delivery_month_is_the_utc_month_now(repo):
+    today = dt.datetime.now(dt.timezone.utc).date()
+    current = today.strftime("%Y-%m")
+    if current < "2026-12":
+        pytest.skip("the log starts in 2026-12")
+    months, m = [], "2026-12"
+    while m <= current:
+        months.append(m)
+        m = check._month_add(m, 1)
+    entries = [entry(m, f"{check.month_last_day(m)}T23:00:00Z") for m in months[:-1]]
+    entries.append(entry(current, f"{today}T00:00:00Z", partial=True))
+    write_yaml(pr(repo) / "citations.yaml", citations_doc(entries))
+    lines: list[str] = []
+    assert check.main(["citations", "--root", str(repo)], out=lines.append) == 0, lines
+    nxt = check.month_last_day(current) + dt.timedelta(days=1)
+    assert run(repo, "citations", today=str(nxt))[0] == 1  # a month later, the partial is stale
+
+
+def test_p2_cr5_a_valid_k2_stopped_stands_in_for_a_blocking_findings_acceptance(repo):
+    d = report()
+    d["findings"][0].update(
+        severity="blocking",
+        status="not_changed",
+        reason="r",
+        stopped={"card": "K2", "raised": "2027-01-01", "since": "2027-01-15"},
+    )
+    code, lines = run_review(repo, d)
+    assert code == 0, lines
+
+
+@pytest.mark.parametrize(
+    "stopped,ok",
+    [
+        ({"card": "K1", "raised": "2026-12-17", "since": "2026-12-31"}, True),
+        ({"card": "K1", "raised": "2026-12-17", "since": "2026-12-30"}, False),
+        ({"card": "K2", "raised": "2026-12-17", "since": "2026-12-31"}, False),
+    ],
+)
+def test_p2_archive_timing_stopped_follows_t01_on_k1(repo, stopped, ok):
+    d = venues_doc(repo, chosen={"slug": "v1", "approvals_row": 14, "date": "2026-12-20"})
+    d["shortlist"][1].update(blind="double", anonymised_copy_with_public_version="allows")
+    d["archive_timing"] = {"stopped": stopped}
+    code, lines = run_venues(repo, d)
+    assert (code == 0) is ok, lines
+
+
+# #6: an entry for a month after the delivery month is named, and the range does not stretch to it.
+def test_p2_t82_an_entry_after_the_delivery_month_is_named(repo):
+    d = citations_doc(
+        [
+            entry("2026-12", "2026-12-17T10:00:00Z", partial=True),
+            entry("2027-02", "2027-02-28T10:00:00Z"),
+        ]
+    )
+    code, lines = run_cit(repo, d)
+    assert code == 1 and any("2027-02" in ln and "after the delivery month" in ln for ln in lines)
+    assert not any("no entry for 2027-01" in ln for ln in lines), lines
+
+
+# #7 (CR2): a date with no time reads the same quoted or unquoted.
+@pytest.mark.parametrize(
+    "made_at,ok",
+    [
+        ("2026-12-31", True),
+        (dt.date(2026, 12, 31), True),
+        ("2026-12-30", False),
+        (dt.date(2026, 12, 30), False),
+    ],
+)
+def test_p2_cr2_a_date_made_at_reads_the_same_quoted_or_unquoted(repo, made_at, ok):
+    d = citations_doc(
+        [entry("2026-12", made_at), entry("2027-01", "2027-01-05T00:00:00Z", partial=True)]
+    )
+    code, lines = run_cit(repo, d, today="2027-01-05")
+    assert (code == 0) is ok, lines
+
+
+# The Markdown pages name the K1 record and the venue addendum.
+def test_p2_render_venues_names_the_chosen_venue_and_the_archive_timing(repo):
+    d = venues_doc(
+        repo,
+        chosen={"slug": "v1", "approvals_row": 14, "date": "2026-12-20"},
+        archive_timing="after",
+    )
+    md = render.render_venues(d)
+    assert "Chosen: Venue v1 (`v1`), approvals row 14, 2026-12-20." in md
+    assert "Archive timing: after." in md
+    stopped = {"stopped": {"card": "K1", "raised": "2026-12-17", "since": "2026-12-31"}}
+    md = render.render_venues(venues_doc(repo, chosen=stopped))
+    assert "Chosen: stopped (K1 raised 2026-12-17, no answer since 2026-12-31)." in md
+
+
+def test_p2_render_review_lists_the_venue_addendum():
+    d = report()
+    d["findings"][0]["venue_criteria"] = ["EC1"]
+    d["venue_addendum"] = {
+        "venue": "tmlr",
+        "criteria": [
+            {"id": "EC1", "kind": "criterion", "wording": "Claims supported?", "findings": ["F01"]},
+            {"id": "SR3", "kind": "submission_rule", "wording": "CC BY 4.0", "none_found": True,
+             "note": "already CC BY"},
+        ],
+    }  # fmt: skip
+    md = render.render_review(d)
+    assert "## Venue addendum: tmlr" in md
+    assert "| EC1 | criterion | Claims supported? | F01 |" in md
+    assert "| SR3 | submission_rule | CC BY 4.0 | none found: already CC BY |" in md
+
+
+# The committed deliverables: the pages match their data, the checks pass on them, and every capture
+# the K1 record and the addendum cite matches its file and quotes it word for word (CONA-168 #13).
+REAL_ROOT = ROOT.parents[1]
+REAL_PR = ROOT / "paper" / "peer_review"
+
+
+def _real_ctx():
+    return check.Ctx(
+        root=REAL_ROOT,
+        project=ROOT,
+        pr_dir=REAL_PR.resolve(),
+        approvals=(REAL_ROOT / APPROVALS_REL).resolve(),
+        today=dt.date(2026, 12, 17),
+    )
+
+
+def _page_text(path: Path) -> str:
+    raw = path.read_text(encoding="utf-8", errors="replace")
+    raw = re.sub(r"(?s)<(script|style).*?</\1>", " ", raw)
+    text = _html.unescape(re.sub(r"<[^>]+>", " ", raw)).replace("’", "'")
+    return re.sub(r"\s+([?.,;:])", r"\1", re.sub(r"\s+", " ", text))
+
+
+@pytest.mark.parametrize("what", ["venues", "review"])
+def test_p2_committed_pages_match_their_data(what):
+    src, dst, fn = render.RENDERERS[what]
+    assert (REAL_PR / dst).read_text() == fn(yaml.safe_load((REAL_PR / src).read_text()))
+
+
+@pytest.mark.parametrize("deliverable", ["venues", "review", "caltech"])
+def test_p2_committed_deliverables_pass_their_checks(deliverable):
+    lines: list[str] = []
+    code = check.main([deliverable, "--root", str(REAL_ROOT)], out=lines.append)
+    assert code == 0, lines
+
+
+def test_p2_k1_is_recorded_for_tmlr_with_field_captures():
+    doc = yaml.safe_load((REAL_PR / "venues.yaml").read_text())
+    assert doc["chosen"]["slug"] == "tmlr" and doc["chosen"]["approvals_row"] == 14
+    assert doc["archive_timing"] == "after"
+    tmlr = next(v for v in doc["shortlist"] if v["slug"] == "tmlr")
+    caps = tmlr["field_captures"]
+    assert {f for c in caps for f in c["fields"]} == {"fee", "indexing"}
+    for c in caps:
+        assert check.check_capture(_real_ctx(), c, "tmlr field capture", tmlr["domains"]) == []
+
+
+def test_p2_venue_addendum_quotes_its_captures_and_names_real_findings():
+    doc = yaml.safe_load((REAL_PR / "review_report.yaml").read_text())
+    venues = yaml.safe_load((REAL_PR / "venues.yaml").read_text())
+    add = doc["venue_addendum"]
+    assert add["venue"] == venues["chosen"]["slug"]
+    domains = next(v for v in venues["shortlist"] if v["slug"] == add["venue"])["domains"]
+    ids = {f["id"]: f for f in doc["findings"]}
+    for c in add["criteria"]:
+        assert check.check_capture(_real_ctx(), c["source"], c["id"], domains) == []
+        wording = re.sub(r"\s+", " ", c["wording"]).strip()
+        assert wording in _page_text(REAL_PR / c["source"]["file"]), c["id"]
+        assert (c.get("none_found") is True) != bool(c.get("findings")), c["id"]
+        if c.get("none_found"):
+            assert c.get("note"), c["id"]
+        for fid in c.get("findings") or []:
+            assert fid in ids, (c["id"], fid)
+    for f in ids.values():  # a finding the addendum added points back at its criterion
+        for crit in f.get("venue_criteria") or []:
+            assert f["id"] in next(c for c in add["criteria"] if c["id"] == crit)["findings"]
+
+
+def _capture_records(node):
+    """Every capture record ({url, file, sha256, ...}) anywhere in a YAML document."""
+    if isinstance(node, dict):
+        if {"url", "file", "sha256"} <= node.keys():
+            yield node
+        for v in node.values():
+            yield from _capture_records(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from _capture_records(v)
+
+
+def test_p2_every_tmlr_capture_is_recorded_and_its_quotes_are_in_it():
+    """QG Q2: a committed capture has a record (url, time, sha256), and the addendum's
+    other captures hold the sentences their `quoted_by` entries quote."""
+    docs = [
+        yaml.safe_load((REAL_PR / f).read_text()) for f in ("venues.yaml", "review_report.yaml")
+    ]
+    recorded = {c["file"] for d in docs for c in _capture_records(d)}
+    on_disk = {f"evidence/tmlr/{p.name}" for p in (REAL_PR / "evidence" / "tmlr").iterdir()}
+    assert on_disk <= recorded, sorted(on_disk - recorded)
+    add = docs[1]["venue_addendum"]
+    domains = next(v for v in docs[0]["shortlist"] if v["slug"] == add["venue"])["domains"]
+    for cap in add["captures"]:
+        assert check.check_capture(_real_ctx(), cap, cap["file"], domains) == []
+        page = _page_text(REAL_PR / cap["file"])
+        for q in cap["quotes"]:
+            assert re.sub(r"\s+", " ", q).strip() in page, q
