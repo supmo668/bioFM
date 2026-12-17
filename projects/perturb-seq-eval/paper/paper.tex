@@ -99,14 +99,14 @@ recommender are specified, not evaluated.
 % =====================================================================
 \section{Introduction}\label{sec:intro}
 
-Test-time compute (TTC) has emerged as a first-class axis of capability in
-large language models (LLMs). \citet{snell2024scaling} showed that an
+Test-time compute (TTC) is a studied axis of capability in large language
+models (LLMs). \citet{snell2024scaling} showed that an
 \emph{optimally allocated} per-prompt TTC budget lets a small model outperform a
 $14\times$ larger model when the two are matched on floating-point operations, on
 problems where the small model already attains a non-trivial success rate; on the
 hardest problems, additional pretraining compute was the more effective use. The
 optimal allocation depends on the difficulty of the prompt. The recent taxonomy of
-\citet{zhang2025ttssurvey} organises the exploding TTC literature along four
+\citet{zhang2025ttssurvey} organises the TTC literature along four
 orthogonal axes --- \emph{what} to scale, \emph{how} to scale, \emph{where} to
 scale, and \emph{how well} the method scales --- but the prominent
 applications to date address \emph{single-chain} reasoning: parallel samples
@@ -492,8 +492,8 @@ identifier, whether the run converged, and the backbone. Both are frozen
 hash, and pass across processes without defensive copying. The schema is
 deliberately \emph{numeric-only}: metrics operate on the numbers alone ---
 never on the LLM-facing proposal or critique text --- which makes metric
-computation costs negligible (\textit{ca.}\ $1$ ms per run) and also
-improves privacy posture (LLM content is never consumed by the metric layer).
+computation costs negligible (\textit{ca.}\ $1$ ms per run), and the metric layer
+never reads LLM-generated text.
 
 \begin{table}[ht]
 \small
@@ -525,13 +525,13 @@ pure projection: it relies only on those attributes being present, with no
 dependence on the orchestrator's classes (duck typing), builds a critique
 matrix that excludes self-critique, and reconstructs the per-round winner
 as $\arg\max_j (c_j - \overline{S}_{\cdot j})$. No orchestrator patching is
-required. Any propose-critique-vote system that exposes these two minimal
-shapes gets the full evaluator stack for free.
+required. Any propose-critique-vote system that exposes these two shapes can be
+evaluated by the same code.
 
 \subsection{MassGen's native observability is rich but differently
 shaped}\label{subsec:massgen_bridge}
 
-\textsc{MassGen}~\citep{massgen2025github} already provides a mature
+\textsc{MassGen}~\citep{massgen2025github} already provides an
 observability layer --- we are not claiming to add telemetry where there
 is none. Its coordination tracker records each agent's answer (agent, content
 and timestamp) and each vote (voter, the answer voted for, a reason and a
@@ -566,7 +566,7 @@ repository:
 The corresponding \textsc{MassGen} skill declares two hooks: one at the start of
 a session runs the preflight probe, and one at its end runs the evaluation. Both
 handlers are $\leq 20$ lines of glue over the evaluator's JSON entry points, which
-keeps the skill minimal and audit-friendly.
+keeps the skill small.
 
 \paragraph{What we have \emph{not} done.} We have not (a) submitted the
 skill to the \textsc{MassGen} project, (b) validated the severity rater
@@ -635,7 +635,7 @@ rank association with error, without excluding a moderate one (\S\ref{subsec:exp
 \textsc{CellForge}~\citep{chen2025cellforge} and
 \textsc{MassGen}~\citep{massgen2025github}, one recommendation does not depend
 on the criterion outcomes: \emph{emit the $\{C(r), S(r), w(r)\}$ trace, and the
-serving model of every step, as first-class outputs} of every orchestrator
+serving model of every step, as outputs} of every orchestrator
 run. Without them neither difficulty metrics nor the attribution of agent
 choices to a model is recoverable after the fact (Appendix~\ref{app:corrections}).
 
@@ -881,9 +881,10 @@ probe and recommender that would use such a signal were not evaluated.
 
 \paragraph{Code and data.} The code, the run files and the pre-registration are
 released under the Apache-2.0 licence at \url{https://github.com/supmo668/bioFM}
-(directory \path{projects/perturb-seq-eval}), including the draft \textsc{MassGen}
-skill that produces per-run metric reports for any orchestrator built on rounds of
-proposal, critique and voting.
+(directory \path{projects/perturb-seq-eval}), including a draft \textsc{MassGen}
+skill that computes the metrics for an orchestrator built on rounds of proposal,
+critique and voting; it is not yet submitted to \textsc{MassGen}, and its severity
+rater is not yet validated.
 
 % =====================================================================
 \small
