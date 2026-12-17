@@ -579,24 +579,6 @@ claims and ``plug it in and it works'' is unambiguous.
 % =====================================================================
 \section{Discussion}\label{sec:discussion}
 
-\paragraph{Why the question is posed as a question.} The title asks whether
-multi-agent confidence predicts task difficulty or only reacts to it, and asserts
-neither, so that a null answer is publishable as it
-stands. As the pre-registration requires, a null or unsupported outcome on the
-trace-feature ranking or the cross-dataset transfer hypothesis is reported as the
-answer and is not traded back into a claim-form title, abstract or contribution
-list. The title was amended twice after the outcome was known, by the fifth and
-sixth amendments (Table~\ref{tab:amendments}). The pre-registered title named agent
-confidence entropy, singular. The fifth amendment named the group's distribution, the
-object of the narrowed claim, and reported both outcomes of the ranking test in its
-subtitle. The sixth was made after the error feedback behind the ranking outcome was
-found (\S\ref{sec:setup_exp}): the title now also asks whether confidence only reacts
-to difficulty, and it reports no outcome. The question form is unchanged throughout.
-The fifth amendment also renames the
-pre-registration's ``gate'' to ``pre-registered criterion''; no hypothesis,
-threshold or outcome changes with the word. The sixth also records that the
-exploratory analyses of \S\ref{subsec:exploratory} were added after the outcome.
-
 \paragraph{Reading the criteria together.} The two attainable-error hypotheses
 bound what the trainer sweep can reach (an oracle quantity, selected on the data
 it is scored on; \S\ref{subsec:oracle}); they say
@@ -656,6 +638,24 @@ on the criterion outcomes: \emph{emit the $\{C(r), S(r), w(r)\}$ trace, and the
 serving model of every step, as first-class outputs} of every orchestrator
 run. Without them neither difficulty metrics nor the attribution of agent
 choices to a model is recoverable after the fact (Appendix~\ref{app:corrections}).
+
+\paragraph{Amendments made after the outcome.} The title asks whether
+multi-agent confidence predicts task difficulty or only reacts to it, and asserts
+neither, so that a null answer is publishable as it
+stands. As the pre-registration requires, a null or unsupported outcome on the
+trace-feature ranking or the cross-dataset transfer hypothesis is reported as the
+answer and is not traded back into a claim-form title, abstract or contribution
+list. The title was amended twice after the outcome was known, by the fifth and
+sixth amendments (Table~\ref{tab:amendments}). The pre-registered title named agent
+confidence entropy, singular. The fifth amendment named the group's distribution, the
+object of the narrowed claim, and reported both outcomes of the ranking test in its
+subtitle. The sixth was made after the error feedback behind the ranking outcome was
+found (\S\ref{sec:setup_exp}): the title now also asks whether confidence only reacts
+to difficulty, and it reports no outcome. The question form is unchanged throughout.
+The fifth amendment also renames the
+pre-registration's ``gate'' to ``pre-registered criterion''; no hypothesis,
+threshold or outcome changes with the word. The sixth also records that the
+exploratory analyses of \S\ref{subsec:exploratory} were added after the outcome.
 
 % =====================================================================
 \section{Limitations and Threats to Validity}\label{sec:limits}
@@ -929,7 +929,7 @@ hypotheses and analysis plan & \texttt{paper/PREREGISTRATION.md}, at the
 \end{tabular}
 \end{center}
 \begin{sloppypar}
-The run files of this release (v0.6.0) are written to \path{artifacts/v0.6.0/}: run
+The run files of the pre-registered experiment (artifact tag v0.6.0) are written to \path{artifacts/v0.6.0/}: run
 \texttt{\resRunId} at \texttt{git\_sha} \resGitSha{} (\texttt{git\_dirty}
 \resGitDirty), \texttt{prereg\_version} \resPreregVersion; \texttt{summary.json} carries the
 pre-registration pin copied from the first record. The run manifest
