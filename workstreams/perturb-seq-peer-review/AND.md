@@ -1,7 +1,8 @@
 # A&D: perturb-seq-peer-review
 
 Source task: CONA-158 (design), parent CONA-146. Requirements: `PVR.md` (R1 to R8), approved 2026-12-15 (approvals row 7).
-Research: `research/research-brief.md` (not repeated here). Status: plan-valid draft, for the author's blueprint review.
+Research: `research/research-brief.md` (not repeated here). Status: approved blueprint (approvals row 12, at `7c8ac433`);
+the contract readings CR1 to CR11 were added after it.
 
 The work is a paper, not a service. The "system" is a set of files under version control, a small checker that makes
 every deliverable testable, the existing build and deposit pipeline of `projects/perturb-seq-eval`, and the cards the
@@ -191,7 +192,9 @@ month.
 
 State lives only in these files and the approvals log. The deposit state is the pipeline's own state file.
 
-**Contract readings** (CTO rulings on CONA-169, 2026-12-17; they clarify the schema above and add no requirement):
+**Contract readings** (CTO rulings of 2026-12-17: CR1 to CR5 on CONA-169, the others on the task each names). CR1
+to CR10 clarify the schema above and add no requirement. CR11 adds two: `citations.yaml` tracks exactly one paper,
+and a `manuscript` block that gives both a DOI and a title must match on both.
 
 - CR1. A capture's `file` (a venue's `proof` in C3, an item in `evidence/<slug>/index.yaml` in C5) and a source's
   `capture_file` (C8) are paths relative to `PR/`, for example `evidence/<slug>/<name>`. The resolved path stays
@@ -212,7 +215,9 @@ State lives only in these files and the approvals log. The deposit state is the 
   Such a venue counts toward the five. T3.4b is the rule that stops it being recorded as `chosen` (CTO ruling on
   CONA-168, 2026-12-17).
 - CR8. The Perturb-seq paper's DOIs are one set, and T6.2 and T8.1 use the same set (CTO ruling on CONA-175,
-  2026-12-17). It is the lineage in `projects/perturb-seq-eval/CITATION.cff`:
+  2026-12-17). `projects/perturb-seq-eval/CITATION.cff` gives the Zenodo part (its `doi`, its `identifiers` and the
+  lineage comment) but names Figshare only from `.v6` to `.v9`; the set adds the Figshare article DOI and `.v1` to
+  `.v5`, which the file does not list:
   - the Zenodo concept DOI `10.5281/zenodo.19716140`;
   - the nine Zenodo version DOIs `10.5281/zenodo.19716141` (v1), `19721470` (v2), `19748260` (v3), `20060974` (v4),
     `20074427` (v5), `23422745` (v6, 0.6.0), `24430429` (v7, 0.6.1), `24518637` (v8, 0.6.2) and `24519260` (v9,
