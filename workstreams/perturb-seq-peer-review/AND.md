@@ -215,9 +215,9 @@ and a `manuscript` block that gives both a DOI and a title must match on both.
   Such a venue counts toward the five. T3.4b is the rule that stops it being recorded as `chosen` (CTO ruling on
   CONA-168, 2026-12-17).
 - CR8. The Perturb-seq paper's DOIs are one set, and T6.2 and T8.1 use the same set (CTO ruling on CONA-175,
-  2026-12-17). `projects/perturb-seq-eval/CITATION.cff` gives the Zenodo part (its `doi`, its `identifiers` and the
-  lineage comment) but names Figshare only from `.v6` to `.v9`; the set adds the Figshare article DOI and `.v1` to
-  `.v5`, which the file does not list:
+  2026-12-17). `projects/perturb-seq-eval/CITATION.cff` gives most of it: the Zenodo DOIs (its `doi`, its
+  `identifiers` and the lineage comment), the Figshare article DOI and the Figshare version DOIs `.v6` to `.v9`. The
+  set adds the Figshare version DOIs `.v1` to `.v5`, which the file does not list:
   - the Zenodo concept DOI `10.5281/zenodo.19716140`;
   - the nine Zenodo version DOIs `10.5281/zenodo.19716141` (v1), `19721470` (v2), `19748260` (v3), `20060974` (v4),
     `20074427` (v5), `23422745` (v6, 0.6.0), `24430429` (v7, 0.6.1), `24518637` (v8, 0.6.2) and `24519260` (v9,
