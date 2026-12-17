@@ -92,3 +92,11 @@ changes:
   commit: 08e8983c67dc21f70552f24f308d4060b64c5ec4
   before: all 194 Crossref authors
   after: first ten authors and others (Guo et al.)
+- id: CH11
+  finding: F16
+  location: CITATION.cff references, CellForge notes
+  files:
+  - CITATION.cff
+  commit: 484b5078e08ce62da9bde14839cd7e9cecb1a0f4
+  before: the five-agent propose/critique/vote system on which the orchestrator is modelled
+  after: CellForge's own pipeline; the five roles and rounds are this study's design, inspired by it
