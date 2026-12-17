@@ -32,6 +32,34 @@ def not_read(v: dict) -> list[str]:
     return out
 
 
+def is_stopped(value) -> bool:
+    return isinstance(value, dict) and isinstance(value.get("stopped"), dict)
+
+
+def stopped_text(value: dict) -> str:
+    s = value["stopped"]
+    return f"stopped ({s.get('card')} raised {s.get('raised')}, no answer since {s.get('since')})"
+
+
+def chosen_text(doc: dict) -> str:
+    """K1's answer: the venue's name and slug, the approvals row and the date, or `stopped`."""
+    chosen = doc.get("chosen")
+    if not chosen:
+        return "not yet (card K1)"
+    if is_stopped(chosen):
+        return stopped_text(chosen)
+    if not isinstance(chosen, dict):
+        return cell(chosen)
+    names = {
+        v.get("slug"): v.get("name") for v in doc.get("shortlist") or [] if isinstance(v, dict)
+    }
+    slug = chosen.get("slug")
+    return (
+        f"{cell(names.get(slug, slug))} (`{slug}`), approvals row {chosen.get('approvals_row')}, "
+        f"{chosen.get('date')}"
+    )
+
+
 def render_venues(doc: dict) -> str:
     lines = [HEADER.format(src="venues.yaml"), f"# Venue shortlist (as of {doc.get('as_of')})", ""]
     lines += [
@@ -73,8 +101,12 @@ def render_venues(doc: dict) -> str:
         "",
         f"Recommended by the author: {', '.join(doc.get('recommended_by_author') or []) or 'none'}.",
     ]
-    chosen = doc.get("chosen")
-    lines.append(f"Chosen: {cell(chosen) if chosen else 'not yet (card K1)'}.")
+    lines.append(f"Chosen: {chosen_text(doc)}.")
+    if doc.get("archive_timing") is not None:
+        timing = doc["archive_timing"]
+        lines.append(
+            f"Archive timing: {stopped_text(timing) if is_stopped(timing) else cell(timing)}."
+        )
     if doc.get("history"):
         lines += ["", "## History", ""] + [f"- {cell(h)}" for h in doc["history"]]
     return "\n".join(lines) + "\n"
@@ -134,7 +166,29 @@ def render_review(doc: dict) -> str:
             if extra:
                 lines.append(f"- **Notes:**{extra}")
             lines.append("")
+    lines += render_addendum(doc.get("venue_addendum"))
     return "\n".join(lines).rstrip() + "\n"
+
+
+def render_addendum(add) -> list[str]:
+    """The chosen venue's own criteria and rules (PLAN 2.2), each with its findings or none found."""
+    if not isinstance(add, dict):
+        return []
+    lines = ["", f"## Venue addendum: {add.get('venue')}", ""]
+    if add.get("note"):
+        lines += [cell(add["note"]), ""]
+    lines += ["| Id | Kind | Wording | Findings |", "|---|---|---|---|"]
+    for c in add.get("criteria") or []:
+        if not isinstance(c, dict):
+            continue
+        if c.get("none_found") is True:
+            found = "none found" + (f": {cell(c['note'])}" if c.get("note") else "")
+        else:
+            found = ", ".join(str(f) for f in c.get("findings") or [])
+            if c.get("note"):
+                found += f" ({cell(c['note'])})"
+        lines.append(f"| {c.get('id')} | {c.get('kind')} | {cell(c.get('wording'))} | {found} |")
+    return lines
 
 
 RENDERERS = {

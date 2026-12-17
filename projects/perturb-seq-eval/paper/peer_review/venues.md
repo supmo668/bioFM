@@ -4,7 +4,7 @@
 
 | # | Venue | Type | Fee | Next deadline | Review model | Prior posting | First decision | Not read |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Transactions on Machine Learning Research (TMLR) | journal | not read | rolling; on its December break, submissions reopen 2027-01-04 | double-blind | allows | "the rolling review process aims to deliver a final decision approximately 9 weeks after submission" (FAQ); "An action editor will be assigned to the submission within a week" (editorial policies) | fee, fee_source, indexing |
+| 1 | Transactions on Machine Learning Research (TMLR) | journal | No page asks an author for a payment: the author guide's submission steps (an OpenReview profile, action editor suggestions, IRB, funding and competing-interest information) name no payment, and the submissions page names none. No page states an author fee, or its absence, in a sentence. The only fee sentence is "TMLR imposes no fees or payments to reviewers, action editors, or editors-in-chief."; the editorial policies also say "TMLR makes all published content immediately available to the public free of charge." | rolling; on its December break, submissions reopen 2027-01-04 | double-blind | allows | "the rolling review process aims to deliver a final decision approximately 9 weeks after submission" (FAQ); "An action editor will be assigned to the submission within a week" (editorial policies) | none |
 | 2 | ICML 2027 (44th International Conference on Machine Learning), proceedings in PMLR | conference proceedings | USD 20 submission fee per paper, nonrefundable, unpaid by 2027-01-28 AoE means desk rejection (waiver only when all authors are at low-income-economy institutions; USD 10 for low/lower-middle-income); proceedings-only papers need one author with virtual registration (price not read) | 2027-01-14 | double-blind | allows | first-stage rejections notified by 2027-02-23; final decisions announced 2027-05-03 | none |
 | 3 | PLOS ONE | journal | not read | none published | single-blind | allows | median 45 days, Time to First Decision, Jan-Jun 2023 (latest column on the journal-information page) | fee, fee_source |
 | 4 | ISMB/ECCB 2027 Proceedings (published in Bioinformatics, OUP) | conference proceedings | USD 1,052 publication fee for accepted proceedings papers (fee waiver request possible), plus mandatory paid registration for presenters (ISCB member in-person, professional, high-income: EUR 738 early / EUR 820 standard; non-member rate not read) | 2027-01-14 | not read | allows | conditional acceptance notifications 2027-03-02; final acceptance notifications 2027-03-30 | blind |
@@ -18,7 +18,7 @@
 - **fit:** Acceptance rests on "claims ... supported by accurate and convincing evidence" and audience interest, with novelty explicitly "not a necessary criterion for acceptance in TMLR", which suits a pre-registered mixed or negative result.
 - **preprint policy:** "It is acceptable for a submission to overlap with the author's previous work if it was shared at venues or tracks that are publicly declared, in writing, to be non-archival, such as workshops, or on preprint servers such as arXiv and bioRxiv." No page names Zenodo or Figshare.
 - **anonymised copy with public version:** allows
-- **indexing:** not read
+- **indexing:** No page lists an indexing service: Scopus, Web of Science and DBLP are not named. Home page: "TMLR published electronically with International Standard Serial Number (ISSN) 2835-8856." FAQ, "Why didn't Google Scholar index my paper?": "Google Scholar is unfortunately unreliable and a black box to us. While it often picks up published TMLR papers, it sometimes does not, and there is no effective way to request for them to include a particular paper."
 - **prior publication source:** https://jmlr.org/tmlr/editorial-policies.html
 - **proof (peer review):** https://jmlr.org/tmlr/editorial-policies.html, captured 2026-12-17T02:13:47Z → `evidence/tmlr/peer_review-2026-12-17.html` (sha256 `b9b0dee910f6…`)
 - **proof (editorial board):** https://jmlr.org/tmlr/editorial-board.html, captured 2026-12-17T02:13:47Z → `evidence/tmlr/editorial_board-2026-12-17.html` (sha256 `8b29f027ace9…`)
@@ -87,4 +87,5 @@
 | Registered Report tracks (PLOS ONE RR, RSOS RR) | Format mismatch (F3): Stage-1 review precedes results, and this study's results already exist. |
 
 Recommended by the author: none.
-Chosen: not yet (card K1).
+Chosen: Transactions on Machine Learning Research (TMLR) (`tmlr`), approvals row 14, 2026-12-17.
+Archive timing: after.

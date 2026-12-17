@@ -752,3 +752,163 @@ findings:
     (l.23), resAmendFourChange ''spend lines of 12, 28 and 30 USD'' (l.8). These live in the locked generated_*.tex
     files, so fixing them requires regenerating via the fill scripts; locked flag true is correct.'
   reason: locked generator output
+# Venue addendum (PLAN 2.2, CONA-183, 2026-12-17): the chosen venue's own criteria and submission rules, read from
+# jmlr.org/tmlr on 2026-12-17 and captured under evidence/tmlr/. F41 to F43 are the findings it adds; it reuses
+# F01 to F40 where they already answer a criterion. Same rules as above (T1.1 to T1.3).
+- id: F41
+  section: language
+  location: 'whole manuscript: the archived 0.6.3 paper.pdf (Zenodo 24519260, md5 8264667ba840276071f631a962643e42)
+    has 25 pages; the main text runs from page 1 to page 22, where the Conclusion ends and the References begin;
+    the appendix (Corrections relative to v0.5.0) starts on page 24'
+  severity: minor
+  finding: 'TMLR''s FAQ: "manuscripts whose main body exceeds 12 pages are subject to longer timescales", and
+    reviewers get 4 weeks instead of 2 "For submissions over 12 pages". The 0.6.3 main text is about 22 pages
+    (article class, 10pt, A4, 1in margins), so the decision would take longer. The count will change in TMLR''s
+    stylefile, which the submissions page calls mandatory; it has not been measured there.'
+  proposed_fix: 'Shorten the main body towards 12 pages in the TMLR stylefile: move the Implementation and
+    Observability Layer section and the specification of the unevaluated preflight probe and recommender to the
+    appendix, and cut the version-control narrative F31 names. Re-measure in the R4 build. If it stays above 12
+    pages, the longer review time is accepted, not a defect.'
+  status: open
+  needs_new_experiment_or_locked_change: false
+  venue_criteria: [SR1]
+- id: F42
+  section: references
+  location: paper.tex l.896-900 (Code and data paragraph, \url{https://github.com/supmo668/bioFM}); the author block
+    l.46-51 (name, affiliation, e-mail, ORCID)
+  severity: blocking
+  finding: 'TMLR reviews double-blind and checks first that a submission is "anonymous" (author guide). The author
+    guide allows a public version "though double blind of the TMLR submission itself must be maintained by not
+    linking to another version that includes the authors'' names". The Code and data paragraph links the
+    repository under the author''s GitHub handle, which is a link to a version carrying the author''s name. The
+    author block is dropped by the anonymised build (D4, T4.3); this URL is in the body text. Mentions of the
+    earlier releases (abstract l.116, l.682, appendix) name versions but give no link, so they do not breach the
+    rule as written.'
+  proposed_fix: 'Under the \ifanon switch (D4), replace the URL with a sentence that the code, run files and
+    pre-registration are in the anonymised supplementary material, and build that supplement with no author name,
+    GitHub handle, repository URL or paper DOI (the same terms T4.3 checks). Keep the URL in the named build.'
+  status: open
+  needs_new_experiment_or_locked_change: false
+  venue_criteria: [SR2]
+- id: F43
+  section: language
+  location: paper.tex first page (title, abstract l.59-119); no footnote or statement on language-model use
+  severity: major
+  finding: 'TMLR''s FAQ: "we also require that authors mention explicitly in their submission that they have used
+    this tool, as a footnote on the first page", and "our expectation is that the ideas, claims and results found
+    in submissions are human-sourced". The acceptance criteria add: "If a paper fully is AI generated with little
+    or no human involvement, then at least with current AI systems, it is unlikely to meet this criterion." The
+    manuscript has no such footnote, and the repository records that agents drafted and revised it (for example
+    the v0.6.3 tag is by the CTO agent). The review cannot tell the extent of the author''s own part from the
+    repository.'
+  proposed_fix: 'Add a first-page footnote that states which language-model tools were used and for what
+    (drafting, revision, code), and that the author is responsible for the ideas, claims and results; the
+    author supplies the extent. The R4 statements.yaml language-model key says the same.'
+  status: open
+  needs_new_experiment_or_locked_change: false
+  venue_criteria: [SR4]
+venue_addendum:
+  venue: tmlr
+  chosen_row: 14
+  read_on: 2026-12-17
+  note: The criteria are TMLR's evaluation criteria and the sentence that follows them, word for word from the
+    editorial policies page (the acceptance criteria page discusses the same two questions at length). The rules are
+    the submission rules the review must know. A criterion with findings lists the findings of this report that
+    answer it; none_found means the review found no defect against it, with the reason.
+  # Pages quoted by a note or a finding but not the source of a criterion: each with the sentences quoted from it.
+  captures:
+  - url: https://jmlr.org/tmlr/acceptance-criteria.html
+    captured_at: "2026-12-17T09:54:17Z"
+    file: evidence/tmlr/acceptance_criteria-2026-12-17.html
+    sha256: 14acb90e1530e6f318164e6f6e1ac2d954a8fba7f65ac58a7dca125bbebf8be7
+    quoted_by: [EC2, F43]
+    quotes:
+    - there is something to be learned by some researchers in their area
+    - novelty of the studied method is not a necessary criterion for acceptance in TMLR
+    - If a paper fully is AI generated with little or no human involvement, then at least with current AI systems,
+      it is unlikely to meet this criterion.
+  criteria:
+  - id: EC1
+    kind: criterion
+    wording: Are the claims made in the submission supported by accurate, convincing and clear evidence?
+    source: &policies
+      url: https://jmlr.org/tmlr/editorial-policies.html
+      captured_at: "2026-12-17T02:13:47Z"
+      file: evidence/tmlr/peer_review-2026-12-17.html
+      sha256: b9b0dee910f617f3b4e60665e3ef5c7477ecd89c8db1829cee9f7637fcba9420
+    findings: [F01, F02, F03, F04, F05, F06, F07, F08, F09, F10, F13, F23]
+  - id: EC2
+    kind: criterion
+    wording: Would at least some individuals in TMLR's audience be interested in knowing the findings of this paper?
+    source: *policies
+    none_found: true
+    note: >-
+      The paper states what a reader learns (Conclusion l.871-895): which pre-registered tests passed, that the
+      fitted composite did not transfer, and that the passing confidence change follows a shown error rather than
+      predicting difficulty. The acceptance criteria page treats interest as met when "there is something to be
+      learned by some researchers in their area", and novelty is "not a necessary criterion". How clearly it is
+      communicated is EC4.
+  - id: EC3
+    kind: criterion
+    wording: Papers that should not be accepted include papers that make bold statements unsupported by empirical
+      or rigorous evidence
+    source: *policies
+    findings: [F09, F23, F34]
+  - id: EC4
+    kind: criterion
+    wording: papers that aren't clearly written
+    source: *policies
+    findings: [F24, F25, F26, F27, F28, F29, F30, F31, F32, F33, F35, F36, F37, F38, F39, F40]
+  - id: EC5
+    kind: criterion
+    wording: papers that incorrectly claim novelty over existing published work
+    source: *policies
+    findings: [F16, F17]
+    note: The contributions (paper.tex l.156-196) claim nothing about the CATTS case and claim no first; F16 and
+      F17 are the related-work defects that bear on how the contribution reads against existing work.
+  - id: EC6
+    kind: criterion
+    wording: papers that merely re-implement an idea that has already been reproduced before
+    source: *policies
+    none_found: true
+    note: The paper is a pre-registered test of a question it states (whether a multi-agent group's confidence
+      predicts task difficulty) on two Perturb-seq screens, not a re-implementation of a published method.
+  - id: SR1
+    kind: submission_rule
+    wording: TMLR does not make any guarantees, and manuscripts whose main body exceeds 12 pages are subject to
+      longer timescales
+    source:
+      url: https://jmlr.org/tmlr/faq.html
+      captured_at: "2026-12-17T09:54:17Z"
+      file: evidence/tmlr/faq-2026-12-17.html
+      sha256: 1671178e7ac00044edafb60629cfdfb4192a5a48c6b5d09d70f17e002ad0dcbb
+    findings: [F41]
+  - id: SR2
+    kind: submission_rule
+    wording: double blind of the TMLR submission itself must be maintained by not linking to another version that
+      includes the authors' names
+    source: &guide
+      url: https://jmlr.org/tmlr/author-guide.html
+      captured_at: "2026-12-17T09:54:17Z"
+      file: evidence/tmlr/author_guide-2026-12-17.html
+      sha256: 117ed02f6791f8167c861560a36d6efe3f12811a55ed416b84c4bf4c483055f1
+    findings: [F42]
+  - id: SR3
+    kind: submission_rule
+    wording: All TMLR submissions, from the time of submission to final publication, are licensed under CC BY 4.0
+    source: *guide
+    none_found: true
+    note: The 0.6.3 archive is already CC BY 4.0 (Zenodo record 24519260 metadata, license cc-by-4.0, read
+      2026-12-17; publish.yml license cc-by-4.0), and copyright stays with the author. The two figures are drawn by
+      the project's own scripts/paper/make_v060_figures.py from its own run data, so no third-party figure needs
+      another licence. The code's Apache-2.0 licence covers the repository, not the manuscript.
+  - id: SR4
+    kind: submission_rule
+    wording: we also require that authors mention explicitly in their submission that they have used this tool, as
+      a footnote on the first page
+    source:
+      url: https://jmlr.org/tmlr/faq.html
+      captured_at: "2026-12-17T09:54:17Z"
+      file: evidence/tmlr/faq-2026-12-17.html
+      sha256: 1671178e7ac00044edafb60629cfdfb4192a5a48c6b5d09d70f17e002ad0dcbb
+    findings: [F43]

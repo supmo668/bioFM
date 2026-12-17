@@ -11,8 +11,8 @@
 | findings_support | 0 | 0 | 1 |
 | statistics | 0 | 3 | 4 |
 | limits | 0 | 2 | 3 |
-| references | 0 | 4 | 5 |
-| language | 0 | 1 | 17 |
+| references | 1 | 4 | 5 |
+| language | 0 | 2 | 18 |
 
 ## findings_support
 
@@ -161,6 +161,12 @@
 - **Finding:** Named methods are used with no citation: 'self-refine' (Madaan et al. 2023), 'Monte Carlo tree search', Wald's sequential probability ratio test (Wald 1945), and the Theil index used to interpret ACE (Theil 1967).
 - **Proposed fix:** Add citations for Self-Refine and an MCTS-for-LLM reference at l.215, Wald 1945 at l.240, and Theil 1967 at l.312.
 
+### F42 (blocking, open)
+
+- **Location:** paper.tex l.896-900 (Code and data paragraph, \url{https://github.com/supmo668/bioFM}); the author block l.46-51 (name, affiliation, e-mail, ORCID)
+- **Finding:** TMLR reviews double-blind and checks first that a submission is "anonymous" (author guide). The author guide allows a public version "though double blind of the TMLR submission itself must be maintained by not linking to another version that includes the authors' names". The Code and data paragraph links the repository under the author's GitHub handle, which is a link to a version carrying the author's name. The author block is dropped by the anonymised build (D4, T4.3); this URL is in the body text. Mentions of the earlier releases (abstract l.116, l.682, appendix) name versions but give no link, so they do not breach the rule as written.
+- **Proposed fix:** Under the \ifanon switch (D4), replace the URL with a sentence that the code, run files and pre-registration are in the anonymised supplementary material, and build that supplement with no author name, GitHub handle, repository URL or paper DOI (the same terms T4.3 checks). Keep the URL in the named build.
+
 
 ## language
 
@@ -272,3 +278,33 @@
 - **Finding:** The generated prose in Table 6 and methods carries jargon and unclear wording: 'the term gate is renamed pre-registered criterion' (no quotes, reads ungrammatically), 'the Trainer role is a precedence tier', 'mito-QC', 'spend lines of 12, 28 and 30 USD'; extended thinking for Sonnet renders as 'on between tool calls' though S6.4 says the roles have no tools; and the public LaTeX source carries the ticket reference 'CTO #491'.
 - **Proposed fix:** Regenerate with plain wording, state plainly whether Sonnet used extended thinking, and remove the 'CTO #491' header comment.
 - **Reason not changed:** locked generator output
+
+### F41 (minor, open)
+
+- **Location:** whole manuscript: the archived 0.6.3 paper.pdf (Zenodo 24519260, md5 8264667ba840276071f631a962643e42) has 25 pages; the main text runs from page 1 to page 22, where the Conclusion ends and the References begin; the appendix (Corrections relative to v0.5.0) starts on page 24
+- **Finding:** TMLR's FAQ: "manuscripts whose main body exceeds 12 pages are subject to longer timescales", and reviewers get 4 weeks instead of 2 "For submissions over 12 pages". The 0.6.3 main text is about 22 pages (article class, 10pt, A4, 1in margins), so the decision would take longer. The count will change in TMLR's stylefile, which the submissions page calls mandatory; it has not been measured there.
+- **Proposed fix:** Shorten the main body towards 12 pages in the TMLR stylefile: move the Implementation and Observability Layer section and the specification of the unevaluated preflight probe and recommender to the appendix, and cut the version-control narrative F31 names. Re-measure in the R4 build. If it stays above 12 pages, the longer review time is accepted, not a defect.
+
+### F43 (major, open)
+
+- **Location:** paper.tex first page (title, abstract l.59-119); no footnote or statement on language-model use
+- **Finding:** TMLR's FAQ: "we also require that authors mention explicitly in their submission that they have used this tool, as a footnote on the first page", and "our expectation is that the ideas, claims and results found in submissions are human-sourced". The acceptance criteria add: "If a paper fully is AI generated with little or no human involvement, then at least with current AI systems, it is unlikely to meet this criterion." The manuscript has no such footnote, and the repository records that agents drafted and revised it (for example the v0.6.3 tag is by the CTO agent). The review cannot tell the extent of the author's own part from the repository.
+- **Proposed fix:** Add a first-page footnote that states which language-model tools were used and for what (drafting, revision, code), and that the author is responsible for the ideas, claims and results; the author supplies the extent. The R4 statements.yaml language-model key says the same.
+
+
+## Venue addendum: tmlr
+
+The criteria are TMLR's evaluation criteria and the sentence that follows them, word for word from the editorial policies page (the acceptance criteria page discusses the same two questions at length). The rules are the submission rules the review must know. A criterion with findings lists the findings of this report that answer it; none_found means the review found no defect against it, with the reason.
+
+| Id | Kind | Wording | Findings |
+|---|---|---|---|
+| EC1 | criterion | Are the claims made in the submission supported by accurate, convincing and clear evidence? | F01, F02, F03, F04, F05, F06, F07, F08, F09, F10, F13, F23 |
+| EC2 | criterion | Would at least some individuals in TMLR's audience be interested in knowing the findings of this paper? | none found: The paper states what a reader learns (Conclusion l.871-895): which pre-registered tests passed, that the fitted composite did not transfer, and that the passing confidence change follows a shown error rather than predicting difficulty. The acceptance criteria page treats interest as met when "there is something to be learned by some researchers in their area", and novelty is "not a necessary criterion". How clearly it is communicated is EC4. |
+| EC3 | criterion | Papers that should not be accepted include papers that make bold statements unsupported by empirical or rigorous evidence | F09, F23, F34 |
+| EC4 | criterion | papers that aren't clearly written | F24, F25, F26, F27, F28, F29, F30, F31, F32, F33, F35, F36, F37, F38, F39, F40 |
+| EC5 | criterion | papers that incorrectly claim novelty over existing published work | F16, F17 (The contributions (paper.tex l.156-196) claim nothing about the CATTS case and claim no first; F16 and F17 are the related-work defects that bear on how the contribution reads against existing work.) |
+| EC6 | criterion | papers that merely re-implement an idea that has already been reproduced before | none found: The paper is a pre-registered test of a question it states (whether a multi-agent group's confidence predicts task difficulty) on two Perturb-seq screens, not a re-implementation of a published method. |
+| SR1 | submission_rule | TMLR does not make any guarantees, and manuscripts whose main body exceeds 12 pages are subject to longer timescales | F41 |
+| SR2 | submission_rule | double blind of the TMLR submission itself must be maintained by not linking to another version that includes the authors' names | F42 |
+| SR3 | submission_rule | All TMLR submissions, from the time of submission to final publication, are licensed under CC BY 4.0 | none found: The 0.6.3 archive is already CC BY 4.0 (Zenodo record 24519260 metadata, license cc-by-4.0, read 2026-12-17; publish.yml license cc-by-4.0), and copyright stays with the author. The two figures are drawn by the project's own scripts/paper/make_v060_figures.py from its own run data, so no third-party figure needs another licence. The code's Apache-2.0 licence covers the repository, not the manuscript. |
+| SR4 | submission_rule | we also require that authors mention explicitly in their submission that they have used this tool, as a footnote on the first page | F43 |
