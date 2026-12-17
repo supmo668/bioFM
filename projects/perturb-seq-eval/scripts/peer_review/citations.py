@@ -72,7 +72,7 @@ def datacite(doi: str, session) -> tuple[int, str, list[str]] | None:
 def opencitations(doi: str, session) -> tuple[int, str, list[str]] | None:
     url = f"https://api.opencitations.net/index/v2/citations/doi:{quote(doi)}"
     j = _get(session, url)
-    if not j:
+    if j is None:
         return None
     citing = []
     for row in j:  # "citing" holds space-separated ids, e.g. "omid:br/... doi:10.x/y"
