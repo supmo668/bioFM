@@ -226,7 +226,21 @@ analyses. \citet{snell2024scaling} is the primary reference for the
 difficulty-conditional compute-optimal idea that motivates our question in
 the group setting.
 
-\paragraph{Multi-agent TTC.} \textsc{AutoGen}~\citep{wu2023autogen} and
+\paragraph{LLM confidence and calibration.} Language models can be asked to
+state a confidence in their own answers. Larger models are reported to be well
+calibrated when they evaluate whether their own answers are true in a suitable
+format~\citep{kadavath2022know}; for models fine-tuned with human feedback,
+confidences stated as output tokens are reported to be better calibrated than
+the models' conditional probabilities~\citep{tian2023justask}; and stated
+confidences are reported to be overconfident across several models and
+tasks~\citep{xiong2024express}. The metrics here are computed from such stated
+confidences; we ask whether their distribution across a group of agents tracks
+task difficulty, not whether each agent's confidence is calibrated.
+
+\paragraph{Multi-agent TTC.} In multi-agent debate, several model instances
+propose and debate their answers over rounds to reach a common
+answer~\citep{du2024debate}, or argue before a judge that manages the
+debate~\citep{liang2024mad}. \textsc{AutoGen}~\citep{wu2023autogen} and
 \textsc{MassGen}~\citep{massgen2025github} generalise the propose-critique-vote
 pattern to heterogeneous agent pools; \textsc{Archon}~\citep{saad2024archon} and
 \textsc{MAV}~\citep{lifshitz2025mav} treat inference-time architecture
@@ -263,7 +277,13 @@ prediction error (\S\ref{subsec:eval}) and nothing else. Pretrained single-cell 
 \textsc{scGPT}~\citep{cui2024scgpt}, \textsc{Geneformer}%
 ~\citep{theodoris2023geneformer}, \textsc{scFoundation}~\citep{hao2024scfoundation},
 and \textsc{scPRINT}~\citep{kalfon2025scprint} are related work; none of them
-is among the backbones evaluated here (\S\ref{subsec:backbones}).
+is among the backbones evaluated here (\S\ref{subsec:backbones}). Deep models
+for predicting the response to a perturbation include
+\textsc{scGen}~\citep{lotfollahi2019scgen}, \textsc{CPA}~\citep{lotfollahi2023cpa}
+and \textsc{GEARS}~\citep{roohani2024gears}; \citet{ahlmanneltze2025linear}
+found that none of five foundation models and two other deep learning models
+outperformed deliberately simple baselines on single and double perturbations,
+which is context for the ridge-regression and small-network backbones used here.
 
 % =====================================================================
 \section{Problem Setup}\label{sec:setup}
