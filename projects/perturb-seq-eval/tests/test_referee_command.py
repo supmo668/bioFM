@@ -7,11 +7,13 @@ a diff to the key fails here until the expected value below is changed in the sa
 
 What the reviewed value does, in order (see the comment on the key in agency.yaml):
 - ignores git replace refs and any REFEREE_PYTHON the caller exported;
-- unsets every inherited UV_* variable, because uv's --no-config covers config files only;
+- unsets every inherited UV_*, PYTHON* and PYTEST_* variable: uv's --no-config covers config files
+  only, and a PYTHON* variable such as PYTHONOPTIMIZE would otherwise reach the pytest run;
 - builds its own env in a fresh dir under $TMPDIR (removed on exit) with a uv-managed Python 3.12
   and pinned pytest, pyyaml and requests, setting only UV_CACHE_DIR and UV_PYTHON_INSTALL_DIR;
 - fetches the sealed branch and pipes the runner from the sealed dir, never from the branch under
-  test; a failed build or fetch prints nothing, which the referee refuses.
+  test; with $TMPDIR unset or a failed build or fetch no PLAN or RESULT line is printed, which the
+  referee refuses.
 """
 
 from __future__ import annotations
@@ -28,7 +30,7 @@ REVIEWED_COMMAND = " && ".join(
     [
         "export GIT_NO_REPLACE_OBJECTS=1",
         "unset REFEREE_PYTHON",
-        'for v in $(env | sed -n "s/^\\(UV_[A-Za-z0-9_]*\\)=.*/\\1/p"); do unset "$v"; done',
+        'for v in $(env | sed -n -E "s/^((UV_|PYTHON|PYTEST_)[A-Za-z0-9_]*)=.*/\\1/p"); do unset "$v"; done',
         'rd="$(mktemp -d "${TMPDIR:?}/referee-perturb-seq-eval.XXXXXXXX")"',
         "trap 'rm -rf \"$rd\"' EXIT",
         'export UV_CACHE_DIR="$rd/cache" UV_PYTHON_INSTALL_DIR="$rd/python"',

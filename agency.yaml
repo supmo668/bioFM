@@ -307,29 +307,35 @@ tests:
   referee_command_lung-on-chipsim: "export GIT_NO_REPLACE_OBJECTS=1 && git fetch -q origin refs/heads/test/lung-on-chipsim-preprint-sealed && git show FETCH_HEAD:projects/lung-on-chipsim/tests/sealed/_referee/sealed_suite_results.sh | sh -s -- FETCH_HEAD"
   # perturb-seq-eval (CONA-170, 2026-12-17): the perturb-seq-peer-review sealed suite (CONA-169). Same
   # pattern as lung-on-chipsim (HACA-498, HACA-525): the runner is fetched from the sealed branch and piped
-  # from the sealed dir's _referee/, never read from the branch under test; a failed fetch emits nothing,
-  # which the referee refuses. It prints `PLAN <n>` and one `RESULT pass|fail|skip <category>` per test.
+  # from the sealed dir's _referee/, never read from the branch under test; a failed fetch gives no PLAN
+  # or RESULT line, which the referee refuses. It prints `PLAN <n>` and one `RESULT pass|fail|skip
+  # <category>` per test.
   # Interpreter: the runner uses $REFEREE_PYTHON (it must import pytest and yaml; the code under test
   # imports yaml and requests). This line ALWAYS builds the referee's own env with uv and sets
   # REFEREE_PYTHON to it, overriding any inherited value: the caller is the run being refereed, and the
   # interpreter decides the result (the runner's -I covers only its import check, not the pytest run).
   # The env: a uv-managed Python 3.12 (--managed-python, so a python3.12 on PATH is never used; the
   # module needs <3.13), pytest and pyyaml at the module's poetry.lock versions, requests pinned, no
-  # editable install, no checkout's .venv. --no-config turns off uv config FILES only, so the line first
-  # unsets every inherited UV_* variable (all of them, UV_OVERRIDE and UV_INDEX_URL included), then sets
-  # only UV_CACHE_DIR and UV_PYTHON_INSTALL_DIR. Everything (env, uv cache, managed Python) goes in a
-  # fresh dir under $TMPDIR, removed on exit. If $TMPDIR is unset or the build fails, the line prints
-  # nothing and the referee refuses. The code under test is the refereed checkout's (the runner passes it
-  # as PEER_REVIEW_REPO); the runner drops PYTHONPATH, PYTEST_ADDOPTS and PYTEST_PLUGINS itself.
+  # editable install, no checkout's .venv. Before any uv call the line unsets every inherited UV_*,
+  # PYTHON* and PYTEST_* variable (one loop, one pattern): --no-config turns off uv config FILES only, so
+  # UV_OVERRIDE, UV_INDEX_URL etc. would reach uv; and the runner drops only PYTHONPATH, PYTEST_ADDOPTS
+  # and PYTEST_PLUGINS, so PYTHONOPTIMIZE (strips the asserts in the suite's helper module), PYTHONHOME
+  # etc. would reach the pytest run that decides the result (CONA-170 S1). It then sets only UV_CACHE_DIR
+  # and UV_PYTHON_INSTALL_DIR. Not an env -i allowlist: the fetch takes its credentials from the run's
+  # environment. Everything (env, uv cache, managed Python) goes in a fresh dir under $TMPDIR, removed on
+  # exit. If $TMPDIR is unset, the build fails or the fetch fails, the chain stops before the runner: an
+  # error message may reach the referee, but no PLAN or RESULT line, so the referee refuses. The code under
+  # test is the refereed checkout's (the runner passes it as PEER_REVIEW_REPO).
   # Open, accepted on CONA-170: transitive deps are not pinned and nothing is hash-checked; uv, git and
-  # sh come from the caller's PATH, and the fetch trusts the checkout's remote and git config (the
-  # AIR-4491 gap, the same as for lung-on-chipsim).
+  # sh come from the caller's PATH; proxy and CA variables (HTTPS_PROXY, SSL_CERT_FILE, ...) reach uv;
+  # and the fetch trusts the checkout's remote and git config (the AIR-4491 gap, the same as for
+  # lung-on-chipsim).
   # Sealed dir (decided on CONA-170): the suite stays at repo-root tests/sealed/perturb-seq-peer-review/.
   # tests.sealed_dir is main's value until CONA-171 step 1 arrives here by a merge of main; the test-seal
   # hook guards tests/sealed whatever that key says.
   # Pinned by projects/perturb-seq-eval/tests/test_referee_command.py. A diff to this key is a change to
   # the referee (AIR-4491).
-  referee_command_perturb-seq-eval: 'export GIT_NO_REPLACE_OBJECTS=1 && unset REFEREE_PYTHON && for v in $(env | sed -n "s/^\(UV_[A-Za-z0-9_]*\)=.*/\1/p"); do unset "$v"; done && rd="$(mktemp -d "${TMPDIR:?}/referee-perturb-seq-eval.XXXXXXXX")" && trap ''rm -rf "$rd"'' EXIT && export UV_CACHE_DIR="$rd/cache" UV_PYTHON_INSTALL_DIR="$rd/python" && uv venv -q --no-config --no-project --managed-python --python 3.12 "$rd/venv" >/dev/null 2>&1 && uv pip install -q --no-config --python "$rd/venv/bin/python" pytest==9.0.3 pyyaml==6.0.3 requests==2.34.2 >/dev/null 2>&1 && REFEREE_PYTHON="$rd/venv/bin/python" && export REFEREE_PYTHON && git fetch -q origin refs/heads/test/perturb-seq-peer-review-sealed && git show FETCH_HEAD:tests/sealed/perturb-seq-peer-review/_referee/sealed_suite_results.sh | sh -s -- FETCH_HEAD'
+  referee_command_perturb-seq-eval: 'export GIT_NO_REPLACE_OBJECTS=1 && unset REFEREE_PYTHON && for v in $(env | sed -n -E "s/^((UV_|PYTHON|PYTEST_)[A-Za-z0-9_]*)=.*/\1/p"); do unset "$v"; done && rd="$(mktemp -d "${TMPDIR:?}/referee-perturb-seq-eval.XXXXXXXX")" && trap ''rm -rf "$rd"'' EXIT && export UV_CACHE_DIR="$rd/cache" UV_PYTHON_INSTALL_DIR="$rd/python" && uv venv -q --no-config --no-project --managed-python --python 3.12 "$rd/venv" >/dev/null 2>&1 && uv pip install -q --no-config --python "$rd/venv/bin/python" pytest==9.0.3 pyyaml==6.0.3 requests==2.34.2 >/dev/null 2>&1 && REFEREE_PYTHON="$rd/venv/bin/python" && export REFEREE_PYTHON && git fetch -q origin refs/heads/test/perturb-seq-peer-review-sealed && git show FETCH_HEAD:tests/sealed/perturb-seq-peer-review/_referee/sealed_suite_results.sh | sh -s -- FETCH_HEAD'
 
 # ── Review fan-out ──────────────────────────────────────────────────────────
 review:
