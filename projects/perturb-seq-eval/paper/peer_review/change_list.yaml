@@ -268,3 +268,13 @@ changes:
   commit: 0170ab36203254275719d844194196dc2f681f35
   before: four observables (five listed); the four signals; four features
   after: five trace metrics (ACE, CSD, dC, dACE, WFR), four of which (all but dACE) enter the TDI
+- id: CH30
+  finding: F30
+  location: results.tex subsec:h5 (ridge penalty), bootstrap sentence and exploratory caption; paper.tex Contribution 1 and
+    Related work (CATTS)
+  files:
+  - paper/paper.tex
+  - paper/sections/results.tex
+  commit: b07454895c38d2d07c1c6b3a596ab45668f68704
+  before: alpha=1.0 ridge penalty; B=10000 and B=explBootstrapB bootstraps; N candidate actions (CATTS)
+  after: lambda_ridge=1.0; n_boot; M candidate actions; R kept with the existing warning (pinned)

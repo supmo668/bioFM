@@ -212,7 +212,7 @@
 - **Finding:** The count/membership of metrics shifts: Contribution 1 says 'four observables' but lists five symbols (ACE, CSD, DeltaC, DeltaACE, WFR); S3.3 has 'three convergence signals'; the TDI combines 'four signals' (ACE, CSD, DeltaC, WFR, no DeltaACE); the Conclusion lists four features.
 - **Proposed fix:** State one list, e.g. 'five trace metrics (ACE, CSD, DeltaC, DeltaACE, WFR), four of which (ACE, CSD, DeltaC, WFR) enter the TDI'.
 
-### F30 (minor, open)
+### F30 (minor, fixed)
 
 - **Location:** R: paper.tex l.264, l.277, l.411 vs experimental_setup.tex l.87-97 and results.tex l.120; alpha: paper.tex l.357/368 vs results.tex l.287; B: paper.tex l.416-418 vs results.tex l.22; N: paper.tex l.263 vs l.174, l.235
 - **Finding:** Several symbols carry two meanings: R = agent rounds and the trainer iteration-budget index; alpha = TDI weight and ridge penalty; B = compute budget and bootstrap count; N = number of agents and CATTS candidate actions. The paper even has to warn 'In the sweep R is not a number of agent rounds'.
