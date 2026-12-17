@@ -290,7 +290,7 @@ ICML abstract is registered by the author on card K1b before the package is fina
 |---|---|---|---|---|---|---|
 | zenodo-token | Zenodo deposit token for the 0.6.4 archive | credential | secret:ZENODO_TOKEN | 3 | matthew-mo | 2027-01-02 |
 | figshare-token | Figshare deposit token for the 0.6.4 archive | credential | secret:FIGSHARE_TOKEN | 3 | matthew-mo | 2027-01-02 |
-| citation-apis | Open citation APIs reachable (OpenAlex, DataCite, OpenCitations, Semantic Scholar, Crossref) | api | manual | 1 | matthew-mo | 2026-12-17 |
+| citation-apis | Open citation APIs reachable (OpenAlex, DataCite, OpenCitations, Crossref; Semantic Scholar answers 429 without a key on 2026-12-17 and is logged `not read` when it does, per R8) | api | probe:citation-apis | 1 | matthew-mo | 2026-12-17 |
 | tectonic | tectonic, to build `paper.pdf` | cli | manual | 3 | matthew-mo | 2027-01-02 |
 | pdftotext | pdftotext, for the anonymisation check | cli | manual | 4 | matthew-mo | 2027-01-06 |
 | venue-style | The chosen venue's LaTeX style files and author guidelines | data | manual | 4 | matthew-mo | 2027-01-06 |
