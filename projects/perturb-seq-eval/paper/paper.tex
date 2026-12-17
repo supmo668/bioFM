@@ -151,13 +151,14 @@ proposal, critique and voting; only the confidence-derived ones are evaluated he
   \item We ask whether the distribution of confidences and critiques in a
         \emph{multi-agent group} is an explicit signal of task difficulty, and
         test the part of that question that concerns confidences. We
-        formalise four observables of such a run, each computed from the trace
+        formalise five trace metrics of such a run, each computed from the trace
         (\S\ref{sec:metrics}): Agent Confidence Entropy (ACE), Critique Severity
         Dispersion (CSD), the change across rounds in the mean confidence
         ($\Delta C$) and in ACE ($\Delta\mathrm{ACE}$), and the Winner Flip
         Rate (WFR). They are computed over the stated confidences and
         critiques of $N$ role-specialised agents, within and across rounds,
-        and combined into a scalar Task Difficulty Index (TDI). That an
+        and four of them (ACE, CSD, $\Delta C$ and WFR) are combined into a
+        scalar Task Difficulty Index (TDI). That an
         agent's own vote distribution can gate test-time compute is reported
         by \textsc{CATTS}~\citep{lee2026catts}, whose statistics are computed
         over $N$ candidate actions sampled from one base model at a single
@@ -368,7 +369,8 @@ undefined with its reason and is never imputed (\S\ref{sec:results}).
 
 \subsection{Task Difficulty Index}
 
-We combine the four signals linearly:
+We combine four of the five trace metrics (ACE, CSD, $\Delta C$ and WFR; not
+$\Delta\mathrm{ACE}$) linearly:
 \begin{equation}
   \mathrm{TDI} = \alpha\,\mathrm{ACE}_{\mathrm{norm}}(R-1)
                + \beta\,\mathrm{CSD}(R-1)
@@ -923,11 +925,11 @@ severity-rater prompt is \path{massgen_skill_draft/prompts/severity_rater.md}).
 % =====================================================================
 \section{Conclusion}\label{sec:conclusion}
 
-We have proposed Agent Confidence Entropy (ACE), Critique Severity Dispersion
-(CSD), the change in mean confidence across rounds
-($\Delta C$), and the Winner Flip Rate (WFR) as four features of the traces of
-multi-agent group generation, combined into a
-Task Difficulty Index (TDI), and proposed the TDI and its probe as a candidate
+We have proposed five trace metrics of multi-agent group generation, Agent
+Confidence Entropy (ACE), Critique Severity Dispersion (CSD), the change across
+rounds in mean confidence ($\Delta C$) and in ACE ($\Delta\mathrm{ACE}$), and the
+Winner Flip Rate (WFR), four of which (all but $\Delta\mathrm{ACE}$) are combined
+into a Task Difficulty Index (TDI), and proposed the TDI and its probe as a candidate
 multi-agent analogue of \citet{snell2024scaling}'s compute-optimal
 single-chain allocation. We test whether these signals rank tasks by held-out
 error under five pre-registered criteria on $41$ held-out tasks from two screens
