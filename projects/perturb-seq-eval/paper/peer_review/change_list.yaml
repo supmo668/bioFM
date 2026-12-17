@@ -188,3 +188,14 @@ changes:
   before: stated confidence falling further / the drop in confidence / confidence-drop / lack of convergence
   after: the confidence-change feature 1-dC, high where mean confidence rose less or fell; confidence mostly rose (mean
     1-dC = resHFiveStdMeanDc on Adamson)
+- id: CH22
+  finding: F03
+  location: paper.tex abstract, intro, Discussion probe paragraph, Conclusion; results.tex subsec:exploratory heading and
+    paragraph
+  files:
+  - paper/paper.tex
+  - paper/sections/results.tex
+  commit: 0f4a02884030a510e35c6994fd204ba63a4d6857
+  before: mean confidence stated before any feedback does not rank tasks (by error)
+  after: shows no detectable rank association with error; it hardly varies across tasks, so a moderate association is not
+    excluded (intervals from the explConfRZeroMsdCI macros)

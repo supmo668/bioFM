@@ -31,7 +31,7 @@
 - **Finding:** The text reads the passing 1-DeltaC feature as confidence "falling"/"dropping," but in the run confidence mostly ROSE. summary.json H5 standardise_mean.one_minus_delta_c = 0.9232, so mean DeltaC over Adamson = +0.077; per-task (median of 3 seeds) DeltaC is positive for 16/21 Adamson and 10/20 Norman tasks; the Validator rose by +0.302 (Adamson) / +0.279 (Norman). High 1-DeltaC mostly means confidence rose LESS, not that it fell. "Convergence"/"lack of convergence" also misnames the feature, as the Validator's jump shows. The ranking claim itself holds (higher-error tasks show a smaller rise/larger fall), but the word "falling further" mischaracterises the trend.
 - **Proposed fix:** Replace "falling further"/"drop in confidence" with "a smaller rise, or a fall, in mean confidence on tasks where a larger error was shown"; report mean DeltaC per screen and the count of tasks with DeltaC<0; use one consistent name (1-DeltaC) and drop "convergence"/"lack of convergence".
 
-### F03 (minor, open)
+### F03 (minor, fixed)
 
 - **Location:** paper/paper.tex abstract l.102-105; Introduction l.152-153; Conclusion l.889-890; Discussion; results.tex l.383 heading 'Before feedback, mean confidence does not rank tasks'
 - **Finding:** The flat phrase "mean confidence ... does not rank tasks by error" treats a non-significant result as evidence of no association. generated_exploratory.tex gives Adamson rho=0.003 CI [-0.462,0.482] n=21 and Norman rho=0.214 CI [-0.219,0.589] n=20; both intervals admit moderate associations and the Norman upper bound exceeds the 0.5 H4 criterion. The round-0 predictor barely varies (SD 0.030 Adamson, 0.012 Norman), so the rank test has heavy ties and little power. No power/equivalence analysis supports "does not".

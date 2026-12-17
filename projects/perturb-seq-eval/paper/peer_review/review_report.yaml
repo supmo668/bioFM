@@ -83,7 +83,9 @@ findings:
   proposed_fix: Use "shows no detectable rank association (intervals [-0.46,0.48] and [-0.22,0.59]); round-0 confidence
     hardly varies across tasks, so this cannot exclude a moderate association" in the abstract, intro, conclusion
     and the subsection heading.
-  status: open
+  status: fixed
+  change_ids:
+  - CH22
   needs_new_experiment_or_locked_change: false
   verdict: partly
   verifier_note: 'Numbers confirmed: rho 0.003/0.214 and CIs match generated_exploratory.tex; recomputed round-0
