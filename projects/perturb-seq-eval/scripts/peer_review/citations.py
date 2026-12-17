@@ -46,13 +46,17 @@ def _get(session: requests.Session, url: str) -> dict | list | None:
     return r.json()
 
 
-# Each source: (doi, session) -> (count, verify_url) or (count, verify_url, citing_dois), or None when
-# the source does not know the DOI. With citing_dois, the count is recomputed without the paper's own
-# records (DataCite lists the paper's Figshare versions as citations of its Zenodo concept DOI).
-def openalex(doi: str, session) -> tuple[int, str] | None:
+# Each source: (doi, session) -> None when the source does not know the DOI, or
+#   (count, verify_url)                 a per-DOI count, summed over the DOIs;
+#   (count, verify_url, work_id: str)   counted once per work (OpenAlex and Semantic Scholar map every
+#                                       version and Figshare DOI of the paper to one work);
+#   (count, verify_url, citing: list)   the union of citing records over all DOIs, without the
+#                                       paper's own records (DataCite lists the paper's Figshare
+#                                       versions as citations of its Zenodo concept DOI).
+def openalex(doi: str, session) -> tuple[int, str, str] | None:
     url = f"https://api.openalex.org/works/doi:{quote(doi)}"
     j = _get(session, url)
-    return None if j is None else (int(j["cited_by_count"]), url)
+    return None if j is None else (int(j["cited_by_count"]), url, str(j["id"]))
 
 
 def datacite(doi: str, session) -> tuple[int, str, list[str]] | None:
@@ -65,10 +69,17 @@ def datacite(doi: str, session) -> tuple[int, str, list[str]] | None:
     return int(j["data"]["attributes"].get("citationCount") or 0), url, citing
 
 
-def opencitations(doi: str, session) -> tuple[int, str] | None:
-    url = f"https://api.opencitations.net/index/v2/citation-count/doi:{quote(doi)}"
+def opencitations(doi: str, session) -> tuple[int, str, list[str]] | None:
+    url = f"https://api.opencitations.net/index/v2/citations/doi:{quote(doi)}"
     j = _get(session, url)
-    return None if not j else (int(j[0]["count"]), url)
+    if not j:
+        return None
+    citing = []
+    for row in j:  # "citing" holds space-separated ids, e.g. "omid:br/... doi:10.x/y"
+        ids = str(row.get("citing", "")).split()
+        doi_ids = [i[4:] for i in ids if i.startswith("doi:")]
+        citing.append(doi_ids[0] if doi_ids else (ids[0] if ids else str(row.get("oci"))))
+    return len(citing), url, citing
 
 
 def crossref(doi: str, session) -> tuple[int, str] | None:
@@ -77,10 +88,10 @@ def crossref(doi: str, session) -> tuple[int, str] | None:
     return None if j is None else (int(j["message"].get("is-referenced-by-count") or 0), url)
 
 
-def semantic_scholar(doi: str, session) -> tuple[int, str] | None:
-    url = f"https://api.semanticscholar.org/graph/v1/paper/DOI:{quote(doi)}?fields=citationCount"
+def semantic_scholar(doi: str, session) -> tuple[int, str, str] | None:
+    url = f"https://api.semanticscholar.org/graph/v1/paper/DOI:{quote(doi)}?fields=citationCount,paperId"
     j = _get(session, url)
-    return None if j is None else (int(j.get("citationCount") or 0), url)
+    return None if j is None else (int(j.get("citationCount") or 0), url, str(j.get("paperId")))
 
 
 SOURCES: dict[str, Callable] = {
@@ -93,9 +104,9 @@ SOURCES: dict[str, Callable] = {
 VERIFY_URL = {  # where a person checks the figure, by the paper's first DOI
     "openalex": "https://api.openalex.org/works/doi:{doi}",
     "datacite": "https://api.datacite.org/dois/{doi}",
-    "opencitations": "https://api.opencitations.net/index/v2/citation-count/doi:{doi}",
+    "opencitations": "https://api.opencitations.net/index/v2/citations/doi:{doi}",
     "crossref": "https://api.crossref.org/works/{doi}",
-    "semantic_scholar": "https://api.semanticscholar.org/graph/v1/paper/DOI:{doi}?fields=citationCount",
+    "semantic_scholar": "https://api.semanticscholar.org/graph/v1/paper/DOI:{doi}?fields=citationCount,paperId",
     "google_scholar": "https://scholar.google.com/scholar?q={doi}",
 }
 
@@ -117,21 +128,27 @@ def own_record(doi: str, dois: list[str]) -> bool:
 
 
 def read_source(name: str, fn: Callable, dois: list[str], session) -> dict:
-    """Sum one source's counts over the DOIs; any failure makes the whole source `not read`."""
+    """One source's count for a paper over all its DOIs (see the source contract above); any
+    failure makes the whole source `not read` (T8.4)."""
     verify = VERIFY_URL.get(name, "https://doi.org/{doi}").format(doi=quote(dois[0]))
-    total, known, self_cites = 0, 0, 0
+    summed, known = 0, 0
+    works: dict[str, int] = {}
+    citing: set[str] = set()
+    own_dropped: set[str] = set()
     try:
         for doi in dois:
             got = _call(fn, doi, session)
             if got is None:
                 continue
             known += 1
-            if len(got) > 2:
-                own = sum(own_record(c, dois) for c in got[2])
-                self_cites += own
-                total += len(got[2]) - own
+            if len(got) > 2 and isinstance(got[2], str):
+                works[got[2]] = int(got[0])
+            elif len(got) > 2:
+                for c in got[2]:
+                    key = str(c).strip().lower()
+                    (own_dropped if own_record(key, dois) else citing).add(key)
             else:
-                total += got[0]
+                summed += int(got[0])
     except Exception as exc:  # noqa: BLE001 - every failure is recorded, never raised (T8.4)
         return {
             "source": name,
@@ -146,17 +163,60 @@ def read_source(name: str, fn: Callable, dois: list[str], session) -> dict:
             "verify_url": verify,
             "note": "no tracked DOI known to the source",
         }
-    result = {"source": name, "count": total, "verify_url": verify, "dois_known": known}
-    if self_cites:
-        result["own_records_dropped"] = self_cites
+    result = {
+        "source": name,
+        "count": summed + sum(works.values()) + len(citing),
+        "verify_url": verify,
+        "dois_known": known,
+    }
+    if works:
+        result["works"] = len(works)
+    if own_dropped:
+        result["own_records_dropped"] = len(own_dropped)
     return result
 
 
+def append_entries(path: Path, text: str, new: list[dict]) -> str:
+    """The file's text with `new` appended to its `entries` list, keeping every comment (the
+    header, the per-DOI notes). Falls back to a full dump only if the text cannot be appended."""
+    block = yaml.safe_dump(new, sort_keys=False, allow_unicode=True, width=110)
+    old = yaml.safe_load(text) or {}
+    want = (old.get("entries") or []) + new
+    m = re.search(r"(?m)^entries:[ \t]*\[\][ \t]*(#.*)?$", text)
+    if m:
+        candidate = text[: m.start()] + "entries:\n" + block + text[m.end() :].lstrip("\n")
+    elif re.search(r"(?m)^entries:[ \t]*(#.*)?$", text):
+        candidate = text.rstrip("\n") + "\n" + block
+    else:
+        candidate = ""
+    try:
+        if candidate and (yaml.safe_load(candidate) or {}).get("entries") == want:
+            return candidate
+    except yaml.YAMLError:
+        pass
+    old["entries"] = want
+    return yaml.safe_dump(old, sort_keys=False, allow_unicode=True, width=110)
+
+
+MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+
+
 def collect(args, out: Callable[[str], None]) -> int:
+    if not MONTH_RE.match(args.month):
+        out(f"--month {args.month!r} is not YYYY-MM")
+        return 2
+    if args.now is not None:
+        try:
+            now = dt.datetime.fromisoformat(args.now.replace("Z", "+00:00"))
+        except ValueError:
+            now = None
+        if now is None or now.tzinfo is None:
+            out(f"--now {args.now!r} is not a UTC ISO 8601 time")
+            return 2
     path: Path = args.file
-    doc = yaml.safe_load(path.read_text()) or {}
-    entries = doc.setdefault("entries", []) or []
-    doc["entries"] = entries
+    text = path.read_text()
+    doc = yaml.safe_load(text) or {}
+    entries = doc.get("entries") or []
     names = args.sources.split(",") if args.sources else list(SOURCES)
     made_at = args.now or dt.datetime.now(dt.timezone.utc).replace(
         microsecond=0
@@ -168,12 +228,27 @@ def collect(args, out: Callable[[str], None]) -> int:
         if any(e.get("month") == args.month and e.get("paper") == paper["key"] for e in entries):
             out(f"{paper['key']} {args.month}: an entry exists; not collected again")
             return 1
-        dois = [str(d) for d in paper["dois"]]
-        sources = [read_source(n, SOURCES[n], dois, session) for n in names if n in SOURCES]
+        dois = [str(d) for d in paper.get("dois") or []]
+        if not dois:
+            out(f"{paper['key']}: no DOIs tracked; every source is not read")
+        sources = (
+            [read_source(n, SOURCES[n], dois, session) for n in names if n in SOURCES]
+            if dois
+            else [
+                {
+                    "source": n,
+                    "count": NOT_READ,
+                    "verify_url": "https://doi.org/",
+                    "note": "no DOIs tracked",
+                }
+                for n in names
+                if n in SOURCES
+            ]
+        )
         gs = {
             "source": "google_scholar",
             "count": NOT_READ,
-            "verify_url": VERIFY_URL["google_scholar"].format(doi=quote(dois[0])),
+            "verify_url": VERIFY_URL["google_scholar"].format(doi=quote(dois[0] if dois else "")),
         }
         if args.scholar_count is not None and args.scholar_capture:
             gs.update(count=args.scholar_count, capture_file=args.scholar_capture)
@@ -191,8 +266,7 @@ def collect(args, out: Callable[[str], None]) -> int:
     if args.dry_run:
         out("dry run: nothing written")
         return 0
-    entries.extend(new)
-    path.write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=110))
+    path.write_text(append_entries(path, text, new))
     out(f"wrote {len(new)} entr{'y' if len(new) == 1 else 'ies'} to {path}")
     return 0
 
