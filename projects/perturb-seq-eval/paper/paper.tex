@@ -712,6 +712,17 @@ same family; it sits on a different tier (Sonnet 5.5) from the four Haiku 4.5
 proposer roles, which is reported, not a remedy --- residual same-family judge
 bias is acknowledged. Model identity is recorded and asserted per call.
 
+\paragraph{Pretraining familiarity and dataset contamination.} Both screens are
+public (published in 2016 and 2019) and widely cited, and many of the target genes are
+well studied. The models serving the agents may have seen these datasets,
+papers about them or the biology of the named genes during pretraining. The Literature
+role has no retrieval tools, so its expected up- and down-regulated genes come from what
+the model already holds (\S\ref{subsec:lifecycle}). A stated confidence may therefore
+reflect familiarity with a gene or a screen rather than an assessment of the task, and
+this would confound both the round-$0$ confidence and the reading of the confidence drop.
+The design does not control for it: no perturbation is held out of public data, renamed
+or masked.
+
 \paragraph{The passing feature is conditioned on a shown error.} From round $1$ on,
 every role's prompt carries the previous round's held-out MSD (\S\ref{par:feedback}).
 The confidence drop that meets the ranking criterion is therefore stated after an
