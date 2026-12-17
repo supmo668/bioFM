@@ -730,7 +730,11 @@ error measured on the same evaluation genes as the target has been shown. The
 later-round prompts carry more than that error. The Architect's prompt adds the
 rule-based adjustment, failed-gene labels and the Literature genes. The prompts of the
 other four roles add those and a one-line rationale holding the held-out sign
-agreement and the accept-or-reject verdict against the Validator's threshold. The
+agreement, a constant placeholder value labelled as a foundation-model cosine, which is
+not computed, and the accept-or-reject verdict against the Validator's threshold. The
+placeholder is the same in every task and round, so it cannot by itself reorder tasks,
+but a constant shown as an informative signal is a further uncontrolled element of
+these prompts. The
 round index changes with them as well. The design therefore does not isolate the
 shown error as the cause of the drop. The pre-registered null (no association) does
 not model this feedback, the pre-registration did not state it, and the versions of
