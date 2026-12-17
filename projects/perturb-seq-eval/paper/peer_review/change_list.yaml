@@ -135,3 +135,12 @@ changes:
   before: '''applicable to any system built on rounds of proposal, critique and voting''; limits silent'
   after: '''defined for'' such systems, only confidence features evaluated; limits paragraph: CSD, WFR, four-term TDI
     never evaluated'
+- id: CH16
+  finding: F10
+  location: paper.tex sec:limits, new paragraph 'Pretraining familiarity and dataset contamination'
+  files:
+  - paper/paper.tex
+  commit: 5f33f11bfc51a01a09a5314338ce6c3e2f2f28e1
+  before: no contamination/memorisation limitation
+  after: 'paragraph: models may have seen screens and genes; confidences may reflect familiarity; no held-out, renamed
+    or masked perturbation'
