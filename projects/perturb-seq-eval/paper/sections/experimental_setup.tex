@@ -71,7 +71,8 @@ this experiment every applied choice was \resHVGAppliedValue{}, a single distinc
 (\resHVGDistinctApplied) over \resNRoundsTotal{} rounds, so the entropy of the HVG count is
 \resHVGEntropy{} nats and the lifecycle and trainer feature sets coincide up to the forced genes.
 
-\paragraph{Evaluation genes.} The error metric is the mean squared deviation (MSD) between
+\paragraph{Evaluation genes.} The error metric is the mean squared deviation (MSD; the
+name is the pre-registration's, and the quantity is a mean squared error, not a dispersion) between
 predicted and observed mean log-fold-change on the $20$ genes with the largest absolute mean
 difference between the held-out perturbation's cells and control cells, the convention of
 CPA and GEARS~\citep{lotfollahi2023cpa,roohani2024gears}. These genes are chosen once per task

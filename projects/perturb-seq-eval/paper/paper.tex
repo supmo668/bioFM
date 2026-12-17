@@ -290,7 +290,8 @@ $\mathbf{C}(r)\!\in\!\mathbb{R}^N$ and $\mathbf{S}(r)\!\in\!\mathbb{R}^{N\times(
 denote the per-round tuples.
 
 The difficulty of a task $t$ is not observed; it is proxied by the prediction error
-$u(t, \varphi)$ on the held-out perturbation (the mean squared deviation, MSD, on its top-$20$
+$u(t, \varphi)$ on the held-out perturbation (the mean squared deviation, MSD, that is, the mean squared error of the predicted
+log-fold-changes, on its top-$20$
 differentially expressed genes, \S\ref{subsec:eval}), where
 $\varphi = (N, R, b)$ with $b$ the choice of backbone.
 The probe and recommender of \S\ref{sec:probe} address the problem of picking, from a set
@@ -748,7 +749,8 @@ the two hypotheses that bear on the title question.
 \paragraph{Sample size and the sign of confidence entropy.} The within-screen tests
 use $n=\resHFourAdaAceN$ and $n=\resHFourNorAceN$ tasks; every $\rho$ carries a
 bootstrap confidence interval (CI) over tasks (Table~\ref{tab:tdi-real}), and the pre-registered
-false-positive rate of the six-test criterion under the null is a few percent. The
+false-positive rate of the six-test criterion under the null is below six percent for
+every dependence among its components; \S\ref{sec:tdi-real} gives the three rates. The
 point estimates for confidence entropy were negative in both screens (the Adamson CI
 excludes zero, the Norman CI includes it); that direction was not pre-registered,
 generates no claim, and would need its own pre-registration to test. On Norman the
