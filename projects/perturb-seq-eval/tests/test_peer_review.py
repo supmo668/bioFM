@@ -732,3 +732,83 @@ def test_caltech_board_capture_naming_caltech_passes(repo):
     f.parent.mkdir(parents=True)
     f.write_text("Action editor: A. Person, Caltech (California Institute of Technology)")
     assert run(repo, "caltech")[0] == 0
+
+
+# ---------------------------------------------------------------- 1.4 citation collector (T8.4)
+
+citations = _load("scripts/peer_review/citations.py", "peer_review_citations")
+
+
+@pytest.fixture
+def cit_file(tmp_path: Path) -> Path:
+    f = tmp_path / "citations.yaml"
+    write_yaml(f, citations_doc())
+    return f
+
+
+def _fake_sources(monkeypatch, **fns):
+    monkeypatch.setattr(citations, "SOURCES", dict(fns))
+    monkeypatch.setattr(citations.time, "sleep", lambda s: None)
+
+
+def test_collect_a_raising_source_is_not_read_and_exits_0(monkeypatch, cit_file):
+    def boom(doi, session):
+        raise RuntimeError("network down")
+
+    _fake_sources(monkeypatch, openalex=lambda doi, session: (2, "https://api.openalex.org/x"), datacite=boom)
+    out: list[str] = []
+    code = citations.main(["collect", "--month", "2026-12", "--file", str(cit_file),
+                           "--now", "2026-12-31T23:00:00Z"], out=out.append)
+    assert code == 0
+    e = yaml.safe_load(cit_file.read_text())["entries"][0]
+    by = {s["source"]: s for s in e["sources"]}
+    assert by["datacite"]["count"] == "not read"
+    assert by["openalex"]["count"] == 2 * len(PAPER_DOIS)
+    assert by["datacite"]["verify_url"].startswith("https://")
+    assert e["month"] == "2026-12" and e["paper"] == "perturb-seq"
+
+
+def test_collect_dry_run_prints_without_writing(monkeypatch, cit_file):
+    _fake_sources(monkeypatch, openalex=lambda doi, session: (1, "https://api.openalex.org/x"))
+    before = cit_file.read_text()
+    out: list[str] = []
+    code = citations.main(["collect", "--month", "2026-12", "--file", str(cit_file), "--dry-run"],
+                          out=out.append)
+    assert code == 0 and cit_file.read_text() == before
+    assert any("openalex" in ln for ln in out)
+
+
+def test_collect_retries_at_most_three_times(monkeypatch, cit_file):
+    calls = []
+
+    def flaky(doi, session):
+        calls.append(doi)
+        raise citations.Retryable("429")
+
+    _fake_sources(monkeypatch, semantic_scholar=flaky)
+    citations.main(["collect", "--month", "2026-12", "--file", str(cit_file), "--dry-run"], out=lambda s: None)
+    assert len(calls) == 3  # gives up on the first DOI after three tries; the source is not read
+
+
+def test_collect_a_doi_unknown_to_a_source_counts_zero_but_all_unknown_is_not_read(monkeypatch, cit_file):
+    _fake_sources(monkeypatch, crossref=lambda doi, session: None)
+    out: list[str] = []
+    citations.main(["collect", "--month", "2026-12", "--file", str(cit_file), "--now", "2026-12-31T23:00:00Z"],
+                   out=out.append)
+    s = yaml.safe_load(cit_file.read_text())["entries"][0]["sources"][0]
+    assert s["count"] == "not read"
+
+
+def test_collect_refuses_a_second_entry_for_the_month(monkeypatch, cit_file):
+    _fake_sources(monkeypatch, openalex=lambda doi, session: (1, "https://api.openalex.org/x"))
+    args = ["collect", "--month", "2026-12", "--file", str(cit_file), "--now", "2026-12-31T23:00:00Z"]
+    assert citations.main(args, out=lambda s: None) == 0
+    assert citations.main(args, out=lambda s: None) == 1
+
+
+def test_collect_google_scholar_is_not_read_without_a_capture(monkeypatch, cit_file):
+    _fake_sources(monkeypatch)
+    citations.main(["collect", "--month", "2026-12", "--file", str(cit_file), "--now", "2026-12-31T23:00:00Z"],
+                   out=lambda s: None)
+    by = {s["source"]: s for s in yaml.safe_load(cit_file.read_text())["entries"][0]["sources"]}
+    assert by["google_scholar"]["count"] == "not read"
