@@ -260,3 +260,11 @@ changes:
   commit: 37aea11ac6108e0b724c9e84359a52d6aff9ad33
   before: held-out error used with no statement that the agents see it
   after: held-out defined once as held out from the trained model only; the agents see the error from round 1
+- id: CH29
+  finding: F29
+  location: paper.tex Contribution 1; sec:metrics TDI sentence; Conclusion
+  files:
+  - paper/paper.tex
+  commit: 0170ab36203254275719d844194196dc2f681f35
+  before: four observables (five listed); the four signals; four features
+  after: five trace metrics (ACE, CSD, dC, dACE, WFR), four of which (all but dACE) enter the TDI

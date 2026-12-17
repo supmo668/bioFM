@@ -206,7 +206,7 @@
 - **Finding:** The difficulty proxy is called 'held-out error' throughout, but the evaluation genes are chosen using the held-out cells and from round 1 every agent is shown the previous round's held-out MSD and adjusts on it, so the final-round MSD is not held out from the AGENTS. 'Held-out' understates the leakage the central caveat depends on.
 - **Proposed fix:** Call it 'test-perturbation error' and state once that agents see this error from round 1, so 'held-out' means held out from the trained model, not from the agents.
 
-### F29 (minor, open)
+### F29 (minor, fixed)
 
 - **Location:** paper.tex l.165-171 (Contribution 1 'four observables'), l.335 ('three convergence signals'), l.355-360, l.873-876
 - **Finding:** The count/membership of metrics shifts: Contribution 1 says 'four observables' but lists five symbols (ACE, CSD, DeltaC, DeltaACE, WFR); S3.3 has 'three convergence signals'; the TDI combines 'four signals' (ACE, CSD, DeltaC, WFR, no DeltaACE); the Conclusion lists four features.
