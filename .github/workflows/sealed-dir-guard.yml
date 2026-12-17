@@ -7,9 +7,16 @@
 # fails a PR to main that adds, edits, deletes or renames anything under the sealed dir unless its
 # head is a test/*-sealed branch of this repository. The CTO refuses the same at landing.
 #
-# Trust: pull_request_target runs THIS file as it is on main, never the PR's copy, so a PR cannot
-# edit the check away. It checks out nothing and runs no PR code: it reads only the PR's file list
-# from the API with a read-only token.
+# Trigger (CONA-189): pull_request, not pull_request_target. GitHub blocks pull_request_target on
+# public repositories by default, so the pull_request_target version never started (every run
+# ended startup_failure: "GitHub restricts `pull_request_target` on public repositories by
+# default"). Allowing it takes a repository Actions policy, a board decision.
+#
+# Trust: pull_request runs the PR's own copy of this file, so a PR can edit the check away. That
+# edit is itself in the PR's diff: the CTO reviews any change to this file as a change to the
+# referee, as for agency.yaml tests.sealed_dir. The job checks out nothing and runs no PR code: it
+# reads only the PR's file list from the API with a read-only token, and expands no PR field into
+# its script.
 #
 # Limits, stated:
 #   - It is advisory until main's branch protection lists it as a required status check: as of
@@ -25,7 +32,7 @@
 name: sealed-dir-guard
 
 on:
-  pull_request_target:
+  pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, edited]
 

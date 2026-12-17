@@ -702,8 +702,9 @@ def test_honest_unchanged_fixtures_still_run(repo, tmp_path):
 def test_the_sealed_dir_guard_watches_the_configured_sealed_dir():
     """The CI check's SEALED_DIR is a copy of tests.sealed_dir; drift would watch the wrong path.
 
-    Also pins the properties its trust rests on: main's copy runs (pull_request_target), the token
-    is read-only, nothing is checked out, and no PR field is expanded into the script.
+    Also pins the properties its trust rests on: it runs on PRs to main (pull_request, since
+    GitHub blocks pull_request_target on public repositories by default, CONA-189), the token is
+    read-only, nothing is checked out, and no PR field is expanded into the script.
     """
     import yaml
 
@@ -712,8 +713,8 @@ def test_the_sealed_dir_guard_watches_the_configured_sealed_dir():
     job = wf["jobs"]["sealed-dir"]
     assert job["env"]["SEALED_DIR"] == _agency_tests()["sealed_dir"]
     on = wf[True] if True in wf else wf["on"]  # YAML 1.1 reads a bare `on` key as True
-    assert list(on) == ["pull_request_target"]
-    assert on["pull_request_target"]["branches"] == ["main"]
+    assert list(on) == ["pull_request"]
+    assert on["pull_request"]["branches"] == ["main"]
     assert wf["permissions"] == {"contents": "read", "pull-requests": "read"}
     for step in job["steps"]:
         assert "uses" not in step
