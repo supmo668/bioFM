@@ -312,9 +312,9 @@ tests:
   referee_command_lung-on-chipsim: "export GIT_NO_REPLACE_OBJECTS=1 && git fetch -q origin refs/heads/test/lung-on-chipsim-preprint-sealed && git show FETCH_HEAD:tests/sealed/lung-on-chipsim-preprint/_referee/sealed_suite_results.sh | sh -s -- FETCH_HEAD"
   # perturb-seq-eval (CONA-170, 2026-12-17): the perturb-seq-peer-review sealed suite (CONA-169). Same
   # pattern as lung-on-chipsim (HACA-498, HACA-525): the runner is fetched from the sealed branch and piped
-  # from the sealed dir's _referee/, never read from the branch under test; a failed fetch gives no PLAN
-  # or RESULT line, which the referee refuses. It prints `PLAN <n>` and one `RESULT pass|fail|skip
-  # <category>` per test.
+  # from the suite's _referee/ under the sealed dir, never read from the branch under test; a failed fetch
+  # gives no PLAN or RESULT line, which the referee refuses. It prints `PLAN <n>` and one
+  # `RESULT pass|fail|skip <category>` per test.
   # Interpreter: the runner uses $REFEREE_PYTHON (it must import pytest and yaml; the code under test
   # imports yaml and requests). This line ALWAYS builds the referee's own env with uv and sets
   # REFEREE_PYTHON to it, overriding any inherited value: the caller is the run being refereed, and the
