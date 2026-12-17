@@ -199,5 +199,8 @@ def test_the_line_never_runs_the_runner_when_a_step_fails(rig, failure):
     assert not (rig["log"] / "runner.env").exists()
     assert not [line for line in done.stdout.splitlines() if line.startswith(("PLAN", "RESULT"))]
     if failure == "no-tmpdir":
+        # ${TMPDIR:?} must be what stops the line, not a mktemp refused in / (CONA-170 T1).
+        assert "TMPDIR: parameter null or not set" in done.stdout, done.stdout
+        assert "mktemp" not in done.stdout, done.stdout
         assert not (rig["log"] / "uv.args").exists()
     assert not list(rig["tmpdir"].glob(SCRATCH_GLOB))
