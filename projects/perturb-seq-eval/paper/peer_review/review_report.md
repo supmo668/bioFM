@@ -25,7 +25,7 @@
 
 ## statistics
 
-### F02 (major, open)
+### F02 (major, fixed)
 
 - **Location:** paper/paper.tex abstract l.106-107 ('stated confidence falling further where a larger error was shown'); Discussion l.613-614 ('agents lower their stated confidence more where a larger measured error was put in front of them'); results.tex l.259-263 and l.400-401; and the named-feature prose 'drop'/'confidence-drop'/'convergence' (paper.tex l.97-99, l.589-599, l.873-875)
 - **Finding:** The text reads the passing 1-DeltaC feature as confidence "falling"/"dropping," but in the run confidence mostly ROSE. summary.json H5 standardise_mean.one_minus_delta_c = 0.9232, so mean DeltaC over Adamson = +0.077; per-task (median of 3 seeds) DeltaC is positive for 16/21 Adamson and 10/20 Norman tasks; the Validator rose by +0.302 (Adamson) / +0.279 (Norman). High 1-DeltaC mostly means confidence rose LESS, not that it fell. "Convergence"/"lack of convergence" also misnames the feature, as the Validator's jump shows. The ranking claim itself holds (higher-error tasks show a smaller rise/larger fall), but the word "falling further" mischaracterises the trend.

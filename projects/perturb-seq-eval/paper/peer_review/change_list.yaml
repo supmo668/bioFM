@@ -176,3 +176,15 @@ changes:
   commit: d7a60f5efb48b377b1f80505357db135859d76dd
   before: this observation is exploratory and supports no claim
   after: the two pre-registered tests ... do not meet the one-sided criterion; any reading of that direction is exploratory
+- id: CH21
+  finding: F02
+  location: paper.tex abstract, intro, metrics, discussion, limits, conclusion; results.tex sec:tdi-real and exploratory;
+    experimental_setup.tex par:feedback
+  files:
+  - paper/paper.tex
+  - paper/sections/experimental_setup.tex
+  - paper/sections/results.tex
+  commit: 9c145d07400ff58ee28a3c9f88714715acb0d6d9
+  before: stated confidence falling further / the drop in confidence / confidence-drop / lack of convergence
+  after: the confidence-change feature 1-dC, high where mean confidence rose less or fell; confidence mostly rose (mean
+    1-dC = resHFiveStdMeanDc on Adamson)
