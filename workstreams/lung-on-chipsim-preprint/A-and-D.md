@@ -203,7 +203,8 @@ could plant a forged pass).
   matches the key from the repository root and takes one value; HACA-525 had
   `projects/lung-on-chipsim/tests/sealed`, and CONA-171 moved the suite so that one key covers the
   perturb-seq suite too).
-  `tools/git-push` limits a Test Author push to the sealed branch to that directory; every other
+  `tools/git-push` limits a Test Author push to the sealed branch to the sealed root `tests/sealed`
+  (not to this workstream's directory under it; see "Not closed"); every other
   path there is the trunk's copy as of the last re-sync. So the plugin and the shared conftest the
   referee runs live in `tests/sealed/lung-on-chipsim-preprint/_referee/`, copied by the Test Author
   from the reviewed trunk sources `scripts/referee_plugin.py` and `tests/conftest.py`. On `main`,
@@ -225,6 +226,15 @@ could plant a forged pass).
   - Nothing restricts who pushes a `test/*-sealed` branch; `tools/git-push` limits only what a
     Test Author push contains, and `sealed-dir-guard` trusts the branch name. The CTO checks who
     pushed it.
+  - One sealed root for every workstream (CONA-171): `tools/git-push` and `sealed-dir-guard` allow
+    any `test/*-sealed` head to change any workstream's directory under `tests/sealed/`, so another
+    workstream's sealed branch could change this suite or its `_referee/` runner. The CTO checks
+    at landing that a sealed branch's diff stays in its own workstream's directory. A guard rule
+    tying `test/<ws>-sealed` to `tests/sealed/<ws>/` would close this; it is not built.
+  - Until the CONA-171 step-5 trunk PR deletes it, a stale copy of this suite stays at
+    `projects/lung-on-chipsim/tests/sealed/` on `main`. Nothing reads it, but it is outside the
+    sealed dir: `tools/git-push` and `sealed-dir-guard` no longer guard it, and only the test-seal
+    hook's text match keeps agents from reading it.
   - The test-seal hook lets only the Test Author and the referee read `tests/sealed/`, so no
     reviewer or CTO agent can check that the `_referee/` copies match the reviewed trunk sources
     (from landing 2, the runner too). A blob-hash compare in CI on `test/*-sealed` PRs would close
