@@ -338,12 +338,12 @@ references:
         given-names: "Jonathan S."
     title: "Exploring genetic interaction manifolds constructed from rich single-cell phenotypes"
     year: 2019
-    journal: "Cell"
-    volume: 179
-    issue: 7
-    start: 1541
-    end: 1554
-    doi: "10.1016/j.cell.2019.05.031"
+    journal: "Science"
+    volume: 365
+    issue: 6455
+    start: 786
+    end: 793
+    doi: "10.1126/science.aax4438"
   - type: article
     authors:
       - family-names: "Peidli"
