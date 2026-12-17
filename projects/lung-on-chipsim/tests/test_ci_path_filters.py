@@ -1,8 +1,11 @@
-"""The referee-key pin tests run when agency.yaml alone changes (CONA-179, CONA-184).
+"""The CI path filters run the tests that read a file when that file alone changes (CONA-179, CONA-184).
 
-Both workflows that run a referee-key pin test list agency.yaml in their push and pull_request
-path filters. Dropping it would let a referee-key change land with no check run, silently, so this
-test holds the filters themselves.
+agency.yaml: the chipsim suite's referee-key pin (test_referee_runner.py) reads it, and
+perturb-seq-eval-tests.yml lists it ahead of the perturb-seq-eval pin that CONA-170 brings.
+The workflows the chipsim suite reads: the sealed-dir guard's trust properties and this file's own
+checks run only in chipsim-m1-inputs, so its filters must list those workflows too.
+Dropping any of them would let a change land with no check run, silently, so these tests hold the
+filters themselves.
 """
 
 from __future__ import annotations
