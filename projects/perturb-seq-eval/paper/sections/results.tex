@@ -478,7 +478,6 @@ in the lifecycle sweep, plus \$\resSpendPreflight{} of preflight probes), \$\res
 \$\resSpendTotal{} against a \$\resSpendStopLine{} stop-and-report line and a \$\resKillLine{}
 kill line. Neither line was reached (recorded stop reason: \resStopReasonNone).
 
-After the experiment, on \resRROneDate, the record of where the LLM API key was stored (no secret
-value) was removed from \resRROneFileCount{} run files, the run manifest among them, because it
-supports no claim. The manifest's SHA-256 prefix changed from \resManifestShaSuperseded{} to
-\resManifestSha; no result changed (Appendix~\ref{app:rr}).
+After the experiment, on \resRROneDate, the run record was amended to drop a field that
+supports no claim; the manifest's SHA-256 prefix changed from \resManifestShaSuperseded{} to
+\resManifestSha, and no result changed (Appendix~\ref{app:rr}).

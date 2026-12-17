@@ -799,87 +799,11 @@ than two live models (each model is probed with every role's JSON schema), if a
 pool is smaller than its requested count (the draw is topped up or trimmed to the
 per-pool total), or if a target gene cannot be resolved.
 
-\paragraph{Where each provenance element lives.} The provenance record
-consists of the following artifacts; all paths are relative to the
-project directory unless stated.
-\begin{center}
-\small
-\begin{tabular}{p{0.38\linewidth}p{0.54\linewidth}}
-\toprule
-Element & Artifact \\
-\midrule
-git SHA and dirty flag & \texttt{git\_sha}, \texttt{git\_dirty} in the first record of
-  \texttt{trainer\_runs.jsonl} and \texttt{lifecycle\_runs.jsonl}, and in
-  \texttt{provenance.json} \\
-resolved entrypoint kwargs & \texttt{entrypoint\_kwargs} in the same records;
-  copy in \texttt{configs/runs/<run\_id>.json} \\
-resolved library versions & \texttt{lib\_versions} (versions imported at run
-  time, not constraint strings) \\
-dataset digests & \texttt{datasets} (path, SHA-256, cell and gene counts per
-  file) \\
-task plan & \texttt{tasks} (resolved lists, strata, eligible-pool sizes) \\
-label contract & per-dataset \texttt{label\_contract} and
-  \texttt{tasks\_excluded} (label and reason) \\
-HVG mode & \texttt{hvg\_selection} (train-only; per-task HVG counts) \\
-LLM pool & \texttt{llm\_pool} (roster) and \texttt{llm\_roster\_liveness} (per model: probe date, verdict, per-role result) \\
-serving model per step & \texttt{model\_id} and \texttt{source} on every
-  lifecycle step in \texttt{lifecycle\_runs.jsonl} \\
-run outcome & \texttt{status}, \texttt{cost\_usd\_actual},
-  \texttt{gpu\_seconds}, counts in \texttt{provenance.json} \\
-hypotheses and analysis plan & \texttt{paper/PREREGISTRATION.md}, at the
-  revision named by \texttt{git\_sha} \\
-known defects outside the sweep path & repository file
-  \path{workstreams/perturb-seq-eval/deferred-findings.md} \\
-\bottomrule
-\end{tabular}
-\end{center}
-\begin{sloppypar}
-The run files of this release (v0.6.0) are written to \path{artifacts/v0.6.0/}: run
-\texttt{\resRunId} at \texttt{git\_sha} \resGitSha{} (\texttt{git\_dirty}
-\resGitDirty), \texttt{prereg\_version} \resPreregVersion; \texttt{summary.json} carries the
-pre-registration pin copied from the first record. The run manifest
-\path{configs/runs/}\texttt{\resRunId}\path{.json} has SHA-256 prefix \resManifestSha{}
-since the first run-record amendment of \resRROneDate{} (superseded prefix
-\resManifestShaSuperseded; Appendix~\ref{app:rr}); every file's SHA-256 before and after the
-run-record amendments is in \path{paper/data/run_record_amendments.json}. The
-cache namespace and output directory of an earlier aborted attempt were archived
-with SHA-256 manifests (prefixes \resArchiveShaCache{} and
-\resArchiveShaOutputs), never deleted. Every estimator of \S\ref{sec:results} is
-implemented in \path{src/perturb_eval/experiments/preregistered.py} and called from
-\texttt{analyse\_v05\_run}; bootstrap resampling uses
-\texttt{numpy.random.default\_rng(2026)}; the null false-positive rates of the ranking
-criterion come from \path{scripts/local/prereg_null_fwer.py}; and the per-task
-evaluation genes are recorded in \texttt{summary.json} under
-\path{eval_genes_per_task}. The exploratory values of \S\ref{subsec:exploratory} are computed
-by \path{scripts/paper/fill_v060_exploratory.py} and stored in
-\path{paper/data/exploratory_v060.json}, and the two figures are drawn from that file by
-\path{scripts/paper/make_v060_figures.py}. The transformer backbone is \texttt{scgpt\_small} in the
-code.
-
-The experiment's code revision (\resGitSha) and the revision at which v0.6.0 was merged into
-the repository's main branch
-(\resLandSha, pull request~\resLandPR) differ in \resPostRunPathCount{} source files under
-\path{src/} and \path{scripts/modal/} (\path{src/perturb_eval/llm/anthropic_client.py},
-\path{src/perturb_eval/llm/openrouter_client.py},
-\path{src/perturb_eval/experiments/provenance.py},
-\path{src/perturb_eval/experiments/e_v05_real_traces.py},
-\path{src/perturb_eval/agentic_lifecycle/architect_dispatch.py},
-\path{scripts/modal/app_v05.py}), in code paths the run did not reach: a served-model
-mismatch now aborts without failover, ``replay'' is a finalisable status, a recorded
-mismatch withdraws the analyser's licence, and docstrings and one recorded-reason
-string changed. The run recorded \resServedMismatch{} mismatches, \resNFailover{}
-failovers and replay flag \resReplay. The analyser at the merged revision adds one key,
-\path{served_mismatch_count}, equal to \resServedMismatch; re-run on the committed run
-files, it reproduces every committed value of \texttt{summary.json}.
-This holds on Python 3.12: Python 3.12 made the built-in \texttt{sum()} over floats
-compensated, and before Python 3.12 the backbone entropy (stated and executed, which coincide
-here; five keys of \texttt{summary.json}) comes out one unit in the last place higher. The
-run itself ran on Python \resRunPython, and \texttt{provenance.json} records that higher
-value. No reported figure or criterion outcome changes.
-Across numpy and BLAS builds, two keys are reproduced to within four units in the last place
-rather than exactly: the cross-dataset ridge weight on $1-\Delta C$ and the transferred index
-on each Norman task. Every reported value is identical.
-\end{sloppypar}
+\paragraph{Run identity.} The run files are in \path{artifacts/v0.6.0/}: run
+\texttt{\resRunId} at code revision \resGitSha. Re-running the released analyser on them
+reproduces every reported value. Appendix~\ref{app:repro} lists where each provenance element
+lives, the run's manifests and archives, how the run's code revision differs from the merged
+one, and the numerical conditions of the reproduction.
 
 \paragraph{Pipeline.}
 \begin{sloppypar}
@@ -967,5 +891,87 @@ proposal, critique and voting.
 \normalsize
 \appendix
 \input{sections/corrections}
+
+\section{Run record and reproduction details}\label{app:repro}
+
+\paragraph{Where each provenance element lives.} The provenance record
+consists of the following artifacts; all paths are relative to the
+project directory unless stated.
+\begin{center}
+\small
+\begin{tabular}{p{0.38\linewidth}p{0.54\linewidth}}
+\toprule
+Element & Artifact \\
+\midrule
+git SHA and dirty flag & \texttt{git\_sha}, \texttt{git\_dirty} in the first record of
+  \texttt{trainer\_runs.jsonl} and \texttt{lifecycle\_runs.jsonl}, and in
+  \texttt{provenance.json} \\
+resolved entrypoint kwargs & \texttt{entrypoint\_kwargs} in the same records;
+  copy in \texttt{configs/runs/<run\_id>.json} \\
+resolved library versions & \texttt{lib\_versions} (versions imported at run
+  time, not constraint strings) \\
+dataset digests & \texttt{datasets} (path, SHA-256, cell and gene counts per
+  file) \\
+task plan & \texttt{tasks} (resolved lists, strata, eligible-pool sizes) \\
+label contract & per-dataset \texttt{label\_contract} and
+  \texttt{tasks\_excluded} (label and reason) \\
+HVG mode & \texttt{hvg\_selection} (train-only; per-task HVG counts) \\
+LLM pool & \texttt{llm\_pool} (roster) and \texttt{llm\_roster\_liveness} (per model: probe date, verdict, per-role result) \\
+serving model per step & \texttt{model\_id} and \texttt{source} on every
+  lifecycle step in \texttt{lifecycle\_runs.jsonl} \\
+run outcome & \texttt{status}, \texttt{cost\_usd\_actual},
+  \texttt{gpu\_seconds}, counts in \texttt{provenance.json} \\
+hypotheses and analysis plan & \texttt{paper/PREREGISTRATION.md}, at the
+  revision named by \texttt{git\_sha} \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{sloppypar}
+The run files of this release (v0.6.0) are written to \path{artifacts/v0.6.0/}: run
+\texttt{\resRunId} at \texttt{git\_sha} \resGitSha{} (\texttt{git\_dirty}
+\resGitDirty), \texttt{prereg\_version} \resPreregVersion; \texttt{summary.json} carries the
+pre-registration pin copied from the first record. The run manifest
+\path{configs/runs/}\texttt{\resRunId}\path{.json} has SHA-256 prefix \resManifestSha{}
+since the first run-record amendment of \resRROneDate{} (superseded prefix
+\resManifestShaSuperseded; Appendix~\ref{app:rr}); every file's SHA-256 before and after the
+run-record amendments is in \path{paper/data/run_record_amendments.json}. The
+cache namespace and output directory of an earlier aborted attempt were archived
+with SHA-256 manifests (prefixes \resArchiveShaCache{} and
+\resArchiveShaOutputs), never deleted. Every estimator of \S\ref{sec:results} is
+implemented in \path{src/perturb_eval/experiments/preregistered.py} and called from
+\texttt{analyse\_v05\_run}; bootstrap resampling uses
+\texttt{numpy.random.default\_rng(2026)}; the null false-positive rates of the ranking
+criterion come from \path{scripts/local/prereg_null_fwer.py}; and the per-task
+evaluation genes are recorded in \texttt{summary.json} under
+\path{eval_genes_per_task}. The exploratory values of \S\ref{subsec:exploratory} are computed
+by \path{scripts/paper/fill_v060_exploratory.py} and stored in
+\path{paper/data/exploratory_v060.json}, and the two figures are drawn from that file by
+\path{scripts/paper/make_v060_figures.py}. The transformer backbone is \texttt{scgpt\_small} in the
+code.
+
+The experiment's code revision (\resGitSha) and the revision at which v0.6.0 was merged into
+the repository's main branch
+(\resLandSha, pull request~\resLandPR) differ in \resPostRunPathCount{} source files under
+\path{src/} and \path{scripts/modal/} (\path{src/perturb_eval/llm/anthropic_client.py},
+\path{src/perturb_eval/llm/openrouter_client.py},
+\path{src/perturb_eval/experiments/provenance.py},
+\path{src/perturb_eval/experiments/e_v05_real_traces.py},
+\path{src/perturb_eval/agentic_lifecycle/architect_dispatch.py},
+\path{scripts/modal/app_v05.py}), in code paths the run did not reach: a served-model
+mismatch now aborts without failover, ``replay'' is a finalisable status, a recorded
+mismatch withdraws the analyser's licence, and docstrings and one recorded-reason
+string changed. The run recorded \resServedMismatch{} mismatches, \resNFailover{}
+failovers and replay flag \resReplay. The analyser at the merged revision adds one key,
+\path{served_mismatch_count}, equal to \resServedMismatch; re-run on the committed run
+files, it reproduces every committed value of \texttt{summary.json}.
+This holds on Python 3.12: Python 3.12 made the built-in \texttt{sum()} over floats
+compensated, and before Python 3.12 the backbone entropy (stated and executed, which coincide
+here; five keys of \texttt{summary.json}) comes out one unit in the last place higher. The
+run itself ran on Python \resRunPython, and \texttt{provenance.json} records that higher
+value. No reported figure or criterion outcome changes.
+Across numpy and BLAS builds, two keys are reproduced to within four units in the last place
+rather than exactly: the cross-dataset ridge weight on $1-\Delta C$ and the transferred index
+on each Norman task. Every reported value is identical.
+\end{sloppypar}
 
 \end{document}
