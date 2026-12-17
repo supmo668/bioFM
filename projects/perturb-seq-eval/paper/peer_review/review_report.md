@@ -176,7 +176,7 @@
 - **Finding:** The headline is a tally that can mislead: abstract and conclusion lead with "four of the five pre-registered hypotheses are supported and the cross-dataset transfer hypothesis is not; every hypothesis could be evaluated," although (results.tex l.25-29) two of the four are oracle feasibility checks, one checks a design lever, and the one supported hypothesis bearing on the title is read as reactive. A reader who stops at "four of five" takes away the opposite of the conclusion.
 - **Proposed fix:** Lead with the answer to the title question (round-0 confidence does not rank by error; the ranking criterion is met only by post-feedback change; the composite does not transfer), then give the 4/5 tally split into its three kinds.
 
-### F24 (minor, open)
+### F24 (minor, fixed)
 
 - **Location:** paper/paper.tex abstract l.60-118 (esp. l.76-90)
 - **Finding:** The abstract runs ~600 words and one sentence lists five hypotheses as nested clauses with parentheticals, while operational details (invalid-run rule, served-model assertion, digests, v0.5.0 supersession) crowd out the result; the opening 'spends test-time compute (computation at inference) uniformly across tasks as operated here' is awkward.

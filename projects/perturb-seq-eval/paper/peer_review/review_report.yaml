@@ -526,7 +526,9 @@ findings:
     here' is awkward.
   proposed_fix: Cut to ~250 words in the order question, testbed, design, answer, caveat; move provenance/fallback/served-model/v0.5.0
     to the body.
-  status: open
+  status: fixed
+  change_ids:
+  - CH24
   needs_new_experiment_or_locked_change: false
   verdict: partly
   verifier_note: The abstract is confirmed long and dense (l.60-118, one sentence spanning l.76-90 with nested 'that

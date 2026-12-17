@@ -208,3 +208,12 @@ changes:
   before: 'We find that \resGateSummary. / The test gives this answer: \resGateSummary.'
   after: the answer to the title question first, then 'As a tally, \resGateSummary' split into feasibility checks, a design-lever
     check and the ranking hypothesis
+- id: CH24
+  finding: F24
+  location: paper.tex abstract; Reproducibility opening paragraph
+  files:
+  - paper/paper.tex
+  commit: dd880b275973799e60819fb6f6762f40ae924ed6
+  before: abstract of about 600 words, one sentence of five nested hypotheses, provenance and v0.5.0 details
+  after: abstract of about 400 words in the order question, testbed, design, answer, caveat; v0.5.0 supersession and invalid-run
+    rule stated at the top of the Reproducibility section
