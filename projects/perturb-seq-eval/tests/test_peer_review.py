@@ -413,3 +413,143 @@ def test_venues_archive_timing_only_before_or_after_for_double_blind(repo):
 def test_all_runs_venues_when_present(repo):
     write_yaml(pr(repo) / "venues.yaml", venues_doc(repo, n=4))
     assert run(repo, "all")[0] == 1
+
+
+# ---------------------------------------------------------------- 1.5 review report (T1.1 to T1.3)
+
+SECTIONS = ["findings_support", "statistics", "limits", "references", "language"]
+MANUSCRIPT = {"version": "0.6.3", "tag": "v0.6.3", "doi": "10.5281/zenodo.24519260"}
+
+
+def finding(i: int, section: str, **over) -> dict:
+    f = {
+        "id": f"F{i:02d}",
+        "section": section,
+        "location": "sec. 4.2, para 3",
+        "severity": "minor",
+        "finding": "unclear",
+        "proposed_fix": "reword",
+        "status": "open",
+    }
+    f.update(over)
+    return f
+
+
+def report(**over) -> dict:
+    d = {
+        "manuscript": dict(MANUSCRIPT),
+        "sections": list(SECTIONS),
+        "findings": [finding(i + 1, s) for i, s in enumerate(SECTIONS)],
+    }
+    d.update(over)
+    return d
+
+
+def run_review(repo: Path, doc: dict, changes: dict | None = None) -> tuple[int, list[str]]:
+    write_yaml(pr(repo) / "review_report.yaml", doc)
+    if changes is not None:
+        write_yaml(pr(repo) / "change_list.yaml", changes)
+    return run(repo, "review")
+
+
+def test_review_complete_report_passes(repo):
+    code, lines = run_review(repo, report())
+    assert code == 0, lines
+
+
+def test_review_missing_section_fails(repo):
+    d = report(sections=SECTIONS[:4])
+    code, lines = run_review(repo, d)
+    assert code == 1 and any("language" in ln for ln in lines), lines
+
+
+def test_review_section_without_findings_fails_unless_none_found(repo):
+    d = report()
+    d["findings"] = [f for f in d["findings"] if f["section"] != "references"]
+    code, lines = run_review(repo, d)
+    assert code == 1 and any("references" in ln for ln in lines), lines
+    d["none_found"] = ["references"]
+    assert run_review(repo, d)[0] == 0
+
+
+@pytest.mark.parametrize("severity", ["critical", "", None])
+def test_review_bad_severity_fails(repo, severity):
+    d = report()
+    d["findings"][0]["severity"] = severity
+    assert run_review(repo, d)[0] == 1
+
+
+@pytest.mark.parametrize("field", ["location", "proposed_fix", "finding"])
+def test_review_finding_needs_location_fix_and_text(repo, field):
+    d = report()
+    d["findings"][1][field] = ""
+    assert run_review(repo, d)[0] == 1
+
+
+@pytest.mark.parametrize("bad_id", ["F1", "X01", "F01"])
+def test_review_ids_are_f_two_digits_and_unique(repo, bad_id):
+    d = report()
+    d["findings"][1]["id"] = bad_id  # F01 duplicates the first finding
+    assert run_review(repo, d)[0] == 1
+
+
+def test_review_out_of_scope_needs_a_ticket(repo):
+    d = report()
+    d["findings"][0]["status"] = "out_of_scope"
+    code, lines = run_review(repo, d)
+    assert code == 1 and any("ticket" in ln for ln in lines), lines
+    d["findings"][0]["ticket"] = "CONA-170"
+    assert run_review(repo, d)[0] == 0
+
+
+def test_review_a_finding_needing_an_experiment_must_be_out_of_scope(repo):
+    d = report()
+    d["findings"][0]["needs_new_experiment_or_locked_change"] = True
+    assert run_review(repo, d)[0] == 1
+    d["findings"][0].update(status="out_of_scope", ticket="CONA-170")
+    assert run_review(repo, d)[0] == 0
+
+
+def test_review_a_locked_generator_wording_finding_may_be_not_changed(repo):
+    d = report()
+    d["findings"][4].update(
+        needs_new_experiment_or_locked_change=True, status="not_changed",
+        reason="locked generator output",
+    )
+    assert run_review(repo, d)[0] == 0
+
+
+def test_review_change_pointing_at_out_of_scope_finding_fails(repo):
+    d = report()
+    d["findings"][0].update(status="out_of_scope", ticket="CONA-170")
+    changes = {"base": "v0.6.3", "changes": [{"id": "CH01", "finding": "F01", "location": "x",
+                                              "files": ["paper/paper.tex"], "commit": "abc1234"}]}
+    code, lines = run_review(repo, d, changes)
+    assert code == 1 and any("CH01" in ln for ln in lines), lines
+
+
+def test_review_fixed_needs_change_ids_and_not_changed_needs_reason(repo):
+    d = report()
+    d["findings"][0]["status"] = "fixed"
+    assert run_review(repo, d)[0] == 1
+    d = report()
+    d["findings"][0]["status"] = "not_changed"
+    assert run_review(repo, d)[0] == 1
+
+
+def test_review_blocking_not_changed_needs_an_existing_accepted_row_or_stopped(repo):
+    d = report()
+    d["findings"][0].update(severity="blocking", status="not_changed", reason="r")
+    assert run_review(repo, d)[0] == 1
+    d["findings"][0]["accepted_row"] = 99
+    assert run_review(repo, d)[0] == 1
+    d["findings"][0]["accepted_row"] = 14
+    assert run_review(repo, d)[0] == 0
+    del d["findings"][0]["accepted_row"]
+    d["findings"][0]["stopped"] = {"card": "K2", "raised": "2027-01-01", "since": "2027-01-15"}
+    assert run_review(repo, d)[0] == 0
+
+
+def test_review_manuscript_must_be_the_perturb_seq_paper(repo):
+    d = report(manuscript={"version": "1.0", "tag": "x", "doi": "10.1101/caltech.2026"})
+    assert run_review(repo, d)[0] == 1
