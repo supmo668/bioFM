@@ -815,6 +815,18 @@ venue_addendum:
     editorial policies page (the acceptance criteria page discusses the same two questions at length). The rules are
     the submission rules the review must know. A criterion with findings lists the findings of this report that
     answer it; none_found means the review found no defect against it, with the reason.
+  # Pages quoted by a note or a finding but not the source of a criterion: each with the sentences quoted from it.
+  captures:
+  - url: https://jmlr.org/tmlr/acceptance-criteria.html
+    captured_at: "2026-12-17T09:54:17Z"
+    file: evidence/tmlr/acceptance_criteria-2026-12-17.html
+    sha256: 14acb90e1530e6f318164e6f6e1ac2d954a8fba7f65ac58a7dca125bbebf8be7
+    quoted_by: [EC2, F43]
+    quotes:
+    - there is something to be learned by some researchers in their area
+    - novelty of the studied method is not a necessary criterion for acceptance in TMLR
+    - If a paper fully is AI generated with little or no human involvement, then at least with current AI systems,
+      it is unlikely to meet this criterion.
   criteria:
   - id: EC1
     kind: criterion

@@ -2137,3 +2137,33 @@ def test_p2_venue_addendum_quotes_its_captures_and_names_real_findings():
     for f in ids.values():  # a finding the addendum added points back at its criterion
         for crit in f.get("venue_criteria") or []:
             assert f["id"] in next(c for c in add["criteria"] if c["id"] == crit)["findings"]
+
+
+def _capture_records(node):
+    """Every capture record ({url, file, sha256, ...}) anywhere in a YAML document."""
+    if isinstance(node, dict):
+        if {"url", "file", "sha256"} <= node.keys():
+            yield node
+        for v in node.values():
+            yield from _capture_records(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from _capture_records(v)
+
+
+def test_p2_every_tmlr_capture_is_recorded_and_its_quotes_are_in_it():
+    """QG Q2: a committed capture has a record (url, time, sha256), and the addendum's
+    other captures hold the sentences their `quoted_by` entries quote."""
+    docs = [
+        yaml.safe_load((REAL_PR / f).read_text()) for f in ("venues.yaml", "review_report.yaml")
+    ]
+    recorded = {c["file"] for d in docs for c in _capture_records(d)}
+    on_disk = {f"evidence/tmlr/{p.name}" for p in (REAL_PR / "evidence" / "tmlr").iterdir()}
+    assert on_disk <= recorded, sorted(on_disk - recorded)
+    add = docs[1]["venue_addendum"]
+    domains = next(v for v in docs[0]["shortlist"] if v["slug"] == add["venue"])["domains"]
+    for cap in add["captures"]:
+        assert check.check_capture(_real_ctx(), cap, cap["file"], domains) == []
+        page = _page_text(REAL_PR / cap["file"])
+        for q in cap["quotes"]:
+            assert re.sub(r"\s+", " ", q).strip() in page, q
