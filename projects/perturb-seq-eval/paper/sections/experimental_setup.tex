@@ -176,11 +176,11 @@ stated in the pre-registration or in the versions of this paper archived before 
 governs how the ranking result is read (\S\ref{sec:tdi-real}, \S\ref{sec:limits}).
 
 \paragraph{Large language model condition.} The agents are large language models (LLMs),
-served through the Anthropic Messages API by a pinned roster adopted before data collection
-(Table~\ref{tab:amendments}): Claude Haiku 4.5 (\resRosterHaiku) for DataCurator, Literature,
+served through the Anthropic Messages API from a fixed list of model versions (the
+\emph{roster}) adopted before data collection (Table~\ref{tab:amendments}): Claude Haiku 4.5 (\resRosterHaiku) for DataCurator, Literature,
 Architect and Trainer, and Claude Sonnet 5.5 (\resRosterSonnet) for the Validator,
-so the judge sits on a different tier from the roles it judges. Each role fails over to the
-other model. Every reply is constrained to the role's JSON schema by structured outputs, and
+so the judge is a larger model of the same family than the roles it judges. If a role's
+model fails, the call is retried on the other model of the roster (a \emph{failover}). Every reply is constrained to the role's JSON schema by structured outputs, and
 numeric ranges are enforced by the role schema after parsing, never clamped. The two free-form
 maps in the Literature and Validator schemas are sent as arrays of key--value pairs and rebuilt after
 parsing. Every prompt states the dataset and its modality. As recorded, extended thinking was \resThinkingHaiku{} for Haiku 4.5 and
@@ -194,23 +194,26 @@ ceiling, with both calls billed, and a second such stop is treated like a fallba
 run, the calls that reached their ceiling (\resStopMaxTokens{} of \resNCalls) were each retried
 once at twice the ceiling and then ended normally, as did the other \resStopEndTurn.
 
-Every call records why it stopped, the requested and the served model, which are asserted
-equal (a mismatch is treated like a fallback, with no failover), and its token usage. A
+Every call records why it stopped, the requested and the served model, and its token usage;
+we check that the API served the requested model, and a mismatch is treated like a fallback,
+with no failover. A
 refusal aborts the experiment, as does an authentication, payment, permission or not-found error
 (HTTP status 401, 402, 403 or 404), and no request asks the API for a server-side fallback model.
 Before any spend, the preflight check probes both roster models with every role's schema and
-records, in the provenance record, which model--role pairs answered (the liveness table). Each lifecycle step is labelled as coming from the LLM or
+records, in the provenance record, which model--role pairs answered (the table of live
+pairs). Each lifecycle step is labelled as coming from the LLM or
 from the rule-based fallback, together with the model that served it; a run with any fallback
 step is invalid, and the pre-registered run starts on an empty LLM cache, specific to its
 version, so that no reply is replayed (\resCacheStart{} cache entries at the start and
 \resCacheHits{} hits). Each task runs the lifecycle with three seeds, and the seed is passed to
 the trainer and into the LLM cache key. Every call in this experiment was served by its role's pinned
 model, with \resNFailover{} failovers; all \resRoleCallsValidator{} Validator calls were served
-by \resRoleServedValidator. The preflight liveness table recorded \resLivenessOkPairs{} of
+by \resRoleServedValidator. The preflight check recorded \resLivenessOkPairs{} of
 \resLivenessTotalPairs{} model--role probes as live. The pre-registration requires two caveats
 to be stated here; both are taken up in \S\ref{sec:limits}. Every role runs on a
-single model family, so nothing here supports a cross-family claim; and the judge is same-family on a
-different tier, which is reported, not a remedy.
+single model family, so nothing here supports a cross-family claim; and the judge is of the same
+family as the roles it judges, so a same-family bias of the judge is possible and not ruled
+out by its being a larger model.
 
 \paragraph{What the lifecycle trace records.} Each step records its role, round, proposal, LLM
 confidence, source (LLM or fallback), serving model, reason for stopping and served model;
@@ -223,15 +226,16 @@ confidence-derived quantities (\S\ref{sec:tdi-real}).
 \subsection{Compute}\label{subsec:compute}
 
 The preflight check, the trainer sweep and the lifecycle sweep run in one process in a single
-container with one NVIDIA A100 GPU (40\,GB) on the Modal cloud platform. Spend is measured as GPU wall-clock time plus LLM usage at the pinned list prices
-plus the spend carried in from an aborted earlier attempt and the dry run. It is held against
-pre-registered lines of \$\resSpendStopLine{} (stop and report) and \$\resKillLine{} (kill)
-under a \$\resCeilingLine{} ceiling; the lines are limits, not the spend. Every trainer fit
+container with one NVIDIA A100 GPU (40\,GB) on the Modal cloud platform. Spend is measured as GPU wall-clock time plus LLM usage at the list prices fixed in
+advance, plus what an aborted earlier attempt and the dry run had already spent. It is held
+against pre-registered budget thresholds: at \$\resSpendStopLine{} the experiment stops and
+reports, at \$\resKillLine{} it is ended, and \$\resCeilingLine{} is the ceiling; these are
+limits, not the spend. Every trainer fit
 and every run is appended atomically to the trainer or the lifecycle record file, whose first
 record is the experiment's provenance record. Actual spend was \$\resSpendLLM{} on LLM calls, \$\resSpendGPU{} on
-GPU time (\resGPUHours{} A100-hours) and \$\resSpendPrior{} carried in, a total of
+GPU time (\resGPUHours{} A100-hours) and \$\resSpendPrior{} spent earlier, a total of
 \$\resSpendTotal, and neither line was reached. The pre-registered projection, made with the
-spend lines before data collection (Table~\ref{tab:amendments}), was \$\resProjTotal{} in total:
+budget thresholds before data collection (Table~\ref{tab:amendments}), was \$\resProjTotal{} in total:
 \$\resProjLLM{} for LLM calls and \$\resProjGPU{} for GPU time, at \resProjLatency{}\,s of LLM
-latency per round while the GPU is held, plus the \$\resSpendPrior{} carried in. The LLM and GPU
+latency per round while the GPU is held, plus the \$\resSpendPrior{} spent earlier. The LLM and GPU
 components both came in above the projection, within the stop line.

@@ -468,15 +468,16 @@ and \resRoleCallsTrainer{} calls respectively), and the Validator by Claude Sonn
 (\resRoleCallsValidator{} calls), with \resNFailover{} failovers. Prices, in US dollars per
 million input and output tokens, were \resPriceHaikuIn{} and \resPriceHaikuOut{} for Haiku and
 \resPriceSonnetIn{} and \resPriceSonnetOut{} for Sonnet, with cache reads and writes at the
-pinned multipliers. The preflight check found \resLivenessOkPairs{} of \resLivenessTotalPairs{}
+provider's fixed multipliers. The preflight check found \resLivenessOkPairs{} of \resLivenessTotalPairs{}
 model--role probes live. The trainer sweep wrote \resNTrainerRuns{} records
 (\resNTrainerRecordsPerTask{} per task).
 
 Spend was \$\resSpendLLM{} on LLM calls (Haiku \$\resSpendHaiku{} and Sonnet \$\resSpendSonnet{}
 in the lifecycle sweep, plus \$\resSpendPreflight{} of preflight probes), \$\resSpendGPU{} on GPU time
-(\resGPUHours{} A100-hours) and \$\resSpendPrior{} carried in from an earlier attempt at the experiment that was aborted and from the dry run, a total of
-\$\resSpendTotal{} against a \$\resSpendStopLine{} stop-and-report line and a \$\resKillLine{}
-kill line. Neither line was reached (recorded stop reason: \resStopReasonNone).
+(\resGPUHours{} A100-hours) and \$\resSpendPrior{} spent earlier by an attempt at the experiment that was aborted and from the dry run, a total of
+\$\resSpendTotal{} against two pre-registered budget thresholds (spend lines): \$\resSpendStopLine{}, at which
+the experiment would stop and report, and \$\resKillLine{}, at which it would be ended.
+Neither line was reached (recorded stop reason: \resStopReasonNone).
 
 After the experiment, on \resRROneDate, the run record was amended to drop a field that
 supports no claim; the manifest's SHA-256 prefix changed from \resManifestShaSuperseded{} to
