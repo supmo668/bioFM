@@ -529,6 +529,7 @@ findings:
   status: fixed
   change_ids:
   - CH24
+  - CH32
   needs_new_experiment_or_locked_change: false
   verdict: partly
   verifier_note: The abstract is confirmed long and dense (l.60-118, one sentence spanning l.76-90 with nested 'that

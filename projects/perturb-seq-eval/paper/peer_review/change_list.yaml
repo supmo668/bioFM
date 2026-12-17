@@ -289,3 +289,13 @@ changes:
     bookkeeping in results; internal tracker path
   after: 'sec:reproducibility: supersession, one command, preflight, run identity; details in appendix app:repro; tracker
     path dropped; results says only that a field supporting no claim was dropped'
+- id: CH32
+  finding: F24
+  location: paper.tex abstract (opening and roster sentences); publish.yml description; CITATION.cff abstract
+  files:
+  - CITATION.cff
+  - paper/paper.tex
+  - publish.yml
+  commit: fe9f9ea94ccaf63b1c651f754a40e236770970b3
+  before: shorter abstract without the roster sentence; deposit descriptions rendered from the 0.6.3 abstract
+  after: roster sentence and 'group-generation' kept in the abstract; both descriptions re-rendered by render_publish_description.py
