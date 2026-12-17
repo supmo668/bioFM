@@ -109,3 +109,12 @@ changes:
   commit: 7fe66d26ee7e12a2ec6b77cbcb61ae864b9ab0ed
   before: no caveat that the H2 CI contains 0.30
   after: 'paragraph: Norman CI contains the criterion, met on the point estimate; limits sentence lists it'
+- id: CH13
+  finding: F07
+  location: results.tex sec:tdi-real, paragraph 'Estimator'
+  files:
+  - paper/sections/results.tex
+  - tests/test_fill_v060_numbers.py
+  commit: 8439ad9727d05417dae5f7cca78fb8b412ba6b75
+  before: only the 2.35-5.84% gate range
+  after: adds per-test 1.07%/1.32% and the exchangeable, no-feedback null clause

@@ -167,7 +167,9 @@ findings:
     pass.
   proposed_fix: Add the per-test rates (1.07%, 1.32%) beside the gate range and the clause that they are computed
     under a permutation null treating tasks as exchangeable and not modelling the error feedback.
-  status: open
+  status: fixed
+  change_ids:
+  - CH13
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: PREREGISTRATION.md l.201-204 gives exactly p=1.32% (n=20) and p=1.07% (n=21); results.tex l.213-214

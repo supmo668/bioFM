@@ -57,7 +57,7 @@
 - **Finding:** H2 is reported "supported (median 0.184)" but its bootstrap CI [0.092,0.395] contains the 0.30 criterion and 45% of Norman tasks lie above it. The paper adds an "interval spans the criterion" caveat for H4 (l.253-257) and H5 but not for H2, where the same situation holds, and the limits paragraph on intervals lists only the ranking and transfer tests.
 - **Proposed fix:** Add after Table tab:headline-msd that the Norman interval [0.092,0.395] contains 0.30 (met on the point estimate, as pre-registered); add H2 to the limitations sentence on intervals.
 
-### F07 (minor, open)
+### F07 (minor, fixed)
 
 - **Location:** paper/sections/results.tex sec:tdi-real, para 'Estimator' l.210-216; PREREGISTRATION.md H4 multiplicity table l.201-204
 - **Finding:** Results quotes the whole-gate null false-positive range (2.35%-5.84%) but not the pre-registered per-test null rates (1.07% at n=21, 1.32% at n=20), nor that these null rates assume tasks are exchangeable with no feedback. Given the disclosed feedback path, the permutation null is not the data-generating alternative to the observed pass.
