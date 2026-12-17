@@ -371,6 +371,22 @@ def test_venues_prior_publication_must_allow(repo, value):
     assert code == 1 and any("prior_publication" in ln for ln in lines), lines
 
 
+def test_venues_unread_blind_counts_but_cannot_be_chosen(repo):
+    d = venues_doc(repo)
+    d["shortlist"][1]["blind"] = "not read"
+    code, lines = run_venues(repo, d)
+    assert code == 0, lines
+    d["chosen"] = {"slug": "v1", "approvals_row": 14, "date": "2026-12-20"}
+    code, lines = run_venues(repo, d)
+    assert code == 1 and any("blind" in ln for ln in lines), lines
+
+
+def test_venues_unknown_blind_value_fails(repo):
+    d = venues_doc(repo)
+    d["shortlist"][1]["blind"] = "triple"
+    assert run_venues(repo, d)[0] == 1
+
+
 def test_venues_prior_publication_needs_a_source_url(repo):
     d = venues_doc(repo)
     d["shortlist"][0]["prior_publication_source"] = "not read"
