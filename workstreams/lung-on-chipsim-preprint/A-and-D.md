@@ -46,9 +46,12 @@ projects/lung-on-chipsim/
 │   ├── tables/adjudication_outcome.tex, evidence_bars.tex   GENERATED                       [U-006]
 │   └── figures/fig_adjudication_outcome.tex, fig_evidence_bars.tex   GENERATED pgfplots     [U-006]
 ├── chipsim/paper/               the package (skeleton committed with this A&D)
-├── scripts/sealed_suite_results.sh, referee_plugin.py   reviewed source of the referee (§8)
-└── tests/sealed/_referee/        plugin + conftest the referee runs; runner from landing 2 (§8)
+└── scripts/sealed_suite_results.sh, referee_plugin.py   reviewed source of the referee (§8)
 ```
+
+The sealed suite is not in the module. It sits at `tests/sealed/lung-on-chipsim-preprint/` from the
+repository root (CONA-171), with `_referee/` under it: the plugin, the conftest and the runner the
+referee runs (§8).
 
 `arxiv.toml` is **not** committed by the skeleton: the packaging workflow triggers on any
 `**/arxiv.toml`, and a paper with no manuscript would turn CI red. U-008 adds it with the
@@ -175,8 +178,8 @@ could plant a forged pass).
 
 - `tools/referee` runs it from the repository root. The runner stages the sealed suite (without
   its `_referee/`), the shared conftest `_referee/tests_conftest.py` and the result plugin
-  `_referee/referee_plugin.py`, all from the sealed commit's `tests/sealed/`, into
-  `<module>/.referee.XXXXXXXX/` (the plugin under a per-run module name), writes its own
+  `_referee/referee_plugin.py`, all from the sealed commit's
+  `tests/sealed/lung-on-chipsim-preprint/`, into `<module>/.referee.XXXXXXXX/` (the plugin under a per-run module name), writes its own
   `pytest.ini`, and runs `uv run --frozen --no-sync pytest` with `--confcutdir` = the stage,
   `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`, and `PYTEST_ADDOPTS` / `PYTEST_PLUGINS` / `PYTHONPATH`
   dropped. The runner first lists what it trusts from the sealed commit (the fixtures, the suite
@@ -233,7 +236,8 @@ could plant a forged pass).
   runner read `_referee/`; the command still pipes `scripts/sealed_suite_results.sh` from the sealed
   branch. That runner needs `_referee/`, so the Test Author's re-sync of `main` onto the sealed
   branch carries the three `_referee/` files in the same push (`PLAN 171` after). Landing 2 points
-  the command at `tests/sealed/_referee/sealed_suite_results.sh`; `main` must still report
+  the command at `tests/sealed/_referee/sealed_suite_results.sh` (under the module's sealed dir,
+  before CONA-171 moved it); `main` must still report
   `PLAN 171`. Out of order, the referee fails closed (`RESULT fail referee-setup` or no output),
   never open.
 - The module loop's `pytest -q` does not collect `tests/sealed` (`norecursedirs` in
