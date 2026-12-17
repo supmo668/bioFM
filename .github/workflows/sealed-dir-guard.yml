@@ -19,6 +19,9 @@
 #   - It trusts the branch name: anyone with push rights can name a branch test/x-sealed, and
 #     nothing restricts who pushes one. The CTO checks who pushed it at landing.
 #   - It sees PRs to main only.
+#   - Since CONA-171 the sealed dir is the one root for every workstream's suite, so any
+#     test/*-sealed branch passes for a change under any workstream's directory. The CTO checks at
+#     landing that a sealed branch's diff stays in its own workstream's directory.
 name: sealed-dir-guard
 
 on:
@@ -40,7 +43,7 @@ jobs:
     timeout-minutes: 5
     env:
       # Keep in step with agency.yaml tests.sealed_dir (a diff to either is a referee change).
-      SEALED_DIR: projects/lung-on-chipsim/tests/sealed
+      SEALED_DIR: tests/sealed
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
       PR: ${{ github.event.pull_request.number }}
