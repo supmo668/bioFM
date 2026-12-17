@@ -1,6 +1,6 @@
 # R8 citation log (C8). One entry per tracked paper per calendar month from 2026-12, made on or after the
 # month's last day (`scripts/peer_review/citations.py collect --month YYYY-MM`); the delivery month's entry is
-# `partial: true`. Open sources only; Google Scholar comes from the author's dated profile capture (K5) or is
+# `partial: true` (the full entry replaces it; comments inside `entries:` are not kept). Open sources only; Google Scholar comes from the author's dated profile capture (K5) or is
 # `not read`. Only the Perturb-seq paper is tracked (R6: the Caltech paper is left out, approvals row 6).
 tracked:
   - key: perturb-seq

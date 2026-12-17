@@ -579,10 +579,14 @@ def check_review(ctx: Ctx) -> list[str]:
             )
 
     def k2_field(path: tuple) -> bool:  # a blocking not_changed finding (K2 acceptance)
-        if len(path) != 2 or path[0] != "findings" or not isinstance(path[1], int):
+        if len(path) != 2 or path[0] != "findings" or type(path[1]) is not int:
             return False
-        f = findings[path[1]]
-        return f.get("severity") == "blocking" and f.get("status") == "not_changed"
+        f = findings[path[1]] if path[1] < len(findings) else None
+        return (
+            isinstance(f, dict)
+            and f.get("severity") == "blocking"
+            and f.get("status") == "not_changed"
+        )
 
     errs += stray_stopped(doc, k2_field, W)
     return errs
