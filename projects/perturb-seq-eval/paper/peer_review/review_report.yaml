@@ -799,7 +799,9 @@ findings:
   proposed_fix: Leave the locked text unchanged and add a non-normative reader's key (in the paper's appendix) expanding
     'principal' (the author), 'CTO' (the coordinating agent) and the id schemes, and mapping H1-H5 to the paper's
     names; in future amendments write rulings as 'decided by the author on <date>'.
-  status: open
+  status: fixed
+  change_ids:
+  - CH40
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: 'Confirmed throughout PREREGISTRATION.md: e.g. l.17-18 ''#473/#476/#480/#482/#484'', l.23-24 ''CTO

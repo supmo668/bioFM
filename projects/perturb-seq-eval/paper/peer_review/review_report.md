@@ -266,7 +266,7 @@
 - **Finding:** The paper names the hypotheses descriptively ('attainable-error', 'backbone-choice', 'trace-feature ranking', 'cross-dataset transfer') while the released pre-registration names them H1-H5 and uses 'gate' for 'criterion'; no mapping is given, so a reader checking paper against prereg must infer it.
 - **Proposed fix:** Add the H1-H5 label to each row of Table 2 and one sentence in S7.1 noting the prereg labels them H1-H5 and calls the criteria 'gates'.
 
-### F39 (major, open)
+### F39 (major, fixed)
 
 - **Location:** paper/PREREGISTRATION.md preamble l.13-37 and headings (e.g. l.17-18 'principal ruling relayed by the CTO, #473/#476/#480/#482/#484', l.191, l.199, l.245-468 'RULED (principal ...)', 'QG-2/6/7/9', 'review F1/F2', 'approvals rows 13 and 14', 'workstreams/perturb-seq-eval/qgr/evidence/...')
 - **Finding:** The released pre-registration, cited as the authority for every criterion, is written in internal-process shorthand: ticket numbers, 'CTO', 'principal', 'RULED', quality-gate/review-finding ids (QG-n, F-n, C-n, T-n, NEW-1), approval-table rows and internal evidence paths. An outside reader or referee cannot tell who decided what or follow the references.

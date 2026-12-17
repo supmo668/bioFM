@@ -373,3 +373,13 @@ changes:
   before: no mapping between the descriptive names and the pre-registration's H1 to H5 and 'gate'
   after: the pre-registration numbers the five hypotheses one to five with prefix H, in the order of tab:gates, and calls
     criteria gates
+- id: CH40
+  finding: F39
+  location: paper.tex new appendix app:prereg-key; results.tex hypothesis-mapping sentence
+  files:
+  - paper/paper.tex
+  - paper/sections/results.tex
+  commit: 3dbe3c3f9942787fc9ec2590320973323e4f6c97
+  before: no key to the pre-registration's internal shorthand
+  after: Appendix 'Reader's key to the pre-registration' expanding principal, CTO, RULED, H-numbering, gate, identifier schemes,
+    tracker and log references, evidence paths
