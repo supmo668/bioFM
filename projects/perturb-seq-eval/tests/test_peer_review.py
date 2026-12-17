@@ -1393,7 +1393,9 @@ def test_cr8_caltech_and_citations_read_one_set(repo):
     assert check.paper_dois(repo / PROJ) == set(PAPER_DOIS)
 
 
-def _state(repo: Path, name: str, zenodo: str, baseline: int, published: bool = True, **extra) -> None:
+def _state(
+    repo: Path, name: str, zenodo: str, baseline: int, published: bool = True, **extra
+) -> None:
     """A publish state file in the shape submit_to_venues.py writes: Figshare holds only the base
     DOI and the public version it revised (public_baseline[0]); Zenodo holds its version DOI."""
     import json
@@ -1429,7 +1431,9 @@ def test_cr8_citations_fails_when_tracked_lacks_a_v064_doi(repo, doi):
     """T8.1 reads the same set as T6.2, the v064 additions included."""
     _state(repo, "publish.state.v064.json", "10.5281/zenodo.99999999", 9)
     d = citations_doc([entry("2026-12", "2026-12-17T10:00:00Z", partial=True)])
-    d["tracked"][0]["dois"] += [x for x in ("10.5281/zenodo.99999999", "10.6084/m9.figshare.32086920.v10") if x != doi]
+    d["tracked"][0]["dois"] += [
+        x for x in ("10.5281/zenodo.99999999", "10.6084/m9.figshare.32086920.v10") if x != doi
+    ]
     code, lines = run_cit(repo, d)
     assert code == 1 and any(doi in ln and "T8.1" in ln for ln in lines), lines
 
@@ -1439,7 +1443,9 @@ def test_cr8_an_unpublished_v064_adds_no_figshare_version(repo):
     assert "10.6084/m9.figshare.32086920.v10" not in check.paper_dois(repo / PROJ)
 
 
-@pytest.mark.parametrize("name", ["publish.state.json", "publish.state.v063.json", "publish.state.v060.json"])
+@pytest.mark.parametrize(
+    "name", ["publish.state.json", "publish.state.v063.json", "publish.state.v060.json"]
+)
 def test_cr8_state_files_up_to_063_add_nothing(repo, name):
     _state(repo, name, "10.5281/zenodo.88888888", 20)
     assert check.paper_dois(repo / PROJ) == set(PAPER_DOIS)
@@ -1474,15 +1480,26 @@ def test_cr8_the_shipped_citations_yaml_tracks_exactly_the_set():
 # ---------------------------------------------------------------- CR9: collect --sources
 
 
-def test_cr9_sources_limits_the_open_sources_and_always_writes_google_scholar(monkeypatch, cit_file):
+def test_cr9_sources_limits_the_open_sources_and_always_writes_google_scholar(
+    monkeypatch, cit_file
+):
     _fake_sources(
         monkeypatch,
         openalex=lambda doi, session: (1, "https://api.openalex.org/x"),
         datacite=lambda doi, session: (1, "https://api.datacite.org/x"),
     )
     code = citations.main(
-        ["collect", "--month", "2026-12", "--file", str(cit_file), "--sources", "openalex",
-         "--now", "2026-12-31T23:00:00Z"],
+        [
+            "collect",
+            "--month",
+            "2026-12",
+            "--file",
+            str(cit_file),
+            "--sources",
+            "openalex",
+            "--now",
+            "2026-12-31T23:00:00Z",
+        ],
         out=lambda s: None,
     )
     assert code == 0
@@ -1497,8 +1514,17 @@ def test_cr9_two_failing_named_sources_write_three_not_read_and_exit_0(monkeypat
 
     _fake_sources(monkeypatch, openalex=boom, crossref=boom, datacite=boom)
     code = citations.main(
-        ["collect", "--month", "2026-12", "--file", str(cit_file), "--sources", "openalex,crossref",
-         "--now", "2026-12-31T23:00:00Z"],
+        [
+            "collect",
+            "--month",
+            "2026-12",
+            "--file",
+            str(cit_file),
+            "--sources",
+            "openalex,crossref",
+            "--now",
+            "2026-12-31T23:00:00Z",
+        ],
         out=lambda s: None,
     )
     assert code == 0
@@ -1513,9 +1539,21 @@ def test_cr9_two_failing_named_sources_write_three_not_read_and_exit_0(monkeypat
 def test_cr9_google_scholar_takes_the_k5_capture_when_given(monkeypatch, cit_file):
     _fake_sources(monkeypatch, openalex=lambda doi, session: (0, "https://api.openalex.org/x"))
     code = citations.main(
-        ["collect", "--month", "2026-12", "--file", str(cit_file), "--sources", "openalex",
-         "--scholar-count", "4", "--scholar-capture", "evidence/scholar/2026-12.html",
-         "--now", "2026-12-31T23:00:00Z"],
+        [
+            "collect",
+            "--month",
+            "2026-12",
+            "--file",
+            str(cit_file),
+            "--sources",
+            "openalex",
+            "--scholar-count",
+            "4",
+            "--scholar-capture",
+            "evidence/scholar/2026-12.html",
+            "--now",
+            "2026-12-31T23:00:00Z",
+        ],
         out=lambda s: None,
     )
     assert code == 0
@@ -1531,8 +1569,19 @@ def test_cr9_google_scholar_takes_the_k5_capture_when_given(monkeypatch, cit_fil
 def test_cr9_google_scholar_is_not_read_with_half_a_k5_capture(monkeypatch, cit_file):
     _fake_sources(monkeypatch, openalex=lambda doi, session: (0, "https://api.openalex.org/x"))
     code = citations.main(
-        ["collect", "--month", "2026-12", "--file", str(cit_file), "--sources", "openalex",
-         "--scholar-count", "4", "--now", "2026-12-31T23:00:00Z"],
+        [
+            "collect",
+            "--month",
+            "2026-12",
+            "--file",
+            str(cit_file),
+            "--sources",
+            "openalex",
+            "--scholar-count",
+            "4",
+            "--now",
+            "2026-12-31T23:00:00Z",
+        ],
         out=lambda s: None,
     )
     assert code == 0
@@ -1541,7 +1590,9 @@ def test_cr9_google_scholar_is_not_read_with_half_a_k5_capture(monkeypatch, cit_
 
 
 @pytest.mark.parametrize("names", ["opnealex", "openalex,crosref", "openalex,"])
-def test_cr9_an_unknown_source_name_is_a_usage_error_and_writes_nothing(monkeypatch, cit_file, names):
+def test_cr9_an_unknown_source_name_is_a_usage_error_and_writes_nothing(
+    monkeypatch, cit_file, names
+):
     _fake_sources(
         monkeypatch,
         openalex=lambda doi, session: (1, "https://api.openalex.org/x"),
@@ -1550,8 +1601,17 @@ def test_cr9_an_unknown_source_name_is_a_usage_error_and_writes_nothing(monkeypa
     before = cit_file.read_text()
     out: list[str] = []
     code = citations.main(
-        ["collect", "--month", "2026-12", "--file", str(cit_file), "--sources", names,
-         "--now", "2026-12-31T23:00:00Z"],
+        [
+            "collect",
+            "--month",
+            "2026-12",
+            "--file",
+            str(cit_file),
+            "--sources",
+            names,
+            "--now",
+            "2026-12-31T23:00:00Z",
+        ],
         out=out.append,
     )
     assert code == 2 and cit_file.read_text() == before
@@ -1561,8 +1621,17 @@ def test_cr9_an_unknown_source_name_is_a_usage_error_and_writes_nothing(monkeypa
 def test_cr9_naming_google_scholar_writes_it_once(monkeypatch, cit_file):
     _fake_sources(monkeypatch, openalex=lambda doi, session: (1, "https://api.openalex.org/x"))
     code = citations.main(
-        ["collect", "--month", "2026-12", "--file", str(cit_file), "--sources", "openalex,google_scholar",
-         "--now", "2026-12-31T23:00:00Z"],
+        [
+            "collect",
+            "--month",
+            "2026-12",
+            "--file",
+            str(cit_file),
+            "--sources",
+            "openalex,google_scholar",
+            "--now",
+            "2026-12-31T23:00:00Z",
+        ],
         out=lambda s: None,
     )
     assert code == 0

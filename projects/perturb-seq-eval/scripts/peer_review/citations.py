@@ -225,8 +225,10 @@ def collect(args, out: Callable[[str], None]) -> int:
     # usage error (nothing is written); google_scholar may be named and is written once anyway.
     unknown = [n for n in names if n not in SOURCES and n != "google_scholar"]
     if unknown:
-        out(f"--sources: unknown source {', '.join(repr(n) for n in unknown)}; "
-            f"choose from {','.join([*SOURCES, 'google_scholar'])}")
+        out(
+            f"--sources: unknown source {', '.join(repr(n) for n in unknown)}; "
+            f"choose from {','.join([*SOURCES, 'google_scholar'])}"
+        )
         return 2
     made_at = args.now or dt.datetime.now(dt.timezone.utc).replace(
         microsecond=0
