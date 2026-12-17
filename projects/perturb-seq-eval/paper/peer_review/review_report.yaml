@@ -31,7 +31,9 @@ findings:
     post hoc"), so the abstract's compression mislabels a pre-registered test result.
   proposed_fix: 'Reword to match results.tex l.267-281: the two ACE_norm tests are pre-registered, have negative
     point estimates, fail the one-sided criterion; any interpretation of that direction is exploratory.'
-  status: open
+  status: fixed
+  change_ids:
+  - CH20
   needs_new_experiment_or_locked_change: false
   verdict: partly
   verifier_note: Confirmed the quoted abstract text and that summary.json preregistered.H4.all_six carries both
@@ -55,7 +57,9 @@ findings:
   proposed_fix: Replace "falling further"/"drop in confidence" with "a smaller rise, or a fall, in mean confidence
     on tasks where a larger error was shown"; report mean DeltaC per screen and the count of tasks with DeltaC<0;
     use one consistent name (1-DeltaC) and drop "convergence"/"lack of convergence".
-  status: open
+  status: fixed
+  change_ids:
+  - CH21
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: 'Recomputed from lifecycle_runs.jsonl (task value = median over 3 seeds, LLM steps): DeltaC>0 for
@@ -79,7 +83,9 @@ findings:
   proposed_fix: Use "shows no detectable rank association (intervals [-0.46,0.48] and [-0.22,0.59]); round-0 confidence
     hardly varies across tasks, so this cannot exclude a moderate association" in the abstract, intro, conclusion
     and the subsection heading.
-  status: open
+  status: fixed
+  change_ids:
+  - CH22
   needs_new_experiment_or_locked_change: false
   verdict: partly
   verifier_note: 'Numbers confirmed: rho 0.003/0.214 and CIs match generated_exploratory.tex; recomputed round-0
@@ -147,7 +153,9 @@ findings:
     ranking and transfer tests.
   proposed_fix: Add after Table tab:headline-msd that the Norman interval [0.092,0.395] contains 0.30 (met on the
     point estimate, as pre-registered); add H2 to the limitations sentence on intervals.
-  status: open
+  status: fixed
+  change_ids:
+  - CH12
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: summary.json H2 ci_low 0.0922, ci_high 0.3948 (brackets 0.30), fraction_over_gate 0.45; matches
@@ -165,7 +173,9 @@ findings:
     pass.
   proposed_fix: Add the per-test rates (1.07%, 1.32%) beside the gate range and the clause that they are computed
     under a permutation null treating tasks as exchangeable and not modelling the error feedback.
-  status: open
+  status: fixed
+  change_ids:
+  - CH13
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: PREREGISTRATION.md l.201-204 gives exactly p=1.32% (n=20) and p=1.07% (n=21); results.tex l.213-214
@@ -181,7 +191,9 @@ findings:
     breakdown M=369) overstate precision; no interval is given for H3.
   proposed_fix: State that steps are clustered within runs/tasks, that M=369 overstates the independent-pick count,
     and that no interval is reported for the entropy (optionally give the 41-task cluster count).
-  status: open
+  status: fixed
+  change_ids:
+  - CH14
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: 123 lifecycle runs x 3 rounds = 369 Architect steps = resHThreeNSteps/NCounted; resHThreeEntropy
@@ -202,7 +214,9 @@ findings:
     but not computable on this testbed," and add a sec:limits paragraph stating that this testbed supplies no critique
     matrix and no winner, so CSD, WFR and the four-term TDI were never evaluated and the generalisation is a specification,
     not an evaluated result.
-  status: open
+  status: fixed
+  change_ids:
+  - CH15
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: Confirmed CSD/WFR/4-term TDI not computed (experimental_setup.tex l.206-207; results.tex l.186-188,
@@ -228,7 +242,9 @@ findings:
   proposed_fix: 'Add a ''pretraining familiarity / dataset contamination'' limitation: the agents may have seen
     these screens or genes in pretraining, the stated confidences and Literature gene lists may reflect memorised
     priors, and the design does not control for this (no held-out or renamed perturbations).'
-  status: open
+  status: fixed
+  change_ids:
+  - CH16
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: sec:limits paragraphs enumerated (backbone scope, oracle, eval genes, single model family, shown-error,
@@ -247,7 +263,9 @@ findings:
   proposed_fix: State that per-task features are seed-medians and the CIs reflect only between-task variability,
     not LLM-sampling variance; that with unseeded sampling and one sweep the run-to-run variance of every rho is
     unknown; and that replicate sweeps would be needed to bound it.
-  status: open
+  status: fixed
+  change_ids:
+  - CH17
   needs_new_experiment_or_locked_change: false
   verdict: partly
   verifier_note: 'Confirmed the mechanics: seed-median per task (results.tex l.205-206, l.345), bootstrap over tasks
@@ -268,7 +286,9 @@ findings:
     it belongs in the threat enumeration.
   proposed_fix: Add the constant placeholder 'foundation-model cosine' to the list of fed-in quantities and note
     that a constant labelled as an informative signal is a further uncontrolled element of the later-round prompts.
-  status: open
+  status: fixed
+  change_ids:
+  - CH18
   needs_new_experiment_or_locked_change: false
   verdict: partly
   verifier_note: 'Confirmed the omission: experimental_setup.tex l.152-153 lists the placeholder cosine among the
@@ -286,7 +306,9 @@ findings:
     nature of the transfer test.
   proposed_fix: Note that transfer was evaluated in a single direction between two K562 screens only, with no reverse-direction
     or additional-screen transfer, so dataset generalisation cannot be established.
-  status: open
+  status: fixed
+  change_ids:
+  - CH19
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: results.tex l.285-288 confirms the fit is Adamson->Norman only ("no Norman value enters the fit");
@@ -303,7 +325,9 @@ findings:
     of Single-Cell Data'' (the Seurat v3 paper), a different paper. Norman et al. was published in Science 365(6455):786-793
     (2019), doi 10.1126/science.aax4438. The bib''s title and authors are right; the venue and DOI are wrong.'
   proposed_fix: Replace with journal=Science, volume=365, number=6455, pages=786--793, year=2019, doi=10.1126/science.aax4438.
-  status: open
+  status: fixed
+  change_ids:
+  - CH01
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: 'Crossref: 10.1016/j.cell.2019.05.031 => ''Comprehensive Integration of Single-Cell Data'', Cell
@@ -321,7 +345,9 @@ findings:
     reasoning traces plus budget forcing at decoding, not RL. The method is wrongly attributed.
   proposed_fix: Rewrite to credit RL to DeepSeek-R1 only and describe s1 as distilled by supervised fine-tuning
     with budget forcing.
-  status: open
+  status: fixed
+  change_ids:
+  - CH02
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: 'arXiv 2501.19393 title ''s1: Simple test-time scaling'' (Muennighoff et al.) confirmed; s1''s
@@ -342,7 +368,10 @@ findings:
   proposed_fix: Write 'single-cell perturbation modelling' at l.228; at l.137-141 either describe CellForge's own
     modules or present the five-role propose/critique/vote design as this paper's adaptation 'inspired by' CellForge.
     Optionally rename the key tang2025cellforge.
-  status: open
+  status: fixed
+  change_ids:
+  - CH03
+  - CH11
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: 'arXiv 2508.02276 abstract: ''CellForge, an organized team of autonomous agents for single-cell
@@ -366,7 +395,9 @@ findings:
   proposed_fix: Add an 'LLM confidence and calibration' paragraph (Kadavath/Tian/Xiong); add Du 2023 and Liang 2023
     to the multi-agent paragraph; add Ahlmann-Eltze 2025 and scGen to the perturb-seq paragraph and the backbone
     text.
-  status: open
+  status: fixed
+  change_ids:
+  - CH04
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: references.bib has 27 @-entries; grep confirms none of kadavath/tian/xiong/du/liang/ahlmann/scgen
@@ -383,7 +414,9 @@ findings:
     + best-of-n), not architecture search.'
   proposed_fix: Correct the title to '... with Multiple Verifiers' and rewrite l.225-227 so Archon searches architectures
     and MAV scales the number of verifiers.
-  status: open
+  status: fixed
+  change_ids:
+  - CH05
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: 'arXiv 2502.20379 title confirmed ''Multi-Agent Verification: Scaling Test-Time Compute with Multiple
@@ -399,7 +432,9 @@ findings:
     The omitted condition matters for a difficulty paper.
   proposed_fix: Add the qualifier about non-trivial-success prompts, with pretraining preferable on the hardest
     prompts.
-  status: open
+  status: fixed
+  change_ids:
+  - CH06
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: Text at paper.tex l.124-127 confirmed; the FLOPs-matched 14x claim is stated without Snell's non-trivial-success
@@ -413,7 +448,9 @@ findings:
     Models: What, How, Where, and How Well?''. saad2024archon (2409.15254) omits Etash Guha (between Hristo Todorov
     and E. Kelly Buchanan).'
   proposed_fix: Add the missing authors in arXiv order and align the survey title with the version cited.
-  status: open
+  status: fixed
+  change_ids:
+  - CH07
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: arXiv 2503.24235 author list contains '... Weixu Zhang, Wenyue Hua, Haolun Wu, Zhihan Guo ...'
@@ -430,7 +467,10 @@ findings:
     Crossref provides (scFoundation Nat Methods 21(8):1481-1491; scPRINT Nat Commun 16; scPerturb Nat Methods 21(3):531-540;
     CPA Mol Syst Biol 19(6); GEARS Nat Biotechnol 42(6):927-935); several use ''and others''.'
   proposed_fix: Cite the published versions and add volume/number/pages from Crossref.
-  status: open
+  status: fixed
+  change_ids:
+  - CH08
+  - CH10
   needs_new_experiment_or_locked_change: false
   verdict: partly
   verifier_note: Confirmed from references.bib that deepseek2025r1, snell2024scaling and wu2024smalltllm are cited
@@ -445,7 +485,9 @@ findings:
     Wald''s sequential probability ratio test (Wald 1945), and the Theil index used to interpret ACE (Theil 1967).'
   proposed_fix: Add citations for Self-Refine and an MCTS-for-LLM reference at l.215, Wald 1945 at l.240, and Theil
     1967 at l.312.
-  status: open
+  status: fixed
+  change_ids:
+  - CH09
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: 'Confirmed the terms appear uncited: ''self-refine'' and ''Monte Carlo tree search'' at paper.tex
@@ -464,7 +506,9 @@ findings:
   proposed_fix: Lead with the answer to the title question (round-0 confidence does not rank by error; the ranking
     criterion is met only by post-feedback change; the composite does not transfer), then give the 4/5 tally split
     into its three kinds.
-  status: open
+  status: fixed
+  change_ids:
+  - CH23
   needs_new_experiment_or_locked_change: false
   verdict: partly
   verifier_note: '\resGateSummary text confirmed (generated_numbers.tex l.47) and it leads the abstract (l.95) and
@@ -482,7 +526,10 @@ findings:
     here' is awkward.
   proposed_fix: Cut to ~250 words in the order question, testbed, design, answer, caveat; move provenance/fallback/served-model/v0.5.0
     to the body.
-  status: open
+  status: fixed
+  change_ids:
+  - CH24
+  - CH32
   needs_new_experiment_or_locked_change: false
   verdict: partly
   verifier_note: The abstract is confirmed long and dense (l.60-118, one sentence spanning l.76-90 with nested 'that
@@ -498,7 +545,9 @@ findings:
     could reach it.
   proposed_fix: Call it 'an optimistic (oracle) lower bound on the error the configuration grid can reach, selected
     on the test cells; not an estimate of held-out performance', and rename the hypotheses accordingly.
-  status: open
+  status: fixed
+  change_ids:
+  - CH25
   needs_new_experiment_or_locked_change: false
   verdict: partly
   verifier_note: Text confirmed ('an attainable upper bound on what the configuration space can reach', experimental_setup.tex
@@ -516,7 +565,9 @@ findings:
     ''calibrated'' as probabilistic calibration, the sense the paper disclaims.'
   proposed_fix: Use 'fitted' for the regression weights, 'estimated' for the recommender's mu/Sigma, and 'validated
     against human annotators' for the severity rater; reserve 'calibration' for the disclaimer.
-  status: open
+  status: fixed
+  change_ids:
+  - CH26
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: Confirmed the definition at paper.tex l.368-370 and the varied uses (calibration harness l.196,
@@ -533,7 +584,9 @@ findings:
     for a three-round episode is non-standard, making sentences ambiguous about which level is meant.'
   proposed_fix: Define and use 'experiment', 'episode'/'agent run', and 'trainer fit' consistently; replace 'the
     sweep' with 'the experiment' when the whole is meant.
-  status: open
+  status: fixed
+  change_ids:
+  - CH27
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: Confirmed the three senses of 'run' (e.g. 'The sweep was a single run' results.tex l.431; '123
@@ -550,7 +603,9 @@ findings:
     depends on.
   proposed_fix: Call it 'test-perturbation error' and state once that agents see this error from round 1, so 'held-out'
     means held out from the trained model, not from the agents.
-  status: open
+  status: fixed
+  change_ids:
+  - CH28
   needs_new_experiment_or_locked_change: false
   verdict: partly
   verifier_note: The feedback is real and confirmed (experimental_setup.tex l.143-160; results.tex l.259-263) and
@@ -567,7 +622,9 @@ findings:
     (ACE, CSD, DeltaC, WFR, no DeltaACE); the Conclusion lists four features.'
   proposed_fix: State one list, e.g. 'five trace metrics (ACE, CSD, DeltaC, DeltaACE, WFR), four of which (ACE,
     CSD, DeltaC, WFR) enter the TDI'.
-  status: open
+  status: fixed
+  change_ids:
+  - CH29
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: 'Confirmed: paper.tex l.165-169 says ''four observables'' then lists ACE, CSD, DeltaC, DeltaACE,
@@ -582,7 +639,9 @@ findings:
     actions. The paper even has to warn ''In the sweep R is not a number of agent rounds''.'
   proposed_fix: Rename the trainer index (k), the ridge penalty (lambda_ridge), the bootstrap count (n_boot), and
     the CATTS count (M).
-  status: open
+  status: fixed
+  change_ids:
+  - CH30
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: Confirmed all four overloads, including the explicit warning at experimental_setup.tex l.89-90
@@ -599,7 +658,9 @@ findings:
     the reproducibility statement.
   proposed_fix: Keep one S9 paragraph (repo URL+tag, run id, one command, the re-run reproduces every value) and
     move merge diff, ulp note, secret-store amendment, commit hashes and internal paths to a REPRODUCIBILITY.md.
-  status: open
+  status: fixed
+  change_ids:
+  - CH31
   needs_new_experiment_or_locked_change: false
   verdict: partly
   verifier_note: The passages are confirmed present (paper.tex l.804-826 merge-revision diff and Python-3.12/BLAS
@@ -614,7 +675,9 @@ findings:
     not a remedy' and 'residual same-family judge bias is acknowledged' are contentless hedges.
   proposed_fix: Use plain wording (fixed list of model versions, retried on the other model, we check the API served
     the requested model, budget thresholds of $12/$28) and replace the hedges with a plain same-family-bias statement.
-  status: open
+  status: fixed
+  change_ids:
+  - CH33
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: Jargon confirmed in experimental_setup.tex l.166-201 ('roster', 'fails over', 'liveness table',
@@ -630,7 +693,9 @@ findings:
     'v0.6.0' names both the experiment and a release.
   proposed_fix: Move the title/term history to a short 'Amendments made after the outcome' paragraph; call the experiment
     'the pre-registered experiment (artifact tag v0.6.0)' and never 'this release'.
-  status: open
+  status: fixed
+  change_ids:
+  - CH34
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: 'Confirmed: Discussion para ''Why the question is posed as a question'' (l.563-579) is title/term-amendment
@@ -647,7 +712,9 @@ findings:
     ...' overstates a draft skill whose severity rater is uncalibrated (Table 1).
   proposed_fix: Replace with neutral statements and qualify the Conclusion's skill claim ('its severity rater is
     not yet validated').
-  status: open
+  status: fixed
+  change_ids:
+  - CH35
   needs_new_experiment_or_locked_change: false
   verdict: partly
   verifier_note: Wording confirmed at the cited lines; Table tab:contrib (l.491-492) does mark the MassGen skill
@@ -664,7 +731,9 @@ findings:
     turns on which round first saw the error.
   proposed_fix: Use zero-based labels everywhere, say so once in S3, and write the abstract as 'From round 1 (the
     second of three) on'.
-  status: open
+  status: fixed
+  change_ids:
+  - CH36
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: 'Confirmed: abstract l.99-100 ''From the second round on''; paper.tex l.264 ''r = 0, ..., R-1''
@@ -678,7 +747,9 @@ findings:
     tuning'' (l.278) are introduced in S3 and never used again.'
   proposed_fix: Define the rotation rule where it first appears; write 'the genes the Literature role expects up/down-regulated';
     delete d_t and the named problem or link them to the error proxy.
-  status: open
+  status: fixed
+  change_ids:
+  - CH37
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: 'Confirmed: ''Validator''s rotation rule'' used at experimental_setup.tex l.131 without definition;
@@ -692,7 +763,9 @@ findings:
     and may read as a dispersion statistic.'
   proposed_fix: Write 'is 2.4-5.8% depending on the dependence among the components (S7.3)'; use 'mean squared error
     (MSE)' or gloss it at first use.
-  status: open
+  status: fixed
+  change_ids:
+  - CH38
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: Confirmed paper.tex l.700-701 'a few percent' while results.tex l.213-214 gives 2.35/4.71/5.84%;
@@ -706,7 +779,9 @@ findings:
     no mapping is given, so a reader checking paper against prereg must infer it.
   proposed_fix: Add the H1-H5 label to each row of Table 2 and one sentence in S7.1 noting the prereg labels them
     H1-H5 and calls the criteria 'gates'.
-  status: open
+  status: fixed
+  change_ids:
+  - CH39
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: 'Confirmed: results.tex l.19-21 uses the descriptive names; PREREGISTRATION.md uses H1-H5 and ''gate''
@@ -724,7 +799,9 @@ findings:
   proposed_fix: Leave the locked text unchanged and add a non-normative reader's key (in the paper's appendix) expanding
     'principal' (the author), 'CTO' (the coordinating agent) and the id schemes, and mapping H1-H5 to the paper's
     names; in future amendments write rulings as 'decided by the author on <date>'.
-  status: open
+  status: fixed
+  change_ids:
+  - CH40
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: 'Confirmed throughout PREREGISTRATION.md: e.g. l.17-18 ''#473/#476/#480/#482/#484'', l.23-24 ''CTO
@@ -769,7 +846,9 @@ findings:
     Observability Layer section and the specification of the unevaluated preflight probe and recommender to the
     appendix, and cut the version-control narrative F31 names. Re-measure in the R4 build. If it stays above 12
     pages, the longer review time is accepted, not a defect.'
-  status: open
+  status: fixed
+  change_ids:
+  - CH43
   needs_new_experiment_or_locked_change: false
   venue_criteria: [SR1]
 - id: F42
@@ -787,7 +866,9 @@ findings:
   proposed_fix: 'Under the \ifanon switch (D4), replace the URL with a sentence that the code, run files and
     pre-registration are in the anonymised supplementary material, and build that supplement with no author name,
     GitHub handle, repository URL or paper DOI (the same terms T4.3 checks). Keep the URL in the named build.'
-  status: open
+  status: fixed
+  change_ids:
+  - CH41
   needs_new_experiment_or_locked_change: false
   venue_criteria: [SR2]
 - id: F43
@@ -804,7 +885,9 @@ findings:
   proposed_fix: 'Add a first-page footnote that states which language-model tools were used and for what
     (drafting, revision, code), and that the author is responsible for the ideas, claims and results; the
     author supplies the extent. The R4 statements.yaml language-model key says the same.'
-  status: open
+  status: fixed
+  change_ids:
+  - CH42
   needs_new_experiment_or_locked_change: false
   venue_criteria: [SR4]
 venue_addendum:

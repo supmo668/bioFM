@@ -2,7 +2,7 @@
 
 Source task: CONA-158 (design), parent CONA-146. Requirements: `PVR.md` (R1 to R8), approved 2026-12-15 (approvals row 7).
 Research: `research/research-brief.md` (not repeated here). Status: approved blueprint (approvals row 12, at `7c8ac433`);
-the contract readings CR1 to CR11 were added after it.
+the contract readings CR1 to CR14 were added after it.
 
 The work is a paper, not a service. The "system" is a set of files under version control, a small checker that makes
 every deliverable testable, the existing build and deposit pipeline of `projects/perturb-seq-eval`, and the cards the
@@ -193,8 +193,8 @@ month.
 State lives only in these files and the approvals log. The deposit state is the pipeline's own state file.
 
 **Contract readings** (CTO rulings of 2026-12-17: CR1 to CR5 on CONA-169, the others on the task each names). CR1
-to CR10 clarify the schema above and add no requirement. CR11 adds two: `citations.yaml` tracks exactly one paper,
-and a `manuscript` block that gives both a DOI and a title must match on both.
+to CR10 and CR12 to CR14 clarify the schema above and add no requirement. CR11 adds two: `citations.yaml` tracks
+exactly one paper, and a `manuscript` block that gives both a DOI and a title must match on both.
 
 - CR1. A capture's `file` (a venue's `proof` in C3, an item in `evidence/<slug>/index.yaml` in C5) and a source's
   `capture_file` (C8) are paths relative to `PR/`, for example `evidence/<slug>/<name>`. The resolved path stays
@@ -247,6 +247,13 @@ and a `manuscript` block that gives both a DOI and a title must match on both.
   - A `manuscript` block names the paper when it gives a `doi`, a `title` or both, and each one given matches: the
     `doi` is in CR8, and the `title` starts with the paper's title. A block with neither fails.
   - `preprint.yaml`'s own `doi` and `url` belong to the preprint and are not checked against CR8.
+- CR12. T3.1, a shortlist venue that does not count (CTO ruling 2 on CONA-183, 2026-12-17). It fails `venues`
+  only when fewer than five venues count, or when it is the `chosen` venue. A venue that may not be shortlisted at
+  all (barred by T3.2, T3.5 or T3.6) always fails.
+- CR13. T8.2, a later month (CTO ruling 3 on CONA-183, 2026-12-17). An entry for a month after the delivery month
+  fails; it does not extend the range of months the rule requires.
+- CR14. CR2, a date where a time is expected (CTO ruling 4 on CONA-183, 2026-12-17). Where a UTC time is expected
+  (for example `made_at`, `captured_at`), a date with no time is midnight UTC, quoted or not.
 
 ## Failure handling
 

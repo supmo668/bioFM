@@ -2111,6 +2111,19 @@ def test_p2_committed_deliverables_pass_their_checks(deliverable):
     assert code == 0, lines
 
 
+def test_p3_committed_change_list_passes_its_check():
+    """The committed change list and review report pass `changes` (T2.1, T2.3) on the real repo."""
+    if subprocess.run(
+        ["git", "-C", str(REAL_ROOT), "rev-parse", "--verify", "-q", "v0.6.3^{commit}"],
+        capture_output=True,
+        check=False,
+    ).returncode:
+        pytest.skip("no v0.6.3 tag in this clone")
+    lines: list[str] = []
+    code = check.main(["changes", "--root", str(REAL_ROOT)], out=lines.append)
+    assert code == 0, lines
+
+
 def test_p2_k1_is_recorded_for_tmlr_with_field_captures():
     doc = yaml.safe_load((REAL_PR / "venues.yaml").read_text())
     assert doc["chosen"]["slug"] == "tmlr" and doc["chosen"]["approvals_row"] == 14
@@ -2171,3 +2184,220 @@ def test_p2_every_tmlr_capture_is_recorded_and_its_quotes_are_in_it():
         page = _page_text(REAL_PR / cap["file"])
         for q in cap["quotes"]:
             assert re.sub(r"\s+", " ", q).strip() in page, q
+
+
+# ---------------------------------------------------------------- 3.1 change list (T2.1 to T2.3)
+
+
+def commit_files(repo: Path, files: dict[str, str], msg: str = "edit") -> str:
+    """Write project-relative files in the fixture repo and commit them; return the full sha."""
+    for rel, text in files.items():
+        f = repo / PROJ / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", msg)
+    return _git(repo, "rev-parse", "HEAD").strip()
+
+
+def change(i: int, finding_id: str, sha: str, files: list[str], **over) -> dict:
+    c = {
+        "id": f"CH{i:02d}",
+        "finding": finding_id,
+        "location": "sec. 4.2, para 3",
+        "files": files,
+        "commit": sha,
+    }
+    c.update(over)
+    return c
+
+
+def change_doc(*changes: dict) -> dict:
+    return {"base": "v0.6.3", "changes": list(changes)}
+
+
+def run_changes(repo: Path, rep: dict, changes: dict | None) -> tuple[int, list[str]]:
+    write_yaml(pr(repo) / "review_report.yaml", rep)
+    if changes is not None:
+        write_yaml(pr(repo) / "change_list.yaml", changes)
+    return run(repo, "changes")
+
+
+def test_t21_an_open_major_or_blocking_finding_fails(repo):
+    for severity in ("major", "blocking"):
+        rep = report()
+        rep["findings"][1].update(severity=severity)
+        code, lines = run_changes(repo, rep, change_doc())
+        assert code == 1 and any("F02" in ln and "T2.1" in ln for ln in lines), lines
+
+
+def test_t21_an_open_minor_finding_and_closed_major_findings_pass(repo):
+    sha = commit_files(repo, {"paper/paper.tex": "fixed\n"})
+    rep = report()
+    rep["findings"][0].update(severity="major", status="fixed", change_ids=["CH01"])
+    rep["findings"][1].update(severity="major", status="not_changed", reason="already said")
+    rep["findings"][2].update(severity="major", status="out_of_scope", ticket="CONA-172")
+    code, lines = run_changes(repo, rep, change_doc(change(1, "F01", sha, ["paper/paper.tex"])))
+    assert code == 0, lines
+
+
+def test_t21_a_fixed_finding_with_no_change_fails(repo):
+    rep = report()
+    rep["findings"][0].update(severity="major", status="fixed")
+    write_yaml(pr(repo) / "change_list.yaml", change_doc())
+    write_yaml(pr(repo) / "review_report.yaml", rep)
+    code, lines = run(repo, "all")
+    assert code == 1 and any("F01" in ln and "change" in ln for ln in lines), lines
+
+
+def test_changes_named_without_a_change_list_fails(repo):
+    write_yaml(pr(repo) / "review_report.yaml", report())
+    code, lines = run(repo, "changes")
+    assert code == 1 and any("change_list.yaml missing" in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [
+        "paper/paper.tex",
+        "paper/sections/intro.tex",
+        "paper/references.bib",
+        "paper/figures/fig1.pdf",
+        "paper/tables/t1.tex",
+        "tests/test_fill_v060_numbers.py",
+        "tests/test_fill_v060_exploratory.py",
+    ],
+)
+def test_t23_an_unlisted_manuscript_commit_fails(repo, rel):
+    text = (
+        "def test_a():\n    assert 1\n    assert 2\n    assert 3\n"
+        if rel.endswith(".py")
+        else "x\n"
+    )
+    sha = commit_files(repo, {rel: text})
+    code, lines = run_changes(repo, report(), change_doc())
+    assert code == 1 and any(sha[:8] in ln and "T2.3" in ln for ln in lines), lines
+    # `all` runs the commit rule even with no change list at all
+    (pr(repo) / "change_list.yaml").unlink()
+    code, lines = run(repo, "all")
+    assert code == 1 and any(sha[:8] in ln and "T2.3" in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [
+        "paper/peer_review/notes.md",
+        "paper/SUBMISSION.md",
+        "paper/README.md",
+        "paper/arxiv.toml",
+        "paper/data/table.csv",
+    ],
+)
+def test_t23_a_commit_outside_the_manuscript_source_needs_no_change(repo, rel):
+    commit_files(repo, {rel: "outside the rule\n"})
+    code, lines = run_changes(repo, report(), change_doc())
+    assert code == 0, lines
+
+
+def test_t23_a_listed_commit_touching_an_unnamed_file_fails(repo):
+    sha = commit_files(repo, {"paper/paper.tex": "a\n", "paper/references.bib": "b\n"})
+    rep = report()
+    rep["findings"][0].update(status="fixed", change_ids=["CH01"])
+    code, lines = run_changes(repo, rep, change_doc(change(1, "F01", sha, ["paper/paper.tex"])))
+    assert code == 1 and any("references.bib" in ln and "T2.3" in ln for ln in lines), lines
+
+
+def test_t23_two_entries_of_one_finding_may_share_a_commit(repo):
+    sha = commit_files(repo, {"paper/paper.tex": "a\n", "paper/references.bib": "b\n"})
+    rep = report()
+    rep["findings"][0].update(status="fixed", change_ids=["CH01", "CH02"])
+    doc = change_doc(
+        change(1, "F01", sha[:10], ["paper/paper.tex"]),
+        change(2, "F01", sha, ["paper/references.bib"]),
+    )
+    code, lines = run_changes(repo, rep, doc)
+    assert code == 0, lines
+
+
+def test_t23_one_commit_for_two_findings_fails(repo):
+    sha = commit_files(repo, {"paper/paper.tex": "a\n", "paper/references.bib": "b\n"})
+    rep = report()
+    rep["findings"][0].update(status="fixed", change_ids=["CH01"])
+    rep["findings"][1].update(status="fixed", change_ids=["CH02"])
+    doc = change_doc(
+        change(1, "F01", sha, ["paper/paper.tex"]),
+        change(2, "F02", sha, ["paper/references.bib"]),
+    )
+    code, lines = run_changes(repo, rep, doc)
+    assert code == 1 and any("one finding" in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize("missing", ["location", "finding", "files", "commit"])
+def test_t23_a_change_names_location_finding_files_and_commit(repo, missing):
+    sha = commit_files(repo, {"paper/paper.tex": "a\n"})
+    c = change(1, "F01", sha, ["paper/paper.tex"])
+    c.pop(missing)
+    rep = report()
+    rep["findings"][0].update(status="fixed", change_ids=["CH01"])
+    code, lines = run_changes(repo, rep, change_doc(c))
+    assert code == 1 and any("CH01" in ln and missing in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize("commit", ["0123456789abcdef0123456789abcdef01234567", "BASE"])
+def test_t23_a_change_commit_must_be_in_the_range(repo, commit):
+    if commit == "BASE":
+        commit = _git(repo, "rev-parse", "v0.6.3^{commit}").strip()
+    rep = report()
+    rep["findings"][0].update(status="fixed", change_ids=["CH01"])
+    code, lines = run_changes(repo, rep, change_doc(change(1, "F01", commit, ["paper/paper.tex"])))
+    assert code == 1 and any("CH01" in ln and "v0.6.3..HEAD" in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize("ref", ["HEAD", "SHORT6"])
+def test_t23_a_change_commit_must_be_a_sha_not_a_ref(repo, ref):
+    """A ref name or a too-short sha resolves to a commit in range, but does not pin one."""
+    sha = commit_files(repo, {"paper/paper.tex": "a\n"})
+    commit = sha[:6] if ref == "SHORT6" else ref
+    rep = report()
+    rep["findings"][0].update(status="fixed", change_ids=["CH01"])
+    code, lines = run_changes(repo, rep, change_doc(change(1, "F01", commit, ["paper/paper.tex"])))
+    assert code == 1 and any("CH01" in ln and "v0.6.3..HEAD" in ln for ln in lines), lines
+
+
+def test_t23_repo_relative_file_names_are_accepted(repo):
+    sha = commit_files(repo, {"paper/paper.tex": "a\n"})
+    rep = report()
+    rep["findings"][0].update(status="fixed", change_ids=["CH01"])
+    doc = change_doc(change(1, "F01", sha, [f"{PROJ}/paper/paper.tex"]))
+    code, lines = run_changes(repo, rep, doc)
+    assert code == 0, lines
+
+
+def test_t22_a_listed_reproduction_test_change_that_loses_an_assert_fails(repo):
+    sha = commit_files(repo, {"tests/test_fill_v060_numbers.py": "def test_a():\n    assert 1\n"})
+    rep = report()
+    rep["findings"][0].update(status="fixed", change_ids=["CH01"])
+    write_yaml(
+        pr(repo) / "change_list.yaml",
+        change_doc(change(1, "F01", sha, ["tests/test_fill_v060_numbers.py"])),
+    )
+    write_yaml(pr(repo) / "review_report.yaml", rep)
+    code, lines = run(repo, "all")
+    assert code == 1 and any("test_a has 1 asserts" in ln for ln in lines), lines
+
+
+def test_t23_the_real_range_passes():
+    """The real `v0.6.3..HEAD`: its three post-archive SUBMISSION.md commits need no change, and
+    every manuscript commit is listed in the committed change list."""
+    if subprocess.run(
+        ["git", "-C", str(REAL_ROOT), "rev-parse", "--verify", "-q", "v0.6.3^{commit}"],
+        capture_output=True,
+        check=False,
+    ).returncode:
+        pytest.skip("no v0.6.3 tag in this clone")
+    ctx = _real_ctx()
+    cl = REAL_PR / "change_list.yaml"
+    changes = (yaml.safe_load(cl.read_text()) or {}).get("changes", []) if cl.is_file() else []
+    assert check.check_commits(ctx, changes) == []
+    for sha in ("e680e642", "f7175101", "80f2944f"):
+        assert _git(REAL_ROOT, "merge-base", "--is-ancestor", "v0.6.3", sha) == ""
