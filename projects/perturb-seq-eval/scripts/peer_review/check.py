@@ -258,8 +258,8 @@ def _venue_errors(ctx: Ctx, v: dict, where: str) -> list[str]:
         errs.append(f"{where}: domains must be a list of hosts")
         domains = []
     domains = [d.lower() for d in domains]
-    if v.get("blind") not in ("single", "double", "none"):
-        errs.append(f"{where}: blind must be single, double or none")
+    if v.get("blind") not in ("single", "double", "none", NOT_READ):
+        errs.append(f"{where}: blind must be single, double, none or not read")
     anon = v.get("anonymised_copy_with_public_version")
     if anon not in ("allows", "forbids", NOT_READ, "n/a"):
         errs.append(f"{where}: anonymised_copy_with_public_version must be allows, forbids, not read or n/a")
