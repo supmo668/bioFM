@@ -351,3 +351,186 @@ def test_t3_6_prior_publication_source_not_a_url_fails(repo):
     data["shortlist"].append(sixth_venue(repo))
     by_slug(data, "sci-rep")["prior_publication_source"] = "the journal's policy page"
     assert_fails(run(repo, data))
+
+
+# ------------------------------------------------------------------ CR12: a venue that does not count
+# CTO ruling on CONA-183 (2026-12-17), AND.md CR12 from phase 3: a shortlist venue that does not count
+# under T3.1 fails `check.py venues` only when fewer than five venues count, or when it is the `chosen`
+# venue. A venue that may not be shortlisted at all (T3.2, T3.5, T3.6) always fails.
+# The fixture is the passing five plus a sixth counting venue (jmlr); one venue is then broken.
+def _no_count_empty_field(venue):
+    venue["fit"] = ""
+
+
+def _no_count_missing_field(venue):
+    del venue["indexing"]
+
+
+def _no_count_missing_proof(venue):
+    del venue["proof"]["editorial_board"]
+
+
+def _no_count_missing_capture_file(venue):
+    venue["proof"]["peer_review"]["file"] = f"evidence/{venue['slug']}/missing.txt"
+
+
+def _no_count_sha_mismatch(venue):
+    venue["proof"]["peer_review"]["sha256"] = "0" * 64
+
+
+def _no_count_foreign_host(venue):
+    venue["proof"]["editorial_board"]["url"] = "https://www.scimagojr.com/journalsearch.php?q=" + venue["slug"]
+
+
+NO_COUNT = {
+    "empty-field": _no_count_empty_field,
+    "missing-field": _no_count_missing_field,
+    "missing-proof-capture": _no_count_missing_proof,
+    "missing-capture-file": _no_count_missing_capture_file,
+    "mismatched-sha256": _no_count_sha_mismatch,
+    "host-outside-domains": _no_count_foreign_host,
+}
+
+
+def six_venues(repo):
+    data = valid_venues(repo)
+    data["shortlist"].append(sixth_venue(repo))
+    return data
+
+
+@pytest.mark.parametrize("defect", list(NO_COUNT))
+def test_cr12_non_counting_venue_with_five_counting_passes(repo, defect):
+    """CR12 (T3.1): a shortlisted venue that does not count, not chosen, with five others counting, passes."""
+    data = six_venues(repo)
+    NO_COUNT[defect](by_slug(data, "jmlr"))
+    assert_passes(run(repo, data))
+
+
+def test_cr12_two_non_counting_venues_with_five_counting_passes(repo):
+    """CR12 (T3.1): seven venues, two of them not counting (neither chosen): five count, passes."""
+    data = six_venues(repo)
+    seventh = sixth_venue(repo)
+    seventh.update(slug="jmlr-2", name="JMLR (second entry)")
+    data["shortlist"].append(seventh)
+    _no_count_empty_field(by_slug(data, "jmlr"))
+    _no_count_sha_mismatch(by_slug(data, "jmlr-2"))
+    assert_passes(run(repo, data))
+
+
+@pytest.mark.parametrize("defect", list(NO_COUNT))
+def test_cr12_non_counting_venue_with_four_counting_fails(repo, defect):
+    """CR12 (T3.1): the same non-counting venue with only four others counting fails (fewer than five count)."""
+    data = valid_venues(repo)
+    NO_COUNT[defect](by_slug(data, "plos-one"))
+    assert_fails(run(repo, data))
+
+
+@pytest.mark.parametrize("defect", list(NO_COUNT))
+def test_cr12_chosen_venue_that_does_not_count_fails(repo, defect):
+    """CR12 (T3.1, T3.4): the `chosen` venue fails when it does not count, even with five others counting."""
+    data = six_venues(repo)
+    NO_COUNT[defect](by_slug(data, "tmlr"))          # tmlr is chosen (approvals row 12)
+    assert_fails(run(repo, data))
+
+
+def test_cr12_chosen_stopped_with_non_counting_venue_passes(repo):
+    """CR12 with T0.1: `chosen` is a valid `stopped`, so no venue is chosen; a non-counting venue with five
+    others counting passes."""
+    data = six_venues(repo)
+    data["chosen"] = stopped("2026-11-01", "2026-11-15")
+    _no_count_sha_mismatch(by_slug(data, "tmlr"))
+    assert_passes(run(repo, data))
+
+
+# A venue that may not be shortlisted at all always fails, with five other venues counting.
+def _forbidden_predatory(venue):
+    venue["name"] = "Journal of Computational Results"   # in `excluded` with a predatory signal
+
+
+def _forbidden_double_blind(venue):
+    venue["blind"] = "double"
+    venue["anonymised_copy_with_public_version"] = "forbids"
+
+
+def _forbidden_double_blind_not_read(venue):
+    venue["blind"] = "double"
+    venue["anonymised_copy_with_public_version"] = "not read"
+
+
+def _forbidden_prior_forbids(venue):
+    venue["prior_publication"] = "forbids"
+
+
+def _forbidden_prior_not_read(venue):
+    venue["prior_publication"] = "not read"
+
+
+def _forbidden_source_http(venue):
+    venue["prior_publication_source"] = "http://www.jmlr.org/author-info.html"
+
+
+def _forbidden_source_not_url(venue):
+    venue["prior_publication_source"] = "the journal's author-information page"
+
+
+FORBIDDEN = {
+    "T3.2-predatory": _forbidden_predatory,
+    "T3.5-double-blind-forbids": _forbidden_double_blind,
+    "T3.5-double-blind-not-read": _forbidden_double_blind_not_read,
+    "T3.6-prior-publication-forbids": _forbidden_prior_forbids,
+    "T3.6-prior-publication-not-read": _forbidden_prior_not_read,
+    "T3.6-source-http": _forbidden_source_http,
+    "T3.6-source-not-a-url": _forbidden_source_not_url,
+}
+
+
+@pytest.mark.parametrize("rule", list(FORBIDDEN))
+def test_cr12_forbidden_venue_with_five_counting_fails(repo, rule):
+    """CR12: a venue that may not be shortlisted (T3.2, T3.5, T3.6) fails though five others count and it
+    is not chosen."""
+    data = six_venues(repo)
+    FORBIDDEN[rule](by_slug(data, "jmlr"))
+    assert_fails(run(repo, data))
+
+
+@pytest.mark.parametrize("rule", list(FORBIDDEN))
+def test_cr12_forbidden_venue_that_also_does_not_count_fails(repo, rule):
+    """CR12: a venue that may not be shortlisted still fails when it also does not count under T3.1
+    (here an empty `fit`): not counting does not excuse it."""
+    data = six_venues(repo)
+    venue = by_slug(data, "jmlr")
+    FORBIDDEN[rule](venue)
+    _no_count_empty_field(venue)
+    assert_fails(run(repo, data))
+
+
+# ------------------------------------------------------------------ CR14 (CR2): a bare date as a UTC time
+# CTO ruling on CONA-183 (2026-12-17), AND.md CR14 from phase 3: where a UTC time is expected, a date with
+# no time is read as midnight UTC, quoted or unquoted alike. A proof capture's `captured_at` is a UTC time.
+@pytest.mark.parametrize("proof", ["peer_review", "editorial_board"])
+@pytest.mark.parametrize("form", ["unquoted", "quoted"])
+def test_cr14_captured_at_bare_date_on_chosen_venue_passes(repo, proof, form):
+    """CR14: the chosen venue's `captured_at` written as a bare date (unquoted: a YAML date; quoted: a string)
+    is a UTC time; with exactly five venues, it still counts and may be chosen."""
+    data = valid_venues(repo)
+    by_slug(data, "tmlr")["proof"][proof]["captured_at"] = Date("2026-12-17") if form == "unquoted" else "2026-12-17"
+    assert_passes(run(repo, data))
+
+
+@pytest.mark.parametrize("form", ["unquoted", "quoted"])
+def test_cr14_every_captured_at_a_bare_date_passes(repo, form):
+    """CR14: every proof capture of all five venues dated with no time passes."""
+    data = valid_venues(repo)
+    for venue in data["shortlist"]:
+        for cap in venue["proof"].values():
+            cap["captured_at"] = Date("2026-12-17") if form == "unquoted" else "2026-12-17"
+    assert_passes(run(repo, data))
+
+
+@pytest.mark.parametrize("value", ["17 December 2026", "not a time", ""])
+def test_cr14_captured_at_not_a_date_or_time_fails(repo, value):
+    """CR14 / Data & state (times are UTC ISO 8601): a `captured_at` that is neither a date nor a time is not
+    read as one. On the chosen venue of a five-venue shortlist this fails under either T3.1 or T3.4."""
+    data = valid_venues(repo)
+    by_slug(data, "tmlr")["proof"]["peer_review"]["captured_at"] = value
+    assert_fails(run(repo, data))

@@ -14,6 +14,7 @@ the fixture root, so it can never write the real PR/citations.yaml.
 
 from __future__ import annotations
 
+import datetime as dt
 import subprocess
 import sys
 
@@ -33,9 +34,11 @@ from prs_helpers import (
     assert_passes,
     clean_env,
     copy_scripts_into,
+    last_day,
     months_through_now,
     tracked_paper,
     valid_citations,
+    violations,
 )
 
 pytestmark = pytest.mark.v2r_category("peer-review-citations")
@@ -321,3 +324,137 @@ def test_t8_4_bad_month_is_not_a_success(collect_repo):
     assert proc.returncode != 0
     assert path.read_bytes() == before
 
+
+
+# ------------------------------------------------------------------ CR13 (T8.2): a month after the delivery month
+# CTO ruling on CONA-183 (2026-12-17), AND.md CR13 from phase 3: an entry for a month after the delivery
+# month fails `check.py citations`. It does not extend the range of months that need an entry.
+def month_after_delivery(n: int = 1) -> tuple[int, int]:
+    y, m = months_through_now()[-1]
+    for _ in range(n):
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    return y, m
+
+
+def later_entry(n: int = 1, *, partial: bool = False) -> dict:
+    """A well-formed entry for the n-th month after the delivery month, made after that month's last day."""
+    y, m = month_after_delivery(n)
+    e = {"month": f"{y:04d}-{m:02d}", "paper": PAPER_KEY,
+         "made_at": Time(f"{last_day(y, m).isoformat()}T12:00:00Z")}
+    if partial:
+        e["partial"] = True
+    e["sources"] = valid_citations()["entries"][-1]["sources"]
+    return e
+
+
+@pytest.mark.parametrize("n", [1, 2, 13])
+def test_cr13_entry_for_a_month_after_delivery_month_fails(repo, n):
+    """CR13 (T8.2): an otherwise valid log plus an entry for a month after the delivery month fails."""
+    data = valid_citations()
+    data["entries"].append(later_entry(n))
+    assert_fails(run(repo, data))
+
+
+def test_cr13_partial_entry_for_next_month_fails(repo):
+    """CR13 (T8.2): `partial: true` does not make a later month's entry acceptable."""
+    data = valid_citations()
+    data["entries"].append(later_entry(1, partial=True))
+    assert_fails(run(repo, data))
+
+
+def test_cr13_later_entry_in_place_of_delivery_month_fails(repo):
+    """CR13 (T8.2): the delivery month's entry moved to the next month fails: the delivery month is missing
+    and the later month may not be logged."""
+    data = valid_citations()
+    data["entries"][-1] = later_entry(1, partial=True)
+    assert_fails(run(repo, data))
+
+
+def test_cr13_later_entry_does_not_extend_the_range(repo):
+    """CR13 (T8.2): a later entry does not extend the range. An entry two months after the delivery month gives
+    no more violation lines than one a month after it: the month between them is not owed an entry."""
+    data_next = valid_citations()
+    data_next["entries"].append(later_entry(1))
+    proc_next = run(repo, data_next)
+    assert_fails(proc_next)
+    data_skip = valid_citations()
+    data_skip["entries"].append(later_entry(2))
+    proc_skip = run(repo, data_skip)
+    assert_fails(proc_skip)
+    assert len(violations(proc_skip)) == len(violations(proc_next)), (
+        f"one month after:\n{proc_next.stdout}\ntwo months after:\n{proc_skip.stdout}")
+
+
+def test_cr13_delivery_month_entry_stays_partial_with_a_later_entry(repo):
+    """CR13 (T8.2): a later entry does not move the delivery month. With a later entry in both logs, the
+    delivery month's entry made on its first day gives more violation lines without `partial: true` than with
+    it: `partial` still excuses the early `made_at` in the delivery month, and only there."""
+    def log(partial: bool) -> dict:
+        data = valid_citations()
+        delivery = data["entries"][-1]
+        delivery["made_at"] = Time(f"{delivery['month']}-01T00:00:00Z")
+        if not partial:
+            delivery.pop("partial")
+        data["entries"].append(later_entry(1))
+        return data
+
+    proc_partial = run(repo, log(partial=True))
+    assert_fails(proc_partial)
+    proc_unmarked = run(repo, log(partial=False))
+    assert_fails(proc_unmarked)
+    assert len(violations(proc_unmarked)) > len(violations(proc_partial)), (
+        "the delivery month without `partial: true` is a violation of its own\n"
+        f"with partial:\n{proc_partial.stdout}\nwithout:\n{proc_unmarked.stdout}")
+
+
+# ------------------------------------------------------------------ CR14 (CR2): a bare date as a UTC time
+# CTO ruling on CONA-183 (2026-12-17), AND.md CR14 from phase 3: where a UTC time is expected, a date with no
+# time is read as midnight UTC, quoted or unquoted alike. An entry's `made_at` is a UTC time.
+def today_utc() -> dt.date:
+    return dt.datetime.now(dt.timezone.utc).date()
+
+
+def bare(day: dt.date, form: str):
+    return Date(day.isoformat()) if form == "unquoted" else day.isoformat()
+
+
+@pytest.mark.parametrize("form", ["unquoted", "quoted"])
+def test_cr14_delivery_month_made_at_bare_date_passes(repo, form):
+    """CR14: the delivery month's partial entry with `made_at` today as a bare date (midnight UTC) passes."""
+    data = valid_citations()
+    current(data)["made_at"] = bare(today_utc(), form)
+    assert_passes(run(repo, data))
+
+
+@pytest.mark.parametrize("form", ["unquoted", "quoted"])
+def test_cr14_closed_month_made_at_last_day_bare_date_passes(repo, form):
+    """CR14 (T8.2): a closed month's `made_at` as a bare date on the month's last day is midnight UTC of that
+    day: on or after the last day, so it passes."""
+    data = valid_citations()
+    if len(data["entries"]) < 2:
+        pytest.skip("only the delivery month (2026-12) is in range on the day this runs: no closed month exists")
+    first = data["entries"][0]
+    y, m = (int(x) for x in str(first["month"]).split("-"))
+    first["made_at"] = bare(last_day(y, m), form)
+    assert_passes(run(repo, data))
+
+
+@pytest.mark.parametrize("form", ["unquoted", "quoted"])
+def test_cr14_closed_month_made_at_day_before_last_bare_date_fails(repo, form):
+    """CR14 (T8.2): a closed month's `made_at` as a bare date on the day before its last day is midnight UTC of
+    that day: before the last day, and the entry is not the delivery month's, so it fails."""
+    data = valid_citations()
+    if len(data["entries"]) < 2:
+        pytest.skip("only the delivery month (2026-12) is in range on the day this runs: no closed month exists")
+    first = data["entries"][0]
+    y, m = (int(x) for x in str(first["month"]).split("-"))
+    first["made_at"] = bare(last_day(y, m) - dt.timedelta(days=1), form)
+    assert_fails(run(repo, data))
+
+
+@pytest.mark.parametrize("value", ["yesterday", "31 December 2026", ""])
+def test_cr14_made_at_not_a_date_or_time_fails(repo, value):
+    """CR14 / Data & state (times are UTC ISO 8601): a `made_at` that is neither a date nor a time fails."""
+    data = valid_citations()
+    current(data)["made_at"] = value
+    assert_fails(run(repo, data))

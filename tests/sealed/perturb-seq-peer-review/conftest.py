@@ -19,7 +19,8 @@ def pytest_configure(config: pytest.Config) -> None:
 
 # The referee reports each test under one category, ``<deliverable>/<requirement>``, read from the
 # test's name: ``test_t3_4b_...`` in test_venues.py is ``venues/T3.4b``, ``test_c9_...`` is
-# ``cli/C9``. ``test_lock_...`` is the C9 lock check (``lock/C9``); ``test_schema_...`` checks the
+# ``cli/C9``, ``test_cr12_...`` (an AND.md contract reading) in test_venues.py is ``venues/CR12``.
+# ``test_lock_...`` is the C9 lock check (``lock/C9``); ``test_schema_...`` checks the
 # review_report.yaml schema of AND.md "Data & state" (``review/data-state``). This per-test marker
 # overrides the module-level one. A name that matches no rule keeps the module's category, which is
 # not a requirement and shows as a defect in the register.
@@ -30,7 +31,7 @@ _DELIVERABLE = {
     "test_caltech": "caltech",
     "test_citations": "citations",
 }
-_REQ = re.compile(r"^test_(?:(?P<t>t\d+)(?:_(?P<sub>\d+[a-z]?)(?=_))?|(?P<cr>[cr]\d+))_")
+_REQ = re.compile(r"^test_(?:(?P<t>t\d+)(?:_(?P<sub>\d+[a-z]?)(?=_))?|(?P<cr>(?:cr|c|r)\d+))_")
 
 
 def requirement_category(module: str, name: str) -> str | None:
