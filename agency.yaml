@@ -304,7 +304,7 @@ tests:
   # edits it bypasses all of the above; tools/git-push and the test-seal hook read tests.sealed_dir from
   # the same checkout. Review any diff to a tests.referee_command_* or tests.sealed_dir key as a change
   # to the referee.
-  referee_command_lung-on-chipsim: "export GIT_NO_REPLACE_OBJECTS=1 && git fetch -q origin refs/heads/test/lung-on-chipsim-preprint-sealed && git show FETCH_HEAD:projects/lung-on-chipsim/tests/sealed/_referee/sealed_suite_results.sh | sh -s -- FETCH_HEAD"
+  referee_command_lung-on-chipsim: "git fetch -q origin refs/heads/test/lung-on-chipsim-preprint-sealed && git show FETCH_HEAD:projects/lung-on-chipsim/tests/sealed/_referee/sealed_suite_results.sh | sh -s -- FETCH_HEAD"
 
 # ── Review fan-out ──────────────────────────────────────────────────────────
 review:
