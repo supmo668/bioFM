@@ -94,17 +94,19 @@ validates) whose served model is recorded and asserted per call. A run in which
 any agent step falls back to a rule-based default is invalid, and every run
 records its code revision, configuration, dataset digests and serving models. We find that \resGateSummary. The sweep reaches
 the pre-registered error on both screens, and the entropy of the Architect's stated
-choices is above the pre-registered minimum. Within each screen, the drop in the
-agents' mean confidence across rounds, and the composite that includes it, rank tasks
-by held-out error, which meets the pre-registered ranking criterion. From the second
+choices is above the pre-registered minimum. Within each screen, the confidence-change feature $1-\Delta C$, one minus the
+change in the agents' mean confidence across rounds, and the composite that includes
+it rank tasks by held-out error, which meets the pre-registered ranking criterion.
+Confidence mostly rose across rounds, so a high $1-\Delta C$ marks a smaller rise, or
+a fall. From the second
 round on, however, every agent's prompt carries the
-previous round's held-out error, so that drop is stated after an error has been
+previous round's held-out error, so that change is stated after an error has been
 shown. In an exploratory analysis, the mean confidence stated before any feedback does
 not rank tasks by error (Spearman's rank correlation
 $\rho=\explAdaConfRZeroMsdRho$ on Adamson and
 $\explNorConfRZeroMsdRho$ on Norman, both confidence intervals including zero). Read
-with the design and that analysis, the pre-registered pass is consistent with stated
-confidence falling further where a larger error was shown; it is not evidence that the
+with the design and that analysis, the pre-registered pass is consistent with mean
+confidence rising less, or falling, on tasks where a larger error was shown; it is not evidence that the
 group's confidence anticipates difficulty. The composite fitted
 on Adamson did not meet the pre-registered transfer criterion on Norman
 ($\rho=\resHFiveRho$ against a criterion of $>\resHFiveThreshold$). The two
@@ -158,7 +160,9 @@ run is narrower than the question: the features of a run's record (its
 rounds and the composite that includes it --- are
 stated after the agents have been shown a held-out error, and, in an exploratory
 analysis added after the outcome, the mean confidence stated before any such
-feedback does not rank tasks (\S\ref{subsec:exploratory}). No pre-registered or
+feedback does not rank tasks (\S\ref{subsec:exploratory}). That feature is the
+confidence-change feature $1-\Delta C$; it is high where mean confidence rose less
+across rounds, or fell, and confidence mostly rose. No pre-registered or
 claimed signal here is available before compute is spent.
 
 \paragraph{Contributions.} We make four contributions, all within the
@@ -365,9 +369,9 @@ evenly between $0$ and $1$: CSD measures how \emph{unequal} the critiques are, n
 how severe. We also track the row- and column-variances
 for diagnostic use (which critic is inconsistent? which proposal is contested?).
 
-\subsection{Convergence signals}
+\subsection{Signals of change across rounds}
 
-For a run with $R$ rounds we track three convergence signals:
+For a run with $R$ rounds we track three signals of change across rounds:
 \begin{align}
   \Delta\mathrm{ACE}     &\triangleq \mathrm{ACE}_{\mathrm{norm}}(R-1) - \mathrm{ACE}_{\mathrm{norm}}(0), \\
   \Delta C               &\triangleq \overline{\mathbf{C}}(R-1) - \overline{\mathbf{C}}(0), \\
@@ -378,7 +382,8 @@ which the winner changes. The design expectation for a run that converges was
 $\Delta C\!>\!0$ and $\mathrm{WFR}\!\approx\!0$. No sign of $\Delta\mathrm{ACE}$
 follows from convergence: agreement among the agents raises evenness, and one
 agent pulling ahead lowers it. We use $1-\min(\max(\Delta C,0),1)$ as a
-bounded ``lack of convergence'' feature.
+bounded confidence-change feature: it is high when mean confidence rises little
+across rounds or falls.
 
 \paragraph{Undefined cases.} All three signals need $R\ge 2$. $\mathrm{ACE}_{\mathrm{norm}}$
 needs $N\ge 2$, and its simplex form needs a non-zero sum of confidences. In the
@@ -416,7 +421,7 @@ and the two-term ridge fit on standardised features that enters the transfer tes
 
 \paragraph{Forms used in the pre-registered tests.} For the pre-registered tests in
 \S\ref{sec:results}, $\mathrm{ACE}_{\mathrm{norm}}$ is the entropy of the \emph{direct
-simplex projection} of the confidence vector, with no temperature, and the confidence-drop
+simplex projection} of the confidence vector, with no temperature, and the confidence-change
 term is the \emph{unclipped} $1-\Delta C\in[0,2]$; the lifecycle composite, written
 $\mathrm{TDI}_{\mathrm{lifecycle}}$, renormalises the
 two default weights over these two terms and is not clipped, so
@@ -621,7 +626,7 @@ hypothesis asks whether the Architect uses its choice of backbone at all, and th
 ranking and transfer hypotheses ask whether the trace metrics carry information
 about difficulty. Only those last two bear on the title question. On this run the
 first three hypotheses are supported. The
-ranking hypothesis is supported through the confidence-drop component
+ranking hypothesis is supported through the confidence-change feature
 ($1-\Delta C$) and through the composite that inherits it, in both screens, while
 confidence entropy runs opposite to the hypothesis: its two tests do not meet the
 pre-registered one-sided criterion, and given the narrow observed spread of
@@ -630,8 +635,8 @@ ranks tasks nearly identically to $1-\Delta C$. The transfer hypothesis is not
 supported: the composite fitted on Adamson reaches $\rho=\resHFiveRho$ on Norman
 against a criterion of $\resHFiveThreshold$, with an interval that contains both
 zero and the criterion. On this evidence, the group's confidence entropy does not
-rank tasks in the pre-registered direction; its confidence drop across rounds ranks
-tasks by held-out error within each screen; and the composite fitted on Adamson did
+rank tasks in the pre-registered direction; its confidence-change feature $1-\Delta C$
+ranks tasks by held-out error within each screen; and the composite fitted on Adamson did
 not meet the transfer criterion on Norman. The negative point estimates are
 reported, not interpreted, and a directional hypothesis about them would need a new
 pre-registration.
@@ -645,8 +650,8 @@ the previous round's held-out error with confidence stated before
 from round to round. The exploratory analysis of \S\ref{subsec:exploratory} finds no
 rank association between the pre-feedback mean confidence and error, and a strong one
 once the error has been shown. Read with the design and that analysis, the
-pre-registered pass is consistent with a \emph{reactive} reading: agents lower their
-stated confidence more where a larger measured error was put in front of them. On
+pre-registered pass is consistent with a \emph{reactive} reading: the agents' mean
+confidence rises less, or falls, where a larger measured error was put in front of them. On
 that reading it is a check that the agents respond to their feedback. It is not
 evidence of prediction in the sense the allocation problem needs, because the feature
 exists only after a full train-and-evaluate round on the held-out cells, which is the
@@ -656,7 +661,7 @@ the error in context carries any signal is not answered by this run; it needs a
 new pre-registered experiment.
 
 \paragraph{What a single-round probe can and cannot observe.} A single-round
-probe by definition cannot observe convergence. It sees only the starting
+probe by definition cannot observe change across rounds. It sees only the starting
 distribution of agent confidences and critiques, which encodes a snapshot of
 prior agreement but not the response-to-critique dynamics that the confidence
 change $\Delta C$ and the Winner Flip Rate summarise. That is a structural property of the minimal probe. The data now
@@ -719,13 +724,13 @@ papers about them or the biology of the named genes during pretraining. The Lite
 role has no retrieval tools, so its expected up- and down-regulated genes come from what
 the model already holds (\S\ref{subsec:lifecycle}). A stated confidence may therefore
 reflect familiarity with a gene or a screen rather than an assessment of the task, and
-this would confound both the round-$0$ confidence and the reading of the confidence drop.
+this would confound both the round-$0$ confidence and the reading of the confidence-change feature $1-\Delta C$.
 The design does not control for it: no perturbation is held out of public data, renamed
 or masked.
 
 \paragraph{The passing feature is conditioned on a shown error.} From round $1$ on,
 every role's prompt carries the previous round's held-out MSD (\S\ref{par:feedback}).
-The confidence drop that meets the ranking criterion is therefore stated after an
+The confidence-change feature that meets the ranking criterion is therefore stated after an
 error measured on the same evaluation genes as the target has been shown. The
 later-round prompts carry more than that error. The Architect's prompt adds the
 rule-based adjustment, failed-gene labels and the Literature genes. The prompts of the
@@ -736,7 +741,7 @@ placeholder is the same in every task and round, so it cannot by itself reorder 
 but a constant shown as an informative signal is a further uncontrolled element of
 these prompts. The
 round index changes with them as well. The design therefore does not isolate the
-shown error as the cause of the drop. The pre-registered null (no association) does
+shown error as the cause of the change. The pre-registered null (no association) does
 not model this feedback, the pre-registration did not state it, and the versions of
 this paper archived before version 0.6.2 (including versions 0.6.0 and 0.6.1, which report
 this run) did not disclose it. A test of prediction
@@ -938,7 +943,7 @@ severity-rater prompt is \path{massgen_skill_draft/prompts/severity_rater.md}).
 \section{Conclusion}\label{sec:conclusion}
 
 We have proposed Agent Confidence Entropy (ACE), Critique Severity Dispersion
-(CSD), convergence signals based on the change in mean confidence across rounds
+(CSD), the change in mean confidence across rounds
 ($\Delta C$), and the Winner Flip Rate (WFR) as four features of the traces of
 multi-agent group generation, combined into a
 Task Difficulty Index (TDI), and proposed the TDI and its probe as a candidate
@@ -948,11 +953,11 @@ error under five pre-registered criteria on $41$ held-out tasks from two screens
 of the K562 cell line, with
 every run carrying its revision, configuration, dataset digests, task plan,
 label contract and per-step serving model. The test gives this answer:
-\resGateSummary. Within each screen the change in confidence across rounds, and the
+\resGateSummary. Within each screen the confidence-change feature $1-\Delta C$, and the
 composite that inherits it, rank tasks by held-out error at the pre-registered level;
 confidence entropy does not, in the pre-registered direction; and the
 fitted composite did not meet the transfer criterion across screens. The
-confidence change that meets its criterion is stated after the agents have been
+confidence-change feature that meets its criterion is stated after the agents have been
 shown a held-out error, and in an exploratory analysis the mean confidence stated
 before any feedback does not rank tasks. Read with the design and that analysis,
 the pre-registered pass is consistent with the group's stated confidence

@@ -200,14 +200,14 @@ and the five-role lifecycle records no such matrix and has no per-round winner. 
 traces supply. For each run, with $C(r)$ the confidences of the LLM-sourced steps in round $r$,
 these are $\mathrm{ACE}_{\mathrm{norm}}$ of the final round, the entropy of the direct simplex
 projection of $C(\text{last})$ divided by $\ln N$ (range $[0,1]$); the unclipped $1-\Delta C$, with
-$\Delta C=\overline{C}(\text{last})-\overline{C}(\text{first})$ (range $[0,2]$, so a run whose
-confidence fell ranks above one whose confidence stayed flat); and
+$\Delta C=\overline{C}(\text{last})-\overline{C}(\text{first})$ (range $[0,2]$; it is high where mean confidence rose little or fell, and it ranks a run whose
+confidence fell above one whose confidence stayed flat); and
 \begin{equation}
   \mathrm{TDI}_{\mathrm{lifecycle}} = \tfrac{7}{12}\,\mathrm{ACE}_{\mathrm{norm}}
     + \tfrac{5}{12}\,\bigl(1-\Delta C\bigr) \in \bigl[0,\tfrac{17}{12}\bigr],
 \end{equation}
 which renormalises the default weights over the two terms and applies no outer clip. These forms
-replaced the softmax entropy and the clipped convergence term before any data were collected
+replaced the softmax entropy and the clipped form of $1-\Delta C$ before any data were collected
 (Table~\ref{tab:amendments}); the replaced forms are reported descriptively beside them.
 Undefined values are never imputed. In this run no component was undefined, because every run
 had exactly three rounds: \resHFourRunsUndefined{} runs were undefined and
@@ -274,7 +274,10 @@ pre-registered.
 \paragraph{What the passing feature is conditioned on.} The confidences of rounds $1$ and $2$
 are stated after every role has been shown the previous round's held-out error (see the paragraph
 ``What each agent has seen when it states a confidence'' in \S\ref{par:feedback}).
-$1-\Delta C$ is therefore large when confidence fell after that error was shown. The
+$1-\Delta C$ is therefore large when mean confidence rose less, or fell, after that error was
+shown. Confidence mostly rose: over the Adamson tasks, as standardised for the transfer test of
+\S\ref{subsec:h5}, the mean of $1-\Delta C$ is \resHFiveStdMeanDc{}, below one; confidence rose
+in most Adamson tasks and in about half of the Norman tasks. The
 pre-registered outcome stands; how it is to be read is examined in \S\ref{subsec:exploratory}.
 Figure~\ref{fig:h4-scatter} shows the per-task values behind the six tests; the figure was
 added after the outcome was known, under the sixth amendment (Table~\ref{tab:amendments}).
@@ -283,14 +286,14 @@ added after the outcome was known, under the sixth amendment (Table~\ref{tab:ame
 negative ($\rho=\resHFourAdaAceRho$ on Adamson, where the CI excludes zero, and
 $\resHFourNorAceRho$ on Norman, where the Norman CI includes zero), against the pre-registered
 positive direction, so neither test meets the one-sided criterion. The support for the
-hypothesis comes from the confidence-drop component and from the composite that inherits it. The
+hypothesis comes from the confidence-change feature $1-\Delta C$ and from the composite that inherits it. The
 Adamson $\mathrm{ACE}_{\mathrm{norm}}$ values have a standard deviation of \resHFiveStdSdAce{}
 about a mean of \resHFiveStdMeanAce{} (the standardisation used for the transfer test of \S\ref{subsec:h5}), so
 the composite ranks tasks almost as $1-\Delta C$ alone does. Because
 $\mathrm{ACE}_{\mathrm{norm}}$ is an evenness index (\S\ref{sec:metrics}), it can fall when some
 roles lower their confidence and others do not: it does so when the roles that lower theirs
 were at or below the mean, and such a change also lowers the mean. The confidence-entropy rows
-may therefore be coupled to the confidence-drop rows; the coupling is a possibility that
+may therefore be coupled to the $1-\Delta C$ rows; the coupling is a possibility that
 follows from the definitions, not a property shown here. Any reading of the negative sign is
 exploratory and post hoc: it generates no claim here, and testing it would need a new
 pre-registration before any new data are collected.
@@ -412,7 +415,7 @@ little on the agents' choices. Its level does depend on them: the lifecycle's pe
 within the trainer sweep differs between the screens (a median of \explAdaOraclePctRankMedian{}
 on Adamson and \explNorOraclePctRankMedian{} on Norman; see the paragraph ``Stability and the
 sweep'' at the end of this subsection). Read with
-the design, the pre-registered pass is consistent with \emph{stated confidence falling further
+the design, the pre-registered pass is consistent with \emph{mean confidence rising less, or falling,
 on tasks where the agents were shown a larger held-out error}; it is not evidence that the
 group's confidence anticipates difficulty before any error is measured. Nor does it isolate the
 error as the cause, because the prompts of rounds $1$ and $2$ carry more than the error
