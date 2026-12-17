@@ -155,6 +155,25 @@ def is_row(value: Any, rows: dict[int, list[str]]) -> bool:
     return type(value) is int and value in rows
 
 
+def stray_stopped(doc: Any, allowed: Callable[[tuple], bool], name: str) -> list[str]:
+    """CR5: a `stopped` item stands only on a card answer's field; one anywhere else fails."""
+    errs: list[str] = []
+
+    def walk(node: Any, path: tuple) -> None:
+        if isinstance(node, dict):
+            if "stopped" in node and not allowed(path):
+                where = ".".join(str(p) for p in path) or "top level"
+                errs.append(f"{name}: stopped at {where} is not a card answer's field (T0.1, CR5)")
+            for k, v in node.items():
+                walk(v, (*path, k))
+        elif isinstance(node, list):
+            for i, v in enumerate(node):
+                walk(v, (*path, i))
+
+    walk(doc, ())
+    return errs
+
+
 # ---------------------------------------------------------------- lock check (T2.4, T2.2)
 
 
@@ -209,10 +228,14 @@ def check_lock(ctx: Ctx) -> list[str]:
 def https_host(url: Any) -> str | None:
     if not isinstance(url, str):
         return None
-    parts = urlsplit(url.strip())
-    if parts.scheme != "https" or not parts.hostname or "@" in parts.netloc:
+    try:
+        parts = urlsplit(url.strip())
+        host = parts.hostname
+    except ValueError:  # e.g. an unclosed IPv6 bracket: not a usable URL
         return None
-    return parts.hostname.lower()
+    if parts.scheme != "https" or not host or "@" in parts.netloc:
+        return None
+    return host.lower()
 
 
 def host_in(host: str, domains: list[str]) -> bool:
@@ -384,6 +407,7 @@ def check_venues(ctx: Ctx) -> list[str]:
             and parse_date(h.get("date"))
         ):
             errs.append(f"venues.yaml: history[{i}] needs a venue, a date and a reason")
+    errs += stray_stopped(doc, lambda p: p in (("chosen",), ("archive_timing",)), "venues.yaml")
     return errs
 
 
@@ -553,6 +577,14 @@ def check_review(ctx: Ctx) -> list[str]:
             errs.append(
                 f"change_list.yaml: {c.get('id')} names unknown finding {c.get('finding')!r}"
             )
+
+    def k2_field(path: tuple) -> bool:  # a blocking not_changed finding (K2 acceptance)
+        if len(path) != 2 or path[0] != "findings" or not isinstance(path[1], int):
+            return False
+        f = findings[path[1]]
+        return f.get("severity") == "blocking" and f.get("status") == "not_changed"
+
+    errs += stray_stopped(doc, k2_field, W)
     return errs
 
 
@@ -599,10 +631,8 @@ def check_citations(ctx: Ctx) -> list[str]:
     if not keys:
         errs.append(f"{W}: tracked must list the Perturb-seq paper (T8.1)")
 
-    delivery = doc.get("delivery_month")
-    if delivery is not None and not MONTH_RE.match(str(delivery)):
-        errs.append(f"{W}: delivery_month must be YYYY-MM")
-        delivery = None
+    # CR4: the delivery month of T8.2 is the calendar month (UTC) in which check.py runs.
+    delivery = ctx.today.strftime("%Y-%m")
     seen: set[tuple[str, str]] = set()
     months_by_paper: dict[str, set[str]] = {k: set() for k in keys}
     for i, e in enumerate(doc.get("entries") or []):
@@ -663,16 +693,17 @@ def check_citations(ctx: Ctx) -> list[str]:
                         f"{sw}: capture_file {cap!r} is outside {ctx.rel(ctx.pr_dir)} (T8.3)"
                     )
 
-    # One entry per tracked paper for each month from FIRST_MONTH through the delivery month
-    # (T8.2); before delivery, through the last completed month or the latest entry.
-    last_done = _month_add(ctx.today.strftime("%Y-%m"), -1)
+    # One entry per tracked paper for each month from FIRST_MONTH through the delivery month,
+    # the month check.py runs in (T8.2, CR4).
     for paper, months in months_by_paper.items():
-        end = max([delivery or last_done, *months])
+        end = max([delivery, *months])
         m = FIRST_MONTH
         while m <= end:
             if m not in months:
                 errs.append(f"{W}: {paper} has no entry for {m} (T8.2)")
             m = _month_add(m, 1)
+    # K5 has no No-answer rule: no stopped anywhere here (a source's own is reported above).
+    errs += stray_stopped(doc, lambda p: len(p) == 4 and p[0] == "entries" and p[2] == "sources", W)
     return errs
 
 
