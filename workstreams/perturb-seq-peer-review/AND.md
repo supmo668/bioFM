@@ -204,6 +204,13 @@ State lives only in these files and the approvals log. The deposit state is the 
   no flag that sets the clock; a flag C9 adds for its own unit tests is outside the contract.
 - CR5. A `stopped` item's `card` holds the card's name: `K1`, `K1b`, `K2`, `K3` or `K4` (T0.1). A `stopped` item on
   any other field, or with `card: K5`, fails.
+- CR6. T2.1 covers the blocking and major findings that are in scope. A finding that T1.3 sends to `out_of_scope`
+  with a `ticket` is not `open`, so it meets T2.1 as it stands: it needs no `change_ids` and no `reason`. T2.1 still
+  fails on any blocking or major finding left `open`, and on an `out_of_scope` one with no `ticket` (CTO ruling on
+  CONA-168, 2026-12-17).
+- CR7. In T3.1 a field whose value is `not read` is a filled field: the venue was read and the page did not say.
+  Such a venue counts toward the five. T3.4b is the rule that stops it being recorded as `chosen` (CTO ruling on
+  CONA-168, 2026-12-17).
 
 ## Failure handling
 
