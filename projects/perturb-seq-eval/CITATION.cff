@@ -202,7 +202,7 @@ references:
     title: "CellForge: Agentic Design of Virtual Cell Models"
     year: 2025
     url: "https://arxiv.org/abs/2508.02276"
-    notes: "The five-agent system, organised in rounds of proposal, critique and voting, on which the orchestrator studied here is modelled"
+    notes: "A team of agents for single-cell perturbation modelling (literature survey, data parsing, baselines, critic-mediated discussion among specialist agents). The orchestrator studied here is inspired by it; its five roles and rounds of proposal, critique and voting are this study's own design"
   - type: article
     authors:
       - family-names: "Snell"
