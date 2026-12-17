@@ -130,8 +130,10 @@ orthogonal axes --- \emph{what} to scale, \emph{how} to scale, \emph{where} to
 scale, and \emph{how well} the method scales --- but the prominent
 applications to date address \emph{single-chain} reasoning: parallel samples
 scored by a process reward model (PRM)~\citep{lightman2024prm}, sequential
-self-revision, tree search~\citep{yao2023tot}, or internal chain-of-thought
-trained via reinforcement learning~\citep{deepseek2025r1,muennighoff2025s1}.
+self-revision, tree search~\citep{yao2023tot}, or internal chain-of-thought,
+trained via reinforcement learning~\citep{deepseek2025r1} or learned by supervised
+fine-tuning on a small set of reasoning traces and lengthened at decoding by
+budget forcing~\citep{muennighoff2025s1}.
 
 The multi-agent case is structurally different but no less TTC-laden. A
 group-generation system such as \textsc{CellForge}~\citep{chen2025cellforge}
