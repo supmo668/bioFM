@@ -599,7 +599,7 @@ it is scored on; \S\ref{subsec:oracle}); they say
 nothing about whether the agents find those configurations. The backbone-choice
 hypothesis asks whether the Architect uses its choice of backbone at all, and the
 ranking and transfer hypotheses ask whether the trace metrics carry information
-about difficulty. Only those last two bear on the title question. On this run the
+about difficulty. Only those last two bear on the title question. In this experiment the
 first three hypotheses are supported. The
 ranking hypothesis is supported through the confidence-change feature
 ($1-\Delta C$) and through the composite that inherits it, in both screens, while
@@ -632,7 +632,7 @@ evidence of prediction in the sense the allocation problem needs, because the fe
 exists only after a full train-and-evaluate round on the held-out cells, which is the
 compute an allocator would be trying to save. The reactive reading is itself not
 established as causal (\S\ref{sec:limits}). Whether confidence elicited without
-the error in context carries any signal is not answered by this run; it needs a
+the error in context carries any signal is not answered by this experiment; it needs a
 new pre-registered experiment.
 
 \paragraph{What a single-round probe can and cannot observe.} A single-round
@@ -640,7 +640,7 @@ probe by definition cannot observe change across rounds. It sees only the starti
 distribution of agent confidences and critiques, which encodes a snapshot of
 prior agreement but not the response-to-critique dynamics that the confidence
 change $\Delta C$ and the Winner Flip Rate summarise. That is a structural property of the minimal probe. The data now
-add an empirical observation, exploratory and stated as such: in this run the
+add an empirical observation, exploratory and stated as such: in this experiment the
 round-$0$ mean confidence, which is what such a probe would see, shows no detectable
 rank association with error, without excluding a moderate one (\S\ref{subsec:exploratory}), and the probe and recommender of
 \S\ref{sec:probe} were not evaluated.
@@ -724,18 +724,18 @@ this run) did not disclose it. A test of prediction
 proper would elicit confidence with no error in context; that needs new runs under a
 new pre-registration.
 
-\paragraph{Point-estimate criteria, no power analysis, one sweep.} Every criterion
+\paragraph{Point-estimate criteria, no power analysis, one experiment.} Every criterion
 thresholds a point estimate at about twenty tasks per screen, and no power analysis
 was made. The interval of the Norman attainable-error median contains its criterion
 value, the intervals of the tests that meet the ranking criterion extend below
 the criterion value, and the transfer interval contains both zero and its criterion
 (\S\ref{sec:results}). Tasks within a screen share control cells, a training pool,
 the models and the prompts, while the bootstrap and the null treat them as
-exchangeable. LLM sampling is not seeded, and the study is a single sweep with
+exchangeable. LLM sampling is not seeded, and the study is a single experiment with
 three within-sweep seeds per task and no replicate sweep. Per task, each feature and the error
 are medians over the three seeds, and the bootstrap resamples tasks only, so every
 interval reflects variability between tasks and not the run-to-run variance of the
-language-model sampling. With unseeded sampling and one sweep, that variance is unknown
+language-model sampling. With unseeded sampling and one experiment, that variance is unknown
 for every $\rho$; replicate sweeps would be needed to bound it. The tally of supported
 hypotheses counts two feasibility checks and one check of a design lever alongside
 the two hypotheses that bear on the title question.
@@ -791,7 +791,7 @@ The sweep is one command, run on the Modal cloud platform with the pinned
 \end{center}
 It runs a preflight check on CPU, the trainer sweep and the lifecycle sweep in one process.
 The preflight fetches and verifies the dataset digests, builds and validates
-the task plan, and refuses the whole run --- before any GPU work --- if the
+the task plan, and refuses the whole experiment --- before any GPU work --- if the
 Anthropic key is absent, if any roster model is unprobed, if any role has fewer
 than two live models (each model is probed with every role's JSON schema), if a
 pool is smaller than its requested count (the draw is topped up or trimmed to the
@@ -854,7 +854,7 @@ by \path{scripts/paper/fill_v060_exploratory.py} and stored in
 \path{scripts/paper/make_v060_figures.py}. The transformer backbone is \texttt{scgpt\_small} in the
 code.
 
-The run's code revision (\resGitSha) and the revision at which v0.6.0 was merged into
+The experiment's code revision (\resGitSha) and the revision at which v0.6.0 was merged into
 the repository's main branch
 (\resLandSha, pull request~\resLandPR) differ in \resPostRunPathCount{} source files under
 \path{src/} and \path{scripts/modal/} (\path{src/perturb_eval/llm/anthropic_client.py},

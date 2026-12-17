@@ -6,6 +6,11 @@
 The design described here is the pre-registered one, including the amendments made before any
 data were collected; Table~\ref{tab:amendments} lists them.
 
+\paragraph{Terms.} The \emph{experiment} is the single execution reported here: a preflight
+check, the \emph{trainer sweep} (a grid of \emph{trainer fits}, one model trained for one task
+and configuration) and the \emph{lifecycle sweep} (the agent runs). A \emph{run}, unqualified,
+is one agent episode: the five agents on one task with one seed for exactly three rounds.
+
 \subsection{Data and provenance}\label{subsec:datasets}
 
 We use two published Perturb-seq screens of the K562 cell line, as distributed
@@ -40,11 +45,11 @@ topped up to exactly $21$ by a seeded permutation of the sorted remaining labels
 to the sorted prefix. Norman singletons and doublets are drawn separately, stratified by strata
 derived from a CRC32 hash, and topped up or trimmed by the same rule to exactly $15$
 and $5$ ($20$ tasks), for $41$ tasks in total. Only the per-pool total is asserted: a pool
-smaller than its requested count refuses the run in the preflight check that precedes any
+smaller than its requested count refuses the experiment in the preflight check that precedes any
 model fitting (\S\ref{subsec:compute}), and the eligible-pool size of
 each bin is written to the provenance record so that an uneven fill is visible. Every excluded label, every digest, the resolved task plan with
 its strata and eligible-pool sizes, and the cap on cells per perturbation label are written
-to the run's provenance record (\S\ref{sec:reproducibility}).
+to the experiment's provenance record (\S\ref{sec:reproducibility}).
 
 \paragraph{On-target signal.} Each backbone (prediction model, \S\ref{subsec:backbones})
 receives the signed
@@ -62,7 +67,7 @@ $2000$; in the agentic lifecycle (\S\ref{subsec:lifecycle}) the count is the val
 chose and the pipeline applied. Feature spaces may therefore vary by run as well as
 by task, and every cross-task median is a median over models with differing inputs. The
 target gene(s) and the $20$ evaluation genes are force-included in every feature set. In
-this run every applied choice was \resHVGAppliedValue{}, a single distinct value
+this experiment every applied choice was \resHVGAppliedValue{}, a single distinct value
 (\resHVGDistinctApplied) over \resNRoundsTotal{} rounds, so the entropy of the HVG count is
 \resHVGEntropy{} nats and the lifecycle and trainer feature sets coincide up to the forced genes.
 
@@ -71,7 +76,7 @@ predicted and observed mean log-fold-change on the $20$ genes with the largest a
 difference between the held-out perturbation's cells and control cells, the convention of
 CPA and GEARS~\citep{lotfollahi2023cpa,roohani2024gears}. These genes are chosen once per task
 on the full gene axis after quality control (QC) and are shared by the trainer sweep and the agentic lifecycle;
-the analysis refuses a run in which the two lists differ. They are chosen using the
+the analysis refuses an experiment in which the two lists differ. They are chosen using the
 held-out cells.
 
 \subsection{Backbone pool}\label{subsec:backbones}
@@ -91,7 +96,7 @@ rounds: it sets the trainer's iteration budget, the number of training iteration
 $20+40R$. The
 \textsc{linear} backbone ignores both $R$ and the seed, so the grid holds
 \resNDistinctConfigs{} distinct $(\text{backbone}, R)$ configurations
-(\resNDistinctFits{} distinct fits including seeds); the counts are written to the run's
+(\resNDistinctFits{} distinct fits including seeds); the counts are written to the experiment's
 provenance record.
 Two amendments made before data collection removed the agent count $N$ as an axis and
 defined the stated count as the number of distinct $(\text{backbone}, R)$ configurations. The
@@ -116,7 +121,7 @@ The Validator must state an acceptance threshold on the MSD, in $[0.02,0.3]$. Th
 decides whether the round's fit is accepted, and that decision selects a rule-based
 adjustment to the configuration, which is applied at the highest precedence in the next
 round; in the rest of this section, ``Validator delta'' means that rule-based adjustment. The LLM Validator's own
-suggested adjustment is recorded and \emph{not} applied. In this run the threshold was stated
+suggested adjustment is recorded and \emph{not} applied. In this experiment the threshold was stated
 on all \resNValidatorSteps{} Validator steps (\resValidatorAccepted{} accepted and
 \resValidatorRejected{} rejected), and a value from the Validator was applied in
 \resValidatorSourcedRounds{} of \resNRoundsTotal{} rounds.
@@ -176,7 +181,7 @@ parsing. Every prompt states the dataset and its modality. As recorded, extended
 \resThinkingSonnet{} for Sonnet 5.5, at \resEffortSonnet{} effort. Haiku was sampled at temperature \resTemperatureHaiku{}, the value
 used with the provider that the fourth amendment replaced (Table~\ref{tab:amendments}), and Sonnet 5.5 at its \resSamplingSonnet, because it rejects
 non-default sampling. The output ceiling of each role is four times the largest output seen in
-a dry run made before the sweep, with a minimum of 256 tokens: DataCurator \resCeilingCurator, Literature
+a dry run made before the experiment, with a minimum of 256 tokens: DataCurator \resCeilingCurator, Literature
 \resCeilingLiterature, Architect \resCeilingArchitect, Trainer \resCeilingTrainer{} and
 Validator \resCeilingValidator. A reply that stops at its ceiling is retried once at twice the
 ceiling, with both calls billed, and a second such stop is treated like a fallback. In this
@@ -185,7 +190,7 @@ once at twice the ceiling and then ended normally, as did the other \resStopEndT
 
 Every call records why it stopped, the requested and the served model, which are asserted
 equal (a mismatch is treated like a fallback, with no failover), and its token usage. A
-refusal aborts the run, as does an authentication, payment, permission or not-found error
+refusal aborts the experiment, as does an authentication, payment, permission or not-found error
 (HTTP status 401, 402, 403 or 404), and no request asks the API for a server-side fallback model.
 Before any spend, the preflight check probes both roster models with every role's schema and
 records, in the provenance record, which model--role pairs answered (the liveness table). Each lifecycle step is labelled as coming from the LLM or
@@ -193,7 +198,7 @@ from the rule-based fallback, together with the model that served it; a run with
 step is invalid, and the pre-registered run starts on an empty LLM cache, specific to its
 version, so that no reply is replayed (\resCacheStart{} cache entries at the start and
 \resCacheHits{} hits). Each task runs the lifecycle with three seeds, and the seed is passed to
-the trainer and into the LLM cache key. Every call in this run was served by its role's pinned
+the trainer and into the LLM cache key. Every call in this experiment was served by its role's pinned
 model, with \resNFailover{} failovers; all \resRoleCallsValidator{} Validator calls were served
 by \resRoleServedValidator. The preflight liveness table recorded \resLivenessOkPairs{} of
 \resLivenessTotalPairs{} model--role probes as live. The pre-registration requires two caveats
@@ -215,9 +220,9 @@ The preflight check, the trainer sweep and the lifecycle sweep run in one proces
 container with one NVIDIA A100 GPU (40\,GB) on the Modal cloud platform. Spend is measured as GPU wall-clock time plus LLM usage at the pinned list prices
 plus the spend carried in from an aborted earlier attempt and the dry run. It is held against
 pre-registered lines of \$\resSpendStopLine{} (stop and report) and \$\resKillLine{} (kill)
-under a \$\resCeilingLine{} ceiling; the lines are limits, not the spend. Every run is
-appended atomically to the trainer or the lifecycle record file, whose first record is the
-run's provenance record. Actual spend was \$\resSpendLLM{} on LLM calls, \$\resSpendGPU{} on
+under a \$\resCeilingLine{} ceiling; the lines are limits, not the spend. Every trainer fit
+and every run is appended atomically to the trainer or the lifecycle record file, whose first
+record is the experiment's provenance record. Actual spend was \$\resSpendLLM{} on LLM calls, \$\resSpendGPU{} on
 GPU time (\resGPUHours{} A100-hours) and \$\resSpendPrior{} carried in, a total of
 \$\resSpendTotal, and neither line was reached. The pre-registered projection, made with the
 spend lines before data collection (Table~\ref{tab:amendments}), was \$\resProjTotal{} in total:

@@ -11,7 +11,7 @@ released with the code (\S\ref{sec:reproducibility}). It was amended four times 
 from this sweep existed, and twice more after the outcome was known: once changing only the
 title and one term, and once changing the title again and recording that the exploratory
 analyses of \S\ref{subsec:exploratory} were added after the outcome. Neither changes a
-hypothesis, a threshold, an estimator or an outcome. Table~\ref{tab:amendments} lists the amendments, and the run's provenance record
+hypothesis, a threshold, an estimator or an outcome. Table~\ref{tab:amendments} lists the amendments, and the experiment's provenance record
 identifies the revision of the pre-registration in force. Table~\ref{tab:gates} states the five
 hypotheses and their criteria. Each criterion is reported as supported, not supported or, when the
 data do not allow it to be computed, as not evaluable, with the reason; a criterion that cannot
@@ -58,7 +58,7 @@ sweep existed. $^{\ddagger}$Amendments 5 and 6 were locked \emph{after} the outc
 the fifth changes the title and one term only, the sixth changes the title again and records
 the exploratory analyses added after the outcome, and no run exists under either.
 $^{\dagger}$The first amendment predates the
-version labels, so it has none; the run was made under the fourth amendment's label. For the fourth
+version labels, so it has none; the experiment was made under the fourth amendment's label. For the fourth
 amendment, \resAmendFourNote. Dates and commits are taken from the repository history and
 checked against it automatically.}
 \label{tab:amendments}
@@ -211,7 +211,7 @@ confidence fell above one whose confidence stayed flat); and
 which renormalises the default weights over the two terms and applies no outer clip. These forms
 replaced the softmax entropy and the clipped form of $1-\Delta C$ before any data were collected
 (Table~\ref{tab:amendments}); the replaced forms are reported descriptively beside them.
-Undefined values are never imputed. In this run no component was undefined, because every run
+Undefined values are never imputed. In this experiment no component was undefined, because every run
 had exactly three rounds: \resHFourRunsUndefined{} runs were undefined and
 \resHFourTasksDropped{} tasks were dropped.
 
@@ -313,7 +313,7 @@ for $\mathrm{ACE}_{\mathrm{norm}}$ and \resHFiveWDc{} for $1-\Delta C$. On Norma
 index reaches $\rho=\resHFiveRho$ ($n=\resHFiveN$; CI [\resHFiveCILo, \resHFiveCIHi]) against the
 criterion $\rho>\resHFiveThreshold$, so the hypothesis is \resHFiveVerdict. The
 fitted index did not meet the pre-registered transfer criterion; no re-fit, threshold change or
-sign change is applied. The interval contains both zero and the criterion value, so this run
+sign change is applied. The interval contains both zero and the criterion value, so this experiment
 neither establishes nor excludes transfer at that level. The interval resamples Norman tasks
 with the Adamson weights held fixed, so it is conditional on that one fit and does not carry
 the uncertainty of the weights. The fitted weight on $1-\Delta C$ is negative although the
@@ -441,7 +441,7 @@ and its interval includes zero ($\explAdaAceRZeroMsdRho$). This is one of \explN
 unplanned correlations, in the direction opposite to the pre-registered one, and it generates no
 claim; testing it needs a new pre-registration.
 
-\paragraph{Stability and the sweep.} When one task at a time is left out, the pre-registered
+\paragraph{Stability and the single experiment.} When one task at a time is left out, the pre-registered
 $1-\Delta C$ correlation ranges over [\explAdaLotoDcRhoMin, \explAdaLotoDcRhoMax] on Adamson and
 [\explNorLotoDcRhoMin, \explNorLotoDcRhoMax] on Norman; the criterion is evaluated once, on all
 tasks, and this range re-decides nothing. Within each task's \resNTrainerRecordsPerTask{} trainer
@@ -451,7 +451,7 @@ descriptive: the lifecycle's applied hyperparameters are not on the trainer grid
 
 \subsection{Run record}\label{subsec:runrecord}
 
-The sweep was a single run, identified with its code revision and manifest in
+The experiment was executed once, identified with its code revision and manifest in
 \S\ref{sec:reproducibility}. It analysed \resNTasks{} tasks with \resNLifecycleRuns{} lifecycle
 runs, each of exactly three rounds, comprising \resNSteps{} agent steps, all LLM-sourced. A
 valid run admits no step from the rule-based fallback, from a mock or from an unknown source,
@@ -473,12 +473,12 @@ model--role probes live. The trainer sweep wrote \resNTrainerRuns{} records
 (\resNTrainerRecordsPerTask{} per task).
 
 Spend was \$\resSpendLLM{} on LLM calls (Haiku \$\resSpendHaiku{} and Sonnet \$\resSpendSonnet{}
-in the sweep, plus \$\resSpendPreflight{} of preflight probes), \$\resSpendGPU{} on GPU time
-(\resGPUHours{} A100-hours) and \$\resSpendPrior{} carried in from an earlier attempt at the sweep that was aborted and from the dry run, a total of
+in the lifecycle sweep, plus \$\resSpendPreflight{} of preflight probes), \$\resSpendGPU{} on GPU time
+(\resGPUHours{} A100-hours) and \$\resSpendPrior{} carried in from an earlier attempt at the experiment that was aborted and from the dry run, a total of
 \$\resSpendTotal{} against a \$\resSpendStopLine{} stop-and-report line and a \$\resKillLine{}
 kill line. Neither line was reached (recorded stop reason: \resStopReasonNone).
 
-After the run, on \resRROneDate, the record of where the LLM API key was stored (no secret
+After the experiment, on \resRROneDate, the record of where the LLM API key was stored (no secret
 value) was removed from \resRROneFileCount{} run files, the run manifest among them, because it
 supports no claim. The manifest's SHA-256 prefix changed from \resManifestShaSuperseded{} to
 \resManifestSha; no result changed (Appendix~\ref{app:rr}).
