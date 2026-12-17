@@ -864,7 +864,9 @@ findings:
   proposed_fix: 'Under the \ifanon switch (D4), replace the URL with a sentence that the code, run files and
     pre-registration are in the anonymised supplementary material, and build that supplement with no author name,
     GitHub handle, repository URL or paper DOI (the same terms T4.3 checks). Keep the URL in the named build.'
-  status: open
+  status: fixed
+  change_ids:
+  - CH41
   needs_new_experiment_or_locked_change: false
   venue_criteria: [SR2]
 - id: F43

@@ -383,3 +383,12 @@ changes:
   before: no key to the pre-registration's internal shorthand
   after: Appendix 'Reader's key to the pre-registration' expanding principal, CTO, RULED, H-numbering, gate, identifier schemes,
     tracker and log references, evidence paths
+- id: CH41
+  finding: F42
+  location: paper.tex preamble (\ifanon switch); Code and data paragraph
+  files:
+  - paper/paper.tex
+  commit: 3d2dbdba9fe98ef00d8c7e1b921937e63dd27f0d
+  before: Code and data links https://github.com/supmo668/bioFM in every build
+  after: \ifanon switch added (\anonfalse); anonymised build points to the anonymised supplementary material; named build
+    keeps the URL

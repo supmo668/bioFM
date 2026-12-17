@@ -161,7 +161,7 @@
 - **Finding:** Named methods are used with no citation: 'self-refine' (Madaan et al. 2023), 'Monte Carlo tree search', Wald's sequential probability ratio test (Wald 1945), and the Theil index used to interpret ACE (Theil 1967).
 - **Proposed fix:** Add citations for Self-Refine and an MCTS-for-LLM reference at l.215, Wald 1945 at l.240, and Theil 1967 at l.312.
 
-### F42 (blocking, open)
+### F42 (blocking, fixed)
 
 - **Location:** paper.tex l.896-900 (Code and data paragraph, \url{https://github.com/supmo668/bioFM}); the author block l.46-51 (name, affiliation, e-mail, ORCID)
 - **Finding:** TMLR reviews double-blind and checks first that a submission is "anonymous" (author guide). The author guide allows a public version "though double blind of the TMLR submission itself must be maintained by not linking to another version that includes the authors' names". The Code and data paragraph links the repository under the author's GitHub handle, which is a link to a version carrying the author's name. The author block is dropped by the anonymised build (D4, T4.3); this URL is in the body text. Mentions of the earlier releases (abstract l.116, l.682, appendix) name versions but give no link, so they do not breach the rule as written.
