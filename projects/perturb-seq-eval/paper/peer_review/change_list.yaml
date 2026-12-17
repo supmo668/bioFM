@@ -312,3 +312,12 @@ changes:
     not a remedy'; 'bias is acknowledged'
   after: fixed list of model versions (roster), retried on the other model (failover), served model checked, budget thresholds,
     spent earlier; plain same-family-bias statement
+- id: CH34
+  finding: F33
+  location: paper.tex Discussion (paragraph moved and retitled); appendix app:repro run-files sentence
+  files:
+  - paper/paper.tex
+  commit: 19132a0488ef751abecfd4ae02faddb402d47bd2
+  before: Discussion opens with 'Why the question is posed as a question'; 'The run files of this release (v0.6.0)'
+  after: Discussion opens with 'Reading the criteria together', closes with 'Amendments made after the outcome'; 'the pre-registered
+    experiment (artifact tag v0.6.0)'

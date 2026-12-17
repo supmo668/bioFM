@@ -693,7 +693,9 @@ findings:
     'v0.6.0' names both the experiment and a release.
   proposed_fix: Move the title/term history to a short 'Amendments made after the outcome' paragraph; call the experiment
     'the pre-registered experiment (artifact tag v0.6.0)' and never 'this release'.
-  status: open
+  status: fixed
+  change_ids:
+  - CH34
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: 'Confirmed: Discussion para ''Why the question is posed as a question'' (l.563-579) is title/term-amendment

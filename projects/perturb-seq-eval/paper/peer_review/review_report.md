@@ -230,7 +230,7 @@
 - **Finding:** Operations jargon is used without definition ('roster', 'pinned', 'fails over', 'served model ... asserted', 'tier', 'liveness table', 'spend lines', 'stop-and-report line', 'kill line', 'carried in'), and 'which is reported, not a remedy' and 'residual same-family judge bias is acknowledged' are contentless hedges.
 - **Proposed fix:** Use plain wording (fixed list of model versions, retried on the other model, we check the API served the requested model, budget thresholds of $12/$28) and replace the hedges with a plain same-family-bias statement.
 
-### F33 (minor, open)
+### F33 (minor, fixed)
 
 - **Location:** paper.tex Discussion l.563-579; l.680-683 and experimental_setup.tex l.161-164; paper.tex l.782
 - **Finding:** The Discussion opens with title-amendment history ('not traded back into a claim-form title ...', 'renames the pre-registration's gate to pre-registered criterion'); release-version talk recurs; and the version naming conflicts -- S9 calls v0.6.0 'this release' while the manuscript is v0.6.3 and the text cites 0.6.1/0.6.2, and 'v0.6.0' names both the experiment and a release.
