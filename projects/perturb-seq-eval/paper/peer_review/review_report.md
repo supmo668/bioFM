@@ -285,7 +285,7 @@
 - **Finding:** TMLR's FAQ: "manuscripts whose main body exceeds 12 pages are subject to longer timescales", and reviewers get 4 weeks instead of 2 "For submissions over 12 pages". The 0.6.3 main text is about 22 pages (article class, 10pt, A4, 1in margins), so the decision would take longer. The count will change in TMLR's stylefile, which the submissions page calls mandatory; it has not been measured there.
 - **Proposed fix:** Shorten the main body towards 12 pages in the TMLR stylefile: move the Implementation and Observability Layer section and the specification of the unevaluated preflight probe and recommender to the appendix, and cut the version-control narrative F31 names. Re-measure in the R4 build. If it stays above 12 pages, the longer review time is accepted, not a defect.
 
-### F43 (major, open)
+### F43 (major, fixed)
 
 - **Location:** paper.tex first page (title, abstract l.59-119); no footnote or statement on language-model use
 - **Finding:** TMLR's FAQ: "we also require that authors mention explicitly in their submission that they have used this tool, as a footnote on the first page", and "our expectation is that the ideas, claims and results found in submissions are human-sourced". The acceptance criteria add: "If a paper fully is AI generated with little or no human involvement, then at least with current AI systems, it is unlikely to meet this criterion." The manuscript has no such footnote, and the repository records that agents drafted and revised it (for example the v0.6.3 tag is by the CTO agent). The review cannot tell the extent of the author's own part from the repository.

@@ -392,3 +392,12 @@ changes:
   before: Code and data links https://github.com/supmo668/bioFM in every build
   after: \ifanon switch added (\anonfalse); anonymised build points to the anonymised supplementary material; named build
     keeps the URL
+- id: CH42
+  finding: F43
+  location: paper.tex first page (footnote after \maketitle)
+  files:
+  - paper/paper.tex
+  commit: 753d2673ff4544fc9ea24f074bd84e9cb6b1bac5
+  before: no statement of language-model use
+  after: 'first-page footnote: Claude models via Claude Code wrote and revised most code and text under the author''s direction;
+    the author decided hypotheses, criteria and amendments and is responsible for ideas, claims and results'

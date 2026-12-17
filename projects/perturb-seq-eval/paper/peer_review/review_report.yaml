@@ -883,7 +883,9 @@ findings:
   proposed_fix: 'Add a first-page footnote that states which language-model tools were used and for what
     (drafting, revision, code), and that the author is responsible for the ideas, claims and results; the
     author supplies the extent. The R4 statements.yaml language-model key says the same.'
-  status: open
+  status: fixed
+  change_ids:
+  - CH42
   needs_new_experiment_or_locked_change: false
   venue_criteria: [SR4]
 venue_addendum:
