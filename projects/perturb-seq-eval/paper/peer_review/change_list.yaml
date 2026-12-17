@@ -355,3 +355,12 @@ changes:
     (unused)
   after: rotation rule defined from validator_gate.py; genes the Literature role expects up/down-regulated; d_t dropped; problem
     tied to sec:probe
+- id: CH38
+  finding: F37
+  location: paper.tex Limitations 'Sample size' paragraph, sec:setup; experimental_setup.tex subsec:eval
+  files:
+  - paper/paper.tex
+  - paper/sections/experimental_setup.tex
+  commit: 8a92afb72d2e1e392aa55adb6e5bb0f47052069f
+  before: a few percent; mean squared deviation (MSD) unglossed
+  after: below six percent for every dependence (rates in sec:tdi-real); MSD glossed as a mean squared error

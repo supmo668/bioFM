@@ -254,7 +254,7 @@
 - **Finding:** Some terms are undefined or unused: 'the Validator's rotation rule' (l.131) is never explained; 'the Literature genes' is shorthand; the latent difficulty d_t (l.273) and the named problem 'Agentic hyperparameter tuning' (l.278) are introduced in S3 and never used again.
 - **Proposed fix:** Define the rotation rule where it first appears; write 'the genes the Literature role expects up/down-regulated'; delete d_t and the named problem or link them to the error proxy.
 
-### F37 (minor, open)
+### F37 (minor, fixed)
 
 - **Location:** paper.tex l.700-701 ('a few percent'); l.275 and throughout ('mean squared deviation, MSD')
 - **Finding:** 'A few percent' is vague when the exact figures (2.35%, 4.71%, 5.84%) are given in S7.3; 'mean squared deviation' is a non-standard name for the mean squared error between predicted and observed log-fold-changes and may read as a dispersion statistic.
