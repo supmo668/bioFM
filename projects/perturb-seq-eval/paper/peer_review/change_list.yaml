@@ -118,3 +118,11 @@ changes:
   commit: 8439ad9727d05417dae5f7cca78fb8b412ba6b75
   before: only the 2.35-5.84% gate range
   after: adds per-test 1.07%/1.32% and the exchangeable, no-feedback null clause
+- id: CH14
+  finding: F08
+  location: results.tex subsec:h3, after the Miller-Madow sentence
+  files:
+  - paper/sections/results.tex
+  commit: 61352fcc1e53cd51582d69228c55ea6336746f64
+  before: M=369 treated as independent draws, no caveat
+  after: steps clustered in 123 runs over 41 tasks; M overstates independent picks; no interval reported

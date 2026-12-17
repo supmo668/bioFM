@@ -63,7 +63,7 @@
 - **Finding:** Results quotes the whole-gate null false-positive range (2.35%-5.84%) but not the pre-registered per-test null rates (1.07% at n=21, 1.32% at n=20), nor that these null rates assume tasks are exchangeable with no feedback. Given the disclosed feedback path, the permutation null is not the data-generating alternative to the observed pass.
 - **Proposed fix:** Add the per-test rates (1.07%, 1.32%) beside the gate range and the clause that they are computed under a permutation null treating tasks as exchangeable and not modelling the error feedback.
 
-### F08 (minor, open)
+### F08 (minor, fixed)
 
 - **Location:** paper/sections/results.tex subsec h3 l.159-180
 - **Finding:** The Miller-Madow correction and plug-in entropy treat the 369 Architect steps as M=369 independent draws, but they come from 123 runs x 3 rounds over 41 tasks with later rounds conditioning on earlier ones, so the effective sample size is far below 369. The near-zero bias (0.859 vs 0.862) and the "not applicable" call (smallest breakdown M=369) overstate precision; no interval is given for H3.
