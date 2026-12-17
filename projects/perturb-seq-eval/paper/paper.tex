@@ -135,11 +135,15 @@ trained via reinforcement learning~\citep{deepseek2025r1} or learned by supervis
 fine-tuning on a small set of reasoning traces and lengthened at decoding by
 budget forcing~\citep{muennighoff2025s1}.
 
-The multi-agent case is structurally different but no less TTC-laden. A
-group-generation system such as \textsc{CellForge}~\citep{chen2025cellforge}
-dispatches several specialised agents --- typically a data curator, an
-agent that supplies prior knowledge from the literature, a model architect, a
-trainer, and a biological validator --- and coordinates them through rounds in
+The multi-agent case is structurally different but no less TTC-laden.
+\textsc{CellForge}~\citep{chen2025cellforge}, a team of agents for single-cell
+perturbation modelling, surveys the literature, parses the data, identifies
+baselines and formulates a model hypothesis through critic-mediated discussion
+among agents specialised in data modelling, single-cell biology and deep
+learning, then writes and runs the training code. The group-generation system
+studied here is our own design inspired by it: five specialised agents --- a data
+curator, an agent that supplies prior knowledge from the literature, a model
+architect, a trainer, and a biological validator --- coordinated through rounds in
 which the agents propose, critique one another and vote. As
 operated here, such a system spends compute \emph{uniformly}: the same number of agents
 for the same number of rounds regardless of whether the task is a
@@ -227,7 +231,9 @@ the group setting.
 pattern to heterogeneous agent pools; \textsc{Archon}~\citep{saad2024archon} and
 \textsc{MAV}~\citep{lifshitz2025mav} treat inference-time architecture
 \emph{itself} as the search space. \textsc{CellForge}~\citep{chen2025cellforge}
-applies this pattern specifically to single-cell experimental design. We do
+applies critic-mediated discussion among specialised agents to single-cell
+perturbation modelling; the propose-critique-vote orchestrator studied here is
+our adaptation inspired by it. We do
 not claim the signal is new. Recent work reports gating test-time
 compute on confidence- or consensus-type signals from an agent's own vote
 distribution or from a group of agents~\citep{lee2026catts,morandi2026sprt};
