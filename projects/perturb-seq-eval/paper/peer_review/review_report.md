@@ -194,7 +194,7 @@
 - **Finding:** 'Calibrated' is defined once as 'fitted by ridge regression against held-out error' but is also used for the recommender's class-conditional means/variances, for an LLM rater's agreement with human annotators, and in 'no in-sample calibration' (meaning no weight fitting). In a stated-confidence paper, ML readers read 'calibrated' as probabilistic calibration, the sense the paper disclaims.
 - **Proposed fix:** Use 'fitted' for the regression weights, 'estimated' for the recommender's mu/Sigma, and 'validated against human annotators' for the severity rater; reserve 'calibration' for the disclaimer.
 
-### F27 (minor, open)
+### F27 (minor, fixed)
 
 - **Location:** 'run': paper.tex l.782-818, results.tex l.431-433, experimental_setup.tex l.106-112, l.213-221; 'sweep': results.tex l.431, experimental_setup.tex l.213; 'lifecycle' throughout
 - **Finding:** 'Run' names at least three things (the whole execution; one task x seed x 3-round agent episode; one trainer fit); 'sweep' names the whole experiment, the trainer grid and the lifecycle sweep; 'agentic lifecycle' for a three-round episode is non-standard, making sentences ambiguous about which level is meant.

@@ -240,3 +240,15 @@ changes:
   before: calibrated / calibration for fitted weights, estimated means, the severity rater and in-sample fitting
   after: fitted (ridge weights), estimated (recommender means), validated (severity rater); calibration only in the probabilistic
     sense
+- id: CH27
+  finding: F27
+  location: experimental_setup.tex new Terms paragraph, datasets, eval genes, lifecycle, LLM calls, compute; results.tex amendments,
+    run record, spend, stability; paper.tex Discussion, Limitations, Reproducibility
+  files:
+  - paper/paper.tex
+  - paper/sections/experimental_setup.tex
+  - paper/sections/results.tex
+  commit: 26a26c7bdce48d40f2352c6ef6af857b2b12beeb
+  before: run = the whole execution, an agent episode or a trainer fit; sweep = the experiment or a grid
+  after: 'Terms paragraph: experiment, trainer sweep, trainer fit, lifecycle sweep, run (one agent episode); whole-execution
+    uses read ''experiment'''
