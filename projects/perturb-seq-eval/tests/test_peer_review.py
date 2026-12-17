@@ -553,3 +553,166 @@ def test_review_blocking_not_changed_needs_an_existing_accepted_row_or_stopped(r
 def test_review_manuscript_must_be_the_perturb_seq_paper(repo):
     d = report(manuscript={"version": "1.0", "tag": "x", "doi": "10.1101/caltech.2026"})
     assert run_review(repo, d)[0] == 1
+
+
+# ---------------------------------------------------------------- 1.4 citation log (T8.1 to T8.4)
+
+PAPER_DOIS = [
+    "10.5281/zenodo.19716140", "10.5281/zenodo.19716141", "10.5281/zenodo.19748260",
+    "10.5281/zenodo.23422745", "10.5281/zenodo.24430429", "10.5281/zenodo.24518637",
+    "10.5281/zenodo.24519260", "10.6084/m9.figshare.32086920",
+]  # fmt: skip
+TRACKED = [{"key": "perturb-seq", "title": "Does Multi-Agent Confidence Predict Task Difficulty, "
+            "or Only React to It? A Pre-registered Test on Perturb-seq", "dois": list(PAPER_DOIS)}]
+
+
+def source(name: str = "openalex", count=3, **over) -> dict:
+    s = {"source": name, "count": count, "verify_url": f"https://api.{name}.org/x"}
+    s.update(over)
+    return s
+
+
+def entry(month: str, made_at: str, **over) -> dict:
+    e = {"month": month, "paper": "perturb-seq", "made_at": made_at,
+         "sources": [source(), source("datacite", "not read")]}
+    e.update(over)
+    return e
+
+
+def citations_doc(entries=None, **over) -> dict:
+    d = {"tracked": [dict(t, dois=list(t["dois"])) for t in TRACKED], "entries": entries or []}
+    d.update(over)
+    return d
+
+
+def run_cit(repo: Path, doc: dict, today: str = "2026-12-17") -> tuple[int, list[str]]:
+    write_yaml(pr(repo) / "citations.yaml", doc)
+    return run(repo, "citations", today=today)
+
+
+def test_citations_tracked_only_passes(repo):
+    code, lines = run_cit(repo, citations_doc())
+    assert code == 0, lines
+
+
+def test_citations_tracked_must_list_every_doi(repo):
+    d = citations_doc()
+    d["tracked"][0]["dois"].remove("10.5281/zenodo.24519260")
+    code, lines = run_cit(repo, d)
+    assert code == 1 and any("24519260" in ln for ln in lines), lines
+
+
+def test_citations_full_months_pass(repo):
+    d = citations_doc([entry("2026-12", "2026-12-31T23:00:00Z"), entry("2027-01", "2027-01-31T08:00:00Z")])
+    code, lines = run_cit(repo, d, today="2027-02-03")
+    assert code == 0, lines
+
+
+def test_citations_missing_month_fails(repo):
+    d = citations_doc([entry("2026-12", "2026-12-31T23:00:00Z"), entry("2027-02", "2027-02-28T08:00:00Z")])
+    code, lines = run_cit(repo, d, today="2027-03-02")
+    assert code == 1 and any("2027-01" in ln for ln in lines), lines
+
+
+def test_citations_a_completed_month_without_entry_fails(repo):
+    code, lines = run_cit(repo, citations_doc(), today="2027-01-02")
+    assert code == 1 and any("2026-12" in ln for ln in lines), lines
+
+
+def test_citations_entry_before_month_end_fails(repo):
+    d = citations_doc([entry("2026-12", "2026-12-30T23:59:00Z")])
+    code, lines = run_cit(repo, d, today="2027-01-01")
+    assert code == 1 and any("made_at" in ln for ln in lines), lines
+
+
+def test_citations_partial_only_in_the_delivery_month(repo):
+    d = citations_doc([entry("2026-12", "2026-12-31T10:00:00Z"),
+                       entry("2027-01", "2027-01-20T10:00:00Z", partial=True)])
+    assert run_cit(repo, d, today="2027-01-21")[0] == 1  # no delivery month recorded
+    d["delivery_month"] = "2027-01"
+    code, lines = run_cit(repo, d, today="2027-01-21")
+    assert code == 0, lines
+    d["delivery_month"] = "2027-02"
+    assert run_cit(repo, d, today="2027-01-21")[0] == 1
+
+
+def test_citations_google_scholar_count_needs_a_capture(repo):
+    e = entry("2026-12", "2026-12-31T10:00:00Z")
+    e["sources"].append(source("google_scholar", 2))
+    code, lines = run_cit(repo, citations_doc([e]), today="2027-01-01")
+    assert code == 1 and any("google_scholar" in ln for ln in lines), lines
+    cap = pr(repo) / "evidence/citations/scholar-2026-12.html"
+    cap.parent.mkdir(parents=True, exist_ok=True)
+    cap.write_text("profile")
+    e["sources"][-1]["capture_file"] = "evidence/citations/scholar-2026-12.html"
+    assert run_cit(repo, citations_doc([e]), today="2027-01-01")[0] == 0
+    e["sources"][-1] = source("google_scholar", "not read")
+    assert run_cit(repo, citations_doc([e]), today="2027-01-01")[0] == 0
+
+
+@pytest.mark.parametrize("bad", [{"count": -1}, {"count": "many"}, {"verify_url": ""},
+                                 {"verify_url": "http://x.org"}])
+def test_citations_source_needs_count_or_not_read_and_https_verify_url(repo, bad):
+    e = entry("2026-12", "2026-12-31T10:00:00Z")
+    e["sources"][0].update(bad)
+    assert run_cit(repo, citations_doc([e]), today="2027-01-01")[0] == 1
+
+
+def test_citations_duplicate_month_entry_fails(repo):
+    d = citations_doc([entry("2026-12", "2026-12-31T10:00:00Z"), entry("2026-12", "2026-12-31T11:00:00Z")])
+    assert run_cit(repo, d, today="2027-01-01")[0] == 1
+
+
+def test_citations_stopped_k5_fails(repo):
+    e = entry("2026-12", "2026-12-31T10:00:00Z")
+    e["sources"].append({"source": "google_scholar", "stopped": {"card": "K5", "raised": "2026-12-01",
+                                                                  "since": "2026-12-20"}})
+    assert run_cit(repo, citations_doc([e]), today="2027-01-01")[0] == 1
+
+
+# ---------------------------------------------------------------- 1.3 Caltech left out (T6.1, T6.2)
+
+
+def test_caltech_passes_on_the_fixture(repo):
+    code, lines = run(repo, "caltech")
+    assert code == 0, lines
+
+
+def test_caltech_approvals_without_row_6_fails(repo):
+    appr = repo / APPROVALS_REL
+    appr.write_text("\n".join(ln for ln in appr.read_text().splitlines() if not ln.startswith("| 6 |")))
+    code, lines = run(repo, "caltech")
+    assert code == 1 and any("row 6" in ln for ln in lines), lines
+    assert run(repo, "all")[0] == 1
+
+
+def test_caltech_second_tracked_paper_fails(repo):
+    d = citations_doc()
+    d["tracked"].append({"key": "caltech", "title": "Another paper", "dois": ["10.1101/2026.01.01.000001"]})
+    write_yaml(pr(repo) / "citations.yaml", d)
+    code, lines = run(repo, "caltech")
+    assert code == 1 and any("caltech" in ln.lower() for ln in lines), lines
+
+
+def test_caltech_foreign_doi_in_tracked_paper_fails(repo):
+    d = citations_doc()
+    d["tracked"][0]["dois"].append("10.1101/2026.01.01.000001")
+    write_yaml(pr(repo) / "citations.yaml", d)
+    assert run(repo, "caltech")[0] == 1
+
+
+def test_caltech_review_or_change_file_about_another_manuscript_fails(repo):
+    write_yaml(pr(repo) / "review_report.yaml", report(manuscript={"doi": "10.1101/2026.01.01.000001"}))
+    assert run(repo, "caltech")[0] == 1
+    write_yaml(pr(repo) / "review_report.yaml", report())
+    assert run(repo, "caltech")[0] == 0
+    write_yaml(pr(repo) / "change_list.yaml", {"base": "v0.6.3", "manuscript": {"doi": "10.1101/x"},
+                                               "changes": []})
+    assert run(repo, "caltech")[0] == 1
+
+
+def test_caltech_board_capture_naming_caltech_passes(repo):
+    f = pr(repo) / "evidence/tmlr/editorial_board-2026-12-17.html"
+    f.parent.mkdir(parents=True)
+    f.write_text("Action editor: A. Person, Caltech (California Institute of Technology)")
+    assert run(repo, "caltech")[0] == 0
