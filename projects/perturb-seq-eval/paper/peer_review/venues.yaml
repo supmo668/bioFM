@@ -38,7 +38,7 @@ shortlist:
       "An action editor will be assigned to the submission within a week" (editorial policies)
     first_decision_time_source: https://jmlr.org/tmlr/faq.html
     # Home page news 2026.12.01: "TMLR is on its annual December break. Submissions will reopen on January 4, 2027."
-    next_deadline: rolling
+    next_deadline: "rolling; on its December break, submissions reopen 2027-01-04"
     next_deadline_source: https://jmlr.org/tmlr/
     indexing: not read
     blind: double
@@ -137,7 +137,7 @@ shortlist:
   - rank: 4
     slug: ismb-eccb-2027
     name: ISMB/ECCB 2027 Proceedings (published in Bioinformatics, OUP)
-    domains: [iscb.org, easychair.org, academic.oup.com]
+    domains: [iscb.org, academic.oup.com]
     type: conference proceedings
     fit: >-
       The call invites "computational, and statistical advances in computational biology", including
