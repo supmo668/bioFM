@@ -217,8 +217,13 @@ could plant a forged pass).
     (AIR-4491), so a branch that edits it bypasses all of the above. `tools/git-push` and the
     test-seal hook read `tests.sealed_dir` from the same checkout (`tools/referee` does not use
     it), so a branch that widens or moves it unguards the sealed dir after the next re-sync. A
-    diff to a `tests.referee_command_*` or `tests.sealed_dir` key is reviewed as a change to the
-    referee.
+    diff to a `tests.referee_command_*` or `tests.sealed_dir` key, or to
+    `.github/workflows/sealed-dir-guard.yml`, is reviewed as a change to the referee.
+  - Since CONA-189 `sealed-dir-guard` runs on `pull_request`, so a PR runs its own copy of
+    `.github/workflows/sealed-dir-guard.yml` and can edit the check away. The control is the CTO's
+    review of any diff to that file at landing, as a change to the referee. No run starts on a PR
+    with a merge conflict with `main` (`pull_request` needs the merge ref), and a missing run is
+    not a pass.
   - The command's own `git fetch` / `git show` run before the runner's `GIT_NO_REPLACE_OBJECTS=1`,
     so a replace ref a previous run's install step left in the shared `.git` can swap the runner.
     Landing 2 prefixes the command with `GIT_NO_REPLACE_OBJECTS=1`.

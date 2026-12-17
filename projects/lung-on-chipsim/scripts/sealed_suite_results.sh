@@ -64,7 +64,9 @@
 # A branch that rewrites tests.referee_command_lung-on-chipsim skips everything above.
 # tests.sealed_dir is read from the same checkout by tools/git-push and the test-seal hook
 # (tools/referee does not use it): a branch that widens or moves it unguards the sealed dir after
-# the next re-sync. Until these come from a trusted ref, a diff to either key is a referee change.
+# the next re-sync. Until these come from a trusted ref, a diff to either key is a referee change,
+# and so is a diff to .github/workflows/sealed-dir-guard.yml: since CONA-189 a PR runs its own copy
+# of that check, so a PR can edit it away.
 #
 # TRUST ANCHOR (HACA-525, CONA-171): tests.sealed_dir is tests/sealed, the one sealed root with one
 # directory per workstream under it, so the sealed-push guard (tools/git-push) limits a Test Author
