@@ -330,3 +330,16 @@ changes:
   commit: a6684cb8a1d0f32c7763d7753649c3ff8127b9d8
   before: first-class axis; exploding; privacy posture; for free; mature; audit-friendly; first-class outputs; for any orchestrator
   after: neutral statements; the skill is a draft, not yet submitted, its severity rater not yet validated
+- id: CH36
+  finding: F35
+  location: paper.tex abstract, sec:setup, sec:metrics; experimental_setup.tex par:feedback; results.tex tab:gates note, sec:tdi-real,
+    exploratory table and figure captions; publish.yml and CITATION.cff descriptions
+  files:
+  - CITATION.cff
+  - paper/paper.tex
+  - paper/sections/experimental_setup.tex
+  - paper/sections/results.tex
+  - publish.yml
+  commit: 55499d6161758161ea3908657d0f40dedd15daa9
+  before: from the second round on; first round / last round
+  after: rounds are zero-based (0, 1, 2), stated once; from round 1 (the second of three) on; round 0 / round 2

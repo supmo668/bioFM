@@ -242,7 +242,7 @@
 - **Finding:** Promotional/informal wording sits awkwardly in a paper whose main result is a qualified null ('emerged as a first-class axis', 'exploding TTC literature', 'gets the full evaluator stack for free', 'mature observability layer', 'improves privacy posture', 'audit-friendly'); 'produces per-run metric reports for any orchestrator ...' overstates a draft skill whose severity rater is uncalibrated (Table 1).
 - **Proposed fix:** Replace with neutral statements and qualify the Conclusion's skill claim ('its severity rater is not yet validated').
 
-### F35 (minor, open)
+### F35 (minor, fixed)
 
 - **Location:** Round indexing: abstract l.99-100; paper.tex l.264, l.671; results.tex l.259, l.330-345; experimental_setup.tex l.142-160
 - **Finding:** Rounds are numbered from 0 in the body (r=0..R-1; 'From round 1 on') but the abstract says 'From the second round on' and other passages use 'first/last round', inviting off-by-one misreadings in an argument that turns on which round first saw the error.

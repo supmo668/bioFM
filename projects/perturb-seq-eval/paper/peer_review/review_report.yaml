@@ -731,7 +731,9 @@ findings:
     turns on which round first saw the error.
   proposed_fix: Use zero-based labels everywhere, say so once in S3, and write the abstract as 'From round 1 (the
     second of three) on'.
-  status: open
+  status: fixed
+  change_ids:
+  - CH36
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: 'Confirmed: abstract l.99-100 ''From the second round on''; paper.tex l.264 ''r = 0, ..., R-1''
