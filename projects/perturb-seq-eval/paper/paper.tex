@@ -63,6 +63,16 @@
 \begin{document}
 
 \maketitle
+% Language-model use statement, required by TMLR as a first-page footnote (review finding F43).
+\begingroup
+\renewcommand{\thefootnote}{}
+\footnotetext{\emph{Use of language models.} Language-model agents (Anthropic Claude
+models, run through the Claude Code harness) wrote and revised most of the code and of the
+text of this manuscript under the author's direction, ran internal reviews of both, and
+coordinated the work. The hypotheses, criteria and amendments were decided by the author,
+who is responsible for the ideas, claims and results. The language models studied in the
+experiment are described in \S\ref{sec:setup_exp}.}
+\endgroup
 
 \begin{abstract}
 A multi-agent group-generation system, in which language-model agents propose,
