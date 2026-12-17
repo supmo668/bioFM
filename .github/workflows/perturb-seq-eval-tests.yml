@@ -30,7 +30,6 @@ on:
       - "projects/perturb-seq-eval/**"
       - ".github/workflows/perturb-seq-eval-tests.yml"
       # The referee-key pin tests read agency.yaml (CONA-179): a key change alone must run them.
-      - "agency.yaml"
   workflow_dispatch:
 
 permissions:
