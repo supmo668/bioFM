@@ -57,3 +57,12 @@ changes:
   before: small model matches a 14x larger model when FLOPs-matched, allocation depends on difficulty
   after: outperforms a 14x larger model on problems with non-trivial small-model success; on hardest problems pretraining
     compute more effective
+- id: CH07
+  finding: F20
+  location: references.bib zhang2025ttssurvey, saad2024archon
+  files:
+  - paper/references.bib
+  commit: 924423f58a515a4cecf74a8da5edfca4f069fd7b
+  before: survey omits Hua and Wu, title 'What, How, Where, and How Well? A Survey...'; Archon omits Etash Guha
+  after: 'authors in arXiv order incl. Hua, Wu, Guha; title ''A Survey on Test-Time Scaling in LLMs: What, How, Where,
+    and How Well?'''

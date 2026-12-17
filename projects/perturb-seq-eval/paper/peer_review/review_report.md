@@ -143,7 +143,7 @@
 - **Finding:** The text says optimal allocation 'lets a small model match a 14x larger model when the two are matched on floating-point operations' but omits Snell et al.'s condition that this holds only on problems where the smaller model already has non-trivial success; on the hardest problems pretraining compute was more effective. The omitted condition matters for a difficulty paper.
 - **Proposed fix:** Add the qualifier about non-trivial-success prompts, with pretraining preferable on the hardest prompts.
 
-### F20 (minor, open)
+### F20 (minor, fixed)
 
 - **Location:** references.bib keys zhang2025ttssurvey, saad2024archon
 - **Finding:** Author lists are incomplete vs arXiv. zhang2025ttssurvey (2503.24235) omits Wenyue Hua and Haolun Wu (between Weixu Zhang and Zhihan Guo); the arXiv title order is 'A Survey on Test-Time Scaling in Large Language Models: What, How, Where, and How Well?'. saad2024archon (2409.15254) omits Etash Guha (between Hristo Todorov and E. Kelly Buchanan).
