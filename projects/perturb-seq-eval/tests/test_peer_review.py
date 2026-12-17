@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -43,11 +44,11 @@ def _git(repo: Path, *args: str) -> str:
     ).stdout
 
 
-@pytest.fixture
-def repo(tmp_path: Path) -> Path:
-    """A fixture repository: the project layout, every locked path, approvals rows 6 and 12,
-    committed and tagged `v0.6.3`."""
-    r = tmp_path / "repo"
+@pytest.fixture(scope="session")
+def repo_template(tmp_path_factory) -> Path:
+    """A fixture repository: the project layout, every locked path, approvals rows 6, 12 and 14,
+    committed and tagged `v0.6.3`. Built once; each test gets a copy."""
+    r = tmp_path_factory.mktemp("template") / "repo"
     p = r / PROJ
     for rel in (
         "paper/PREREGISTRATION.md",
@@ -80,6 +81,13 @@ def repo(tmp_path: Path) -> Path:
     _git(r, "add", "-A")
     _git(r, "commit", "-q", "-m", "base")
     _git(r, "tag", "v0.6.3")
+    return r
+
+
+@pytest.fixture
+def repo(repo_template: Path, tmp_path: Path) -> Path:
+    r = tmp_path / "repo"
+    shutil.copytree(repo_template, r, symlinks=True)
     return r
 
 
