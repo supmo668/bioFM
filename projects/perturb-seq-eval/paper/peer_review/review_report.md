@@ -182,7 +182,7 @@
 - **Finding:** The abstract runs ~600 words and one sentence lists five hypotheses as nested clauses with parentheticals, while operational details (invalid-run rule, served-model assertion, digests, v0.5.0 supersession) crowd out the result; the opening 'spends test-time compute (computation at inference) uniformly across tasks as operated here' is awkward.
 - **Proposed fix:** Cut to ~250 words in the order question, testbed, design, answer, caveat; move provenance/fallback/served-model/v0.5.0 to the body.
 
-### F25 (minor, open)
+### F25 (minor, fixed)
 
 - **Location:** sections/experimental_setup.tex l.100-102; paper.tex l.650-654; abstract l.77-79; hypothesis names 'attainable-error' throughout (results.tex l.20, l.26, l.119; paper.tex l.581, l.650)
 - **Finding:** The oracle quantity is the minimum MSD selected on the test cells -- an optimistic LOWER bound on error -- but the text calls it an 'attainable upper bound' and 'attainable', which suggests a deployable configuration could reach it.

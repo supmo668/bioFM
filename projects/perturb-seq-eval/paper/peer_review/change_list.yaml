@@ -217,3 +217,15 @@ changes:
   before: abstract of about 600 words, one sentence of five nested hypotheses, provenance and v0.5.0 details
   after: abstract of about 400 words in the order question, testbed, design, answer, caveat; v0.5.0 supersession and invalid-run
     rule stated at the top of the Reproducibility section
+- id: CH25
+  finding: F25
+  location: experimental_setup.tex subsec:oracle; paper.tex Limitations 'Oracle, not held-out, error'; results.tex hypothesis
+    names
+  files:
+  - paper/paper.tex
+  - paper/sections/experimental_setup.tex
+  - paper/sections/results.tex
+  commit: 34b951175b6e5ffe471e497c0d64726759201192
+  before: an attainable upper bound on what the configuration space can reach
+  after: an optimistic (oracle) lower bound on the error the configuration grid can reach, selected on the test cells; the
+    attainable-error name glossed once

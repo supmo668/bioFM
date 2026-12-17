@@ -544,7 +544,9 @@ findings:
     could reach it.
   proposed_fix: Call it 'an optimistic (oracle) lower bound on the error the configuration grid can reach, selected
     on the test cells; not an estimate of held-out performance', and rename the hypotheses accordingly.
-  status: open
+  status: fixed
+  change_ids:
+  - CH25
   needs_new_experiment_or_locked_change: false
   verdict: partly
   verifier_note: Text confirmed ('an attainable upper bound on what the configuration space can reach', experimental_setup.tex
