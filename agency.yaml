@@ -68,7 +68,7 @@ paths:
 
 # ── Framework version tracking ──────────────────────────────────────────────
 framework:
-  version: "0.11.3"
+  version: "0.11.4"
 
 # ── Agent defaults ──────────────────────────────────────────────────────────
 agents:
@@ -267,10 +267,13 @@ docs:
 
 # ── Sealed-referee TDD (P2) ───────────────────────────────────────────────────
 tests:
-  # HACA-525: the one sealed dir in this repo. tools/git-push matches it from the repository root,
-  # so the old "tests/sealed" left the real dir unguarded. The test-seal hook still guards
-  # "tests/sealed" too (it always adds that default). A diff to this key is a change to the referee.
-  sealed_dir: "projects/lung-on-chipsim/tests/sealed"  # challenge suite root; the test-seal hook
+  # CONA-171: the one sealed root in this repo, one directory per workstream under it
+  # (<sealed_dir>/<ws>/, REFERENCE-SEALED-TDD.md): tests/sealed/lung-on-chipsim-preprint/ and
+  # tests/sealed/perturb-seq-peer-review/. tools/git-push matches it from the repository root and
+  # takes one value, so every sealed suite must sit under it (HACA-525 had
+  # projects/lung-on-chipsim/tests/sealed). The test-seal hook guards "tests/sealed" too (it always
+  # adds that default). A diff to this key is a change to the referee.
+  sealed_dir: "tests/sealed"  # challenge suite root; the test-seal hook
                                        # blocks all agents except test-author/referee from reading it
   referee_command: ""                  # how `referee` runs the sealed suite; emits
                                        # per-test "RESULT pass|fail <category>" (or TAP) lines.
@@ -290,11 +293,13 @@ tests:
   # HACA-498: the runner is fetched from the sealed branch at run time, not read from the branch under
   # test (a branch could otherwise plant a forged pass). A failed fetch emits nothing, which the referee
   # refuses. See the header of projects/lung-on-chipsim/scripts/sealed_suite_results.sh.
-  # HACA-525: that runner reads the suite, the result plugin and the shared conftest from the sealed
-  # dir on the sealed branch (the last two from its _referee/), to which tools/git-push limits a Test
-  # Author push (it does not limit who pushes the sealed branch). This line pipes the runner from the
-  # sealed dir's _referee/ too, so a trunk change to scripts/ that reaches the sealed branch on re-sync
-  # does not change the result (second landing, HACA-525). It also exports GIT_NO_REPLACE_OBJECTS=1, so a
+  # HACA-525: that runner reads the suite, the result plugin and the shared conftest from the
+  # suite's directory under the sealed dir on the sealed branch (CONA-171:
+  # tests/sealed/lung-on-chipsim-preprint; the last two from its _referee/), to which
+  # tools/git-push limits a Test Author push (it does not limit who pushes the sealed branch).
+  # This line pipes the runner from the suite's _referee/ too, so a trunk change to scripts/
+  # that reaches the sealed branch on re-sync does not change the result (second landing,
+  # HACA-525). It also exports GIT_NO_REPLACE_OBJECTS=1, so a
   # git replace ref an earlier run's install step left in the shared .git cannot swap in another runner
   # (the runner sets it for its own reads). On the trunk, a PR touching the sealed dir from
   # any head but test/*-sealed fails sealed-dir-guard: advisory until main's branch protection requires
@@ -304,7 +309,7 @@ tests:
   # edits it bypasses all of the above; tools/git-push and the test-seal hook read tests.sealed_dir from
   # the same checkout. Review any diff to a tests.referee_command_* or tests.sealed_dir key as a change
   # to the referee.
-  referee_command_lung-on-chipsim: "export GIT_NO_REPLACE_OBJECTS=1 && git fetch -q origin refs/heads/test/lung-on-chipsim-preprint-sealed && git show FETCH_HEAD:projects/lung-on-chipsim/tests/sealed/_referee/sealed_suite_results.sh | sh -s -- FETCH_HEAD"
+  referee_command_lung-on-chipsim: "export GIT_NO_REPLACE_OBJECTS=1 && git fetch -q origin refs/heads/test/lung-on-chipsim-preprint-sealed && git show FETCH_HEAD:tests/sealed/lung-on-chipsim-preprint/_referee/sealed_suite_results.sh | sh -s -- FETCH_HEAD"
   # perturb-seq-eval (CONA-170, 2026-12-17): the perturb-seq-peer-review sealed suite (CONA-169). Same
   # pattern as lung-on-chipsim (HACA-498, HACA-525): the runner is fetched from the sealed branch and piped
   # from the sealed dir's _referee/, never read from the branch under test; a failed fetch gives no PLAN
@@ -326,16 +331,16 @@ tests:
   # of the env's packages and could report every test passed (CONA-170 SEC1); the runner's env call keeps
   # it. Of the UV_* variables it sets only UV_CACHE_DIR and UV_PYTHON_INSTALL_DIR. Not an env -i
   # allowlist: the fetch takes its credentials from the run's environment. Everything (env, uv cache,
-  # managed Python) goes in a fresh dir under $TMPDIR, removed on exit. If $TMPDIR is unset, the build fails or the fetch fails, the chain stops before the runner: an
-  # error message may reach the referee, but no PLAN or RESULT line, so the referee refuses. The code under
-  # test is the refereed checkout's (the runner passes it as PEER_REVIEW_REPO).
+  # managed Python) goes in a fresh dir under $TMPDIR, removed on exit. If $TMPDIR is unset, the build
+  # fails or the fetch fails, the chain stops before the runner: an error message may reach the referee,
+  # but no PLAN or RESULT line, so the referee refuses. The code under test is the refereed checkout's
+  # (the runner passes it as PEER_REVIEW_REPO).
   # Open, accepted on CONA-170: transitive deps are not pinned and nothing is hash-checked; uv, git and
   # sh come from the caller's PATH; proxy and CA variables (HTTPS_PROXY, SSL_CERT_FILE, ...) reach uv;
   # and the fetch trusts the checkout's remote and git config (the AIR-4491 gap, the same as for
   # lung-on-chipsim).
-  # Sealed dir (decided on CONA-170): the suite stays at repo-root tests/sealed/perturb-seq-peer-review/.
-  # tests.sealed_dir is main's value until CONA-171 step 1 arrives here by a merge of main; the test-seal
-  # hook guards tests/sealed whatever that key says.
+  # Sealed dir (decided on CONA-170): tests.sealed_dir is tests/sealed (CONA-171), one directory per
+  # workstream; this suite sits under it at tests/sealed/perturb-seq-peer-review/.
   # Pinned, and run against a forged origin with a stub uv and a stub runner, by
   # projects/perturb-seq-eval/tests/test_referee_command.py. A diff to this key is a change to the
   # referee (AIR-4491).
