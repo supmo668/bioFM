@@ -28,6 +28,7 @@ _DELIVERABLE = {
     "test_cli_and_lock": "cli",
     "test_venues": "venues",
     "test_review": "review",
+    "test_changes": "changes",
     "test_caltech": "caltech",
     "test_citations": "citations",
 }

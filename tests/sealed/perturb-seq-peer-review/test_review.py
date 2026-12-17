@@ -205,37 +205,47 @@ def test_t1_3_out_of_scope_empty_ticket_fails(repo):
     assert_fails(run(repo, data))
 
 
-def _change_list(repo, finding_id: str) -> None:
-    """A real post-tag commit touching only paper/paper.tex, listed as CH01 for ``finding_id``."""
-    repo.write_project("paper/paper.tex", "% revised wording for the change list fixture\n")
-    sha = repo.commit("fix: reword sec. 4.2")
-    repo.write_yaml("change_list.yaml", {
-        "base": "v0.6.3",
-        "changes": [{
-            "id": "CH01",
-            "finding": finding_id,
-            "location": "sec. 4.2, para 3",
-            "files": ["paper/paper.tex", "projects/perturb-seq-eval/paper/paper.tex"],
-            "commit": sha,
-            "before": "old wording",
-            "after": "new wording",
-        }],
-    })
+def _resolved_review() -> dict:
+    """valid_review() with no blocking or major finding left `open` (T2.1 / CR6), so a change list beside it is
+    judged on T1.3 alone: F01 not_changed with its accepted_row, F02 fixed by CH01, F05 out_of_scope with a ticket."""
+    data = valid_review()
+    get(data, "F01").update(status="not_changed", reason="locked generator output", accepted_row=12)
+    get(data, "F02").update(status="fixed", change_ids=["CH01"])
+    return data
+
+
+def _change(repo, cid: str, finding_id: str, rel: str) -> dict:
+    """A real post-tag commit touching only the manuscript file ``rel``, as change ``cid`` for ``finding_id``.
+    ``files`` names the file in its project-relative form (as T2.3 writes the manuscript source) and its
+    repo-relative form; AND.md does not fix the base of a `files` path."""
+    repo.write_project(rel, f"% revised wording for {cid}\n")
+    sha = repo.commit(f"fix: {cid} for {finding_id}")
+    return {
+        "id": cid,
+        "finding": finding_id,
+        "location": "sec. 4.2, para 3",
+        "files": [rel, f"projects/perturb-seq-eval/{rel}"],
+        "commit": sha,
+        "before": "old wording",
+        "after": "new wording",
+    }
 
 
 def test_t1_3_change_pointing_at_fixed_finding_passes(repo):
-    """T1.3 positive control: a change tied to a `fixed` finding (with that change id) passes `all`."""
-    data = valid_review()
-    get(data, "F02").update(status="fixed", change_ids=["CH01"])
-    repo.write_yaml("review_report.yaml", data)
-    _change_list(repo, "F02")
+    """T1.3 positive control: a change tied to a `fixed` finding (with that change id) passes `all`.
+
+    The commit touches only the manuscript file; the deliverables are written after it, so the case is not
+    coupled to T2.3's handling of `paper/peer_review/` (tested in test_changes.py)."""
+    changes = [_change(repo, "CH01", "F02", "paper/paper.tex")]
+    repo.write_yaml("review_report.yaml", _resolved_review())
+    repo.write_yaml("change_list.yaml", {"base": "v0.6.3", "changes": changes})
     assert_passes(repo.check("all"))
 
 
 def test_t1_3_change_pointing_at_out_of_scope_finding_fails(repo):
-    """T1.3: C9 fails if a change points at an out_of_scope finding."""
-    data = valid_review()
-    get(data, "F02").update(status="fixed", change_ids=["CH01"])
-    repo.write_yaml("review_report.yaml", data)
-    _change_list(repo, "F05")
+    """T1.3: C9 fails if a change points at an out_of_scope finding (the rest of the pair is valid)."""
+    changes = [_change(repo, "CH01", "F02", "paper/paper.tex"),
+               _change(repo, "CH02", "F05", "paper/references.bib")]
+    repo.write_yaml("review_report.yaml", _resolved_review())
+    repo.write_yaml("change_list.yaml", {"base": "v0.6.3", "changes": changes})
     assert_fails(repo.check("all"))
