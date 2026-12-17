@@ -58,7 +58,9 @@ ZENODO_VERSION_DOIS = [
 FIGSHARE_DOIS = ["10.6084/m9.figshare.32086920"] + [
     f"10.6084/m9.figshare.32086920.v{n}" for n in range(1, 10)
 ]
-PAPER_TITLE = "Does Multi-Agent Confidence Predict Task Difficulty, or Only React to It?"
+# The paper's title is the `title` in projects/perturb-seq-eval/CITATION.cff (AND.md CR11).
+PAPER_TITLE = ("Does Multi-Agent Confidence Predict Task Difficulty, or Only React to It? "
+               "A Pre-registered Test on Perturb-seq")
 PAPER_KEY = "perturb-seq"
 
 # AND.md, C9 lock check: project-relative paths that may not change against tag v0.6.3.
@@ -253,6 +255,17 @@ def assert_fails(proc: subprocess.CompletedProcess) -> None:
     assert violations(proc), "exit 1 must print at least one violation line on stdout"
 
 
+def citation_cff_text() -> str:
+    """The fixture's CITATION.cff: CR11 reads the paper's title from it."""
+    return ("cff-version: 1.2.0\n"
+            "message: If you use this software, please cite it.\n"
+            "title: >-\n"
+            "  Does Multi-Agent Confidence Predict Task Difficulty, or Only React to It?\n"
+            "  A Pre-registered Test on Perturb-seq\n"
+            f"doi: {CONCEPT_DOI}\n"
+            "type: software\n")
+
+
 def _build_repo(tmp_path: Path) -> FixtureRepo:
     root = tmp_path / "repo"
     root.mkdir()
@@ -262,6 +275,7 @@ def _build_repo(tmp_path: Path) -> FixtureRepo:
         repo.write_project(rel, f"% fixture content of {rel} at v0.6.3\n")
     for rel, text in REPRO_TESTS.items():
         repo.write_project(rel, text)
+    repo.write_project("CITATION.cff", citation_cff_text())
     repo.write(APPROVALS_REL, approvals_text())
     repo.commit("fixture: manuscript 0.6.3")
     git(root, "tag", "-a", "v0.6.3", "-m", "v0.6.3")

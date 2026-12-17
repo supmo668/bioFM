@@ -1,6 +1,7 @@
 """R6 Caltech paper left out: `check.py caltech` against T6.1 and T6.2.
 
-Spec: AND.md Per-requirement spec R6 (T6.1, T6.2), Invariants ("the only tracked paper and the only
+Spec: AND.md Per-requirement spec R6 (T6.1, T6.2), Contract reading CR11 (T6.2's subject rule, file by file),
+Invariants ("the only tracked paper and the only
 manuscript any review, change, package or preprint file names is the Perturb-seq paper"); PLAN 1.3 Test
 first (a second tracked paper fails; a review whose subject is another manuscript fails; a board capture under
 PR/evidence/ listing a Caltech member passes; approvals without row 6 fails).
@@ -11,6 +12,8 @@ from __future__ import annotations
 import pytest
 
 from prs_helpers import (
+    CONCEPT_DOI,
+    PAPER_TITLE,
     ROW_6,
     approvals_text,
     assert_fails,
@@ -129,10 +132,103 @@ def test_t6_2_preprint_for_another_manuscript_fails(repo):
         "standing_row": 34,
         "archive_version": "1.0",
         "status": "proposed",
-        "doi": CALTECH_PAPER["dois"][0],
-        "title": CALTECH_PAPER["title"],
+        "manuscript": {"title": CALTECH_PAPER["title"], "doi": CALTECH_PAPER["dois"][0]},
     })
     assert_fails(repo.check("caltech"))
+
+
+def preprint(**extra) -> dict:
+    data = {"server": "Research Square", "reason": "fixture", "standing_row": 34,
+            "archive_version": "1.0", "status": "proposed"}
+    data.update(extra)
+    return data
+
+
+def test_cr11_tracked_title_not_the_papers_fails(repo):
+    """CR11: the tracked paper's title starts with the paper's title in CITATION.cff; another title fails."""
+    cit = valid_citations()
+    cit["tracked"][0]["title"] = CALTECH_PAPER["title"]
+    write_all(repo, citations=cit)
+    assert_fails(repo.check("caltech"))
+
+
+def test_cr11_tracked_key_is_not_fixed(repo):
+    """CR11: entries[].paper is the tracked paper's key, whatever that key is."""
+    cit = valid_citations()
+    cit["tracked"][0]["key"] = "the-tracked-paper"
+    for e in cit["entries"]:
+        e["paper"] = "the-tracked-paper"
+    write_all(repo, citations=cit)
+    assert_passes(repo.check("caltech"))
+
+
+def test_cr11_review_without_manuscript_block_fails(repo):
+    """CR11: review_report.yaml's manuscript block is required."""
+    rev = valid_review()
+    del rev["manuscript"]
+    write_all(repo, review=rev)
+    assert_fails(repo.check("caltech"))
+
+
+def test_cr11_manuscript_block_with_neither_doi_nor_title_fails(repo):
+    """CR11: a manuscript block that gives neither a doi nor a title fails."""
+    rev = valid_review()
+    rev["manuscript"] = {"version": "0.6.3", "tag": "v0.6.3"}
+    write_all(repo, review=rev)
+    assert_fails(repo.check("caltech"))
+
+
+def test_cr11_manuscript_block_paper_doi_other_title_fails(repo):
+    """CR11: each of doi and title given must match; the paper's DOI with another title fails."""
+    write_all(repo)
+    repo.write_yaml("change_list.yaml", {
+        "base": "v0.6.3",
+        "manuscript": {"title": CALTECH_PAPER["title"], "doi": CONCEPT_DOI},
+        "changes": [],
+    })
+    assert_fails(repo.check("caltech"))
+
+
+def test_cr11_manuscript_block_title_only_passes(repo):
+    """CR11: a block giving only the paper's title names the paper."""
+    write_all(repo)
+    repo.write_yaml("change_list.yaml", {
+        "base": "v0.6.3", "manuscript": {"title": PAPER_TITLE}, "changes": []})
+    assert_passes(repo.check("caltech"))
+
+
+def test_cr11_preprint_own_doi_and_url_not_checked(repo):
+    """CR11: preprint.yaml's own doi and url are the preprint's; a block naming the paper passes."""
+    write_all(repo)
+    repo.write_yaml("preprint.yaml", preprint(
+        doi="10.21203/rs.3.rs-9999999/v1", url="https://www.researchsquare.com/article/rs-9999999/v1",
+        manuscript={"title": PAPER_TITLE, "doi": CONCEPT_DOI}))
+    assert_passes(repo.check("caltech"))
+
+
+def test_cr11_preprint_without_manuscript_block_passes(repo):
+    """CR11: preprint.yaml's manuscript block is optional."""
+    write_all(repo)
+    repo.write_yaml("preprint.yaml", preprint())
+    assert_passes(repo.check("caltech"))
+
+
+def test_cr11_receipt_for_another_manuscript_fails(repo):
+    """CR11 / T6.2: a package/<slug>/receipt.yaml whose manuscript block names another paper fails."""
+    write_all(repo)
+    repo.write_yaml("package/tmlr/receipt.yaml", {
+        "venue": "tmlr",
+        "manuscript": {"title": CALTECH_PAPER["title"], "doi": CALTECH_PAPER["dois"][0]},
+    })
+    assert_fails(repo.check("caltech"))
+
+
+def test_cr11_receipt_naming_the_paper_passes(repo):
+    """CR11: a receipt whose manuscript block names the paper passes."""
+    write_all(repo)
+    repo.write_yaml("package/tmlr/receipt.yaml", {
+        "venue": "tmlr", "manuscript": {"title": PAPER_TITLE, "doi": CONCEPT_DOI}})
+    assert_passes(repo.check("caltech"))
 
 
 def test_t6_2_board_capture_naming_caltech_passes(repo):
