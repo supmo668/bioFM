@@ -398,12 +398,15 @@ amendment to the pre-registration (Table~\ref{tab:amendments}).}
 \label{fig:h4-scatter}
 \end{figure}
 
-\paragraph{Before feedback, mean confidence does not rank tasks.} The mean confidence stated in
+\paragraph{Before feedback, mean confidence shows no detectable rank association.} The mean confidence stated in
 round $0$ has no detectable rank association with the final error in either screen
 ($\rho=\explAdaConfRZeroMsdRho$ on Adamson and $\explNorConfRZeroMsdRho$ on Norman; both intervals
 include zero), and it hardly varies across tasks: its standard deviation across tasks is
 \explAdaConfSdRZero{} on Adamson and \explNorConfSdRZero{} on Norman, against \explAdaConfSdRTwo{}
-and \explNorConfSdRTwo{} in round $2$.
+and \explNorConfSdRTwo{} in round $2$. With so little spread, and many tied task values, the
+test has little power: the intervals ($[\explAdaConfRZeroMsdCILo, \explAdaConfRZeroMsdCIHi]$ and
+$[\explNorConfRZeroMsdCILo, \explNorConfRZeroMsdCIHi]$) do not exclude a moderate association, so
+this is an absence of evidence, not evidence of no association.
 
 \paragraph{After feedback, it does.} The mean confidence of rounds $1$ and $2$ is strongly and
 negatively rank-associated with the final error, and $1-\Delta C$ is associated with the errors

@@ -101,10 +101,11 @@ Confidence mostly rose across rounds, so a high $1-\Delta C$ marks a smaller ris
 a fall. From the second
 round on, however, every agent's prompt carries the
 previous round's held-out error, so that change is stated after an error has been
-shown. In an exploratory analysis, the mean confidence stated before any feedback does
-not rank tasks by error (Spearman's rank correlation
+shown. In an exploratory analysis, the mean confidence stated before any feedback shows
+no detectable rank association with error (Spearman's rank correlation
 $\rho=\explAdaConfRZeroMsdRho$ on Adamson and
-$\explNorConfRZeroMsdRho$ on Norman, both confidence intervals including zero). Read
+$\explNorConfRZeroMsdRho$ on Norman, both confidence intervals including zero); it
+hardly varies across tasks, so this cannot exclude a moderate association. Read
 with the design and that analysis, the pre-registered pass is consistent with mean
 confidence rising less, or falling, on tasks where a larger error was shown; it is not evidence that the
 group's confidence anticipates difficulty. The composite fitted
@@ -160,7 +161,8 @@ run is narrower than the question: the features of a run's record (its
 rounds and the composite that includes it --- are
 stated after the agents have been shown a held-out error, and, in an exploratory
 analysis added after the outcome, the mean confidence stated before any such
-feedback does not rank tasks (\S\ref{subsec:exploratory}). That feature is the
+feedback shows no detectable rank association with error, though, as it hardly varies
+across tasks, a moderate association is not excluded (\S\ref{subsec:exploratory}). That feature is the
 confidence-change feature $1-\Delta C$; it is high where mean confidence rose less
 across rounds, or fell, and confidence mostly rose. No pre-registered or
 claimed signal here is available before compute is spent.
@@ -666,8 +668,8 @@ distribution of agent confidences and critiques, which encodes a snapshot of
 prior agreement but not the response-to-critique dynamics that the confidence
 change $\Delta C$ and the Winner Flip Rate summarise. That is a structural property of the minimal probe. The data now
 add an empirical observation, exploratory and stated as such: in this run the
-round-$0$ mean confidence, which is what such a probe would see, does not rank
-tasks by error (\S\ref{subsec:exploratory}), and the probe and recommender of
+round-$0$ mean confidence, which is what such a probe would see, shows no detectable
+rank association with error, without excluding a moderate one (\S\ref{subsec:exploratory}), and the probe and recommender of
 \S\ref{sec:probe} were not evaluated.
 
 \paragraph{Implications for the systems this work builds on.} For
@@ -959,7 +961,8 @@ confidence entropy does not, in the pre-registered direction; and the
 fitted composite did not meet the transfer criterion across screens. The
 confidence-change feature that meets its criterion is stated after the agents have been
 shown a held-out error, and in an exploratory analysis the mean confidence stated
-before any feedback does not rank tasks. Read with the design and that analysis,
+before any feedback does not rank tasks detectably (both intervals include zero); as it
+hardly varies across tasks, a moderate association is not excluded. Read with the design and that analysis,
 the pre-registered pass is consistent with the group's stated confidence
 responding to measured error; it is not evidence that confidence predicts
 difficulty before that error is measured. That question remains open, and the
