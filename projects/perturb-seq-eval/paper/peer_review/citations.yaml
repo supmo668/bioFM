@@ -1,0 +1,26 @@
+# R8 citation log (C8). One entry per tracked paper per calendar month from 2026-12, made on or after the
+# month's last day (`scripts/peer_review/citations.py collect --month YYYY-MM`); the delivery month's entry is
+# `partial: true`. Open sources only; Google Scholar comes from the author's dated profile capture (K5) or is
+# `not read`. Only the Perturb-seq paper is tracked (R6: the Caltech paper is left out, approvals row 6).
+tracked:
+  - key: perturb-seq
+    title: "Does Multi-Agent Confidence Predict Task Difficulty, or Only React to It? A Pre-registered Test on Perturb-seq"
+    dois:
+      - 10.5281/zenodo.19716140   # Zenodo concept DOI
+      - 10.5281/zenodo.19716141
+      - 10.5281/zenodo.19748260
+      - 10.5281/zenodo.23422745   # 0.6.0
+      - 10.5281/zenodo.24430429   # 0.6.1
+      - 10.5281/zenodo.24518637   # 0.6.2
+      - 10.5281/zenodo.24519260   # 0.6.3
+      - 10.6084/m9.figshare.32086920
+      - 10.6084/m9.figshare.32086920.v1
+      - 10.6084/m9.figshare.32086920.v2
+      - 10.6084/m9.figshare.32086920.v3
+      - 10.6084/m9.figshare.32086920.v4
+      - 10.6084/m9.figshare.32086920.v5
+      - 10.6084/m9.figshare.32086920.v6
+      - 10.6084/m9.figshare.32086920.v7
+      - 10.6084/m9.figshare.32086920.v8
+      - 10.6084/m9.figshare.32086920.v9
+entries: []

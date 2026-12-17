@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import re
 import sys
 import time
 from collections.abc import Callable
@@ -45,17 +46,23 @@ def _get(session: requests.Session, url: str) -> dict | list | None:
     return r.json()
 
 
-# Each source: (doi, session) -> (count, verify_url), or None when the source does not know the DOI.
+# Each source: (doi, session) -> (count, verify_url) or (count, verify_url, citing_dois), or None when
+# the source does not know the DOI. With citing_dois, the count is recomputed without the paper's own
+# records (DataCite lists the paper's Figshare versions as citations of its Zenodo concept DOI).
 def openalex(doi: str, session) -> tuple[int, str] | None:
     url = f"https://api.openalex.org/works/doi:{quote(doi)}"
     j = _get(session, url)
     return None if j is None else (int(j["cited_by_count"]), url)
 
 
-def datacite(doi: str, session) -> tuple[int, str] | None:
+def datacite(doi: str, session) -> tuple[int, str, list[str]] | None:
     url = f"https://api.datacite.org/dois/{quote(doi)}"
     j = _get(session, url)
-    return None if j is None else (int(j["data"]["attributes"].get("citationCount") or 0), url)
+    if j is None:
+        return None
+    rel = (j["data"].get("relationships") or {}).get("citations") or {}
+    citing = [str(c.get("id")) for c in rel.get("data") or []]
+    return int(j["data"]["attributes"].get("citationCount") or 0), url, citing
 
 
 def opencitations(doi: str, session) -> tuple[int, str] | None:
@@ -104,22 +111,36 @@ def _call(fn: Callable, doi: str, session) -> tuple[int, str] | None:
     return None
 
 
+def own_record(doi: str, dois: list[str]) -> bool:
+    d = re.sub(r"\.v\d+$", "", doi.strip().lower())
+    return d in {re.sub(r"\.v\d+$", "", x.lower()) for x in dois}
+
+
 def read_source(name: str, fn: Callable, dois: list[str], session) -> dict:
     """Sum one source's counts over the DOIs; any failure makes the whole source `not read`."""
     verify = VERIFY_URL.get(name, "https://doi.org/{doi}").format(doi=quote(dois[0]))
-    total, known = 0, 0
+    total, known, self_cites = 0, 0, 0
     try:
         for doi in dois:
             got = _call(fn, doi, session)
-            if got is not None:
+            if got is None:
+                continue
+            known += 1
+            if len(got) > 2:
+                own = sum(own_record(c, dois) for c in got[2])
+                self_cites += own
+                total += len(got[2]) - own
+            else:
                 total += got[0]
-                known += 1
     except Exception as exc:  # noqa: BLE001 - every failure is recorded, never raised (T8.4)
         return {"source": name, "count": NOT_READ, "verify_url": verify,
                 "note": f"{exc.__class__.__name__}: {str(exc)[:160]}"}
     if known == 0:
         return {"source": name, "count": NOT_READ, "verify_url": verify, "note": "no tracked DOI known to the source"}
-    return {"source": name, "count": total, "verify_url": verify, "dois_known": known}
+    result = {"source": name, "count": total, "verify_url": verify, "dois_known": known}
+    if self_cites:
+        result["own_records_dropped"] = self_cites
+    return result
 
 
 def collect(args, out: Callable[[str], None]) -> int:
