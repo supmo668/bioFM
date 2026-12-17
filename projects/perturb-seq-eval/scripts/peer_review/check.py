@@ -22,6 +22,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import yaml
 
@@ -113,15 +114,17 @@ def load_yaml(path: Path) -> tuple[Any, list[str]]:
         return None, [f"{path.name}: not valid YAML ({exc.__class__.__name__})"]
 
 
-def check_stopped(stopped: Any, where: str) -> list[str]:
+def check_stopped(stopped: Any, where: str, cards: tuple[str, ...] = STOPPABLE_CARDS) -> list[str]:
     """T0.1: a `stopped` item stands in for a card answer only with `card`, `raised` and
-    `since`, `since` at least 14 days after `raised`, and only for K1, K1b, K2, K3 or K4."""
+    `since`, `since` at least 14 days after `raised`, and only for K1, K1b, K2, K3 or K4;
+    `cards` narrows it to the card that asks for this field (K1 for `chosen`, K2 for a
+    blocking finding's acceptance)."""
     if not isinstance(stopped, dict):
         return [f"{where}: stopped must be a mapping with card, raised and since"]
     errs: list[str] = []
     card = stopped.get("card")
-    if card not in STOPPABLE_CARDS:
-        errs.append(f"{where}: stopped card {card!r} is not one of {', '.join(STOPPABLE_CARDS)}")
+    if card not in STOPPABLE_CARDS or card not in cards:
+        errs.append(f"{where}: stopped card {card!r} is not one of {', '.join(cards)}")
     raised, since = parse_date(stopped.get("raised")), parse_date(stopped.get("since"))
     if raised is None:
         errs.append(f"{where}: stopped needs a raised date (YYYY-MM-DD)")
@@ -145,6 +148,11 @@ def approval_rows(path: Path) -> dict[int, list[str]]:
         if line.lstrip().startswith("|") and cells and cells[0].isdigit():
             rows[int(cells[0])] = cells
     return rows
+
+
+def is_row(value: Any, rows: dict[int, list[str]]) -> bool:
+    """An approvals row reference: an integer (not a bool) that is a row of the log."""
+    return type(value) is int and value in rows
 
 
 # ---------------------------------------------------------------- lock check (T2.4, T2.2)
@@ -182,7 +190,11 @@ def check_lock(ctx: Ctx) -> list[str]:
         if not path.is_file():
             errs.append(f"lock: {prefix}/{rel} deleted (reproduction test)")
             continue
-        before, after = _assert_counts(old.stdout), _assert_counts(path.read_text())
+        try:
+            before, after = _assert_counts(old.stdout), _assert_counts(path.read_text())
+        except SyntaxError as exc:
+            errs.append(f"lock: {prefix}/{rel} does not parse ({exc.msg}, line {exc.lineno})")
+            continue
         for fn, n in sorted(before.items()):
             if after.get(fn, 0) < n:
                 errs.append(
@@ -197,8 +209,10 @@ def check_lock(ctx: Ctx) -> list[str]:
 def https_host(url: Any) -> str | None:
     if not isinstance(url, str):
         return None
-    m = re.match(r"^https://([^/:?#]+)", url.strip())
-    return m.group(1).lower() if m else None
+    parts = urlsplit(url.strip())
+    if parts.scheme != "https" or not parts.hostname or "@" in parts.netloc:
+        return None
+    return parts.hostname.lower()
 
 
 def host_in(host: str, domains: list[str]) -> bool:
@@ -332,7 +346,7 @@ def check_venues(ctx: Ctx) -> list[str]:
     chosen_venue = None
     if chosen is not None:
         if isinstance(chosen, dict) and "stopped" in chosen:
-            errs += check_stopped(chosen["stopped"], "venues.yaml: chosen")
+            errs += check_stopped(chosen["stopped"], "venues.yaml: chosen", ("K1",))
         elif not isinstance(chosen, dict):
             errs.append("venues.yaml: chosen must be {slug, approvals_row, date} or {stopped}")
         else:
@@ -341,7 +355,7 @@ def check_venues(ctx: Ctx) -> list[str]:
                 errs.append(
                     f"venues.yaml: chosen slug {chosen.get('slug')!r} is not in shortlist (T3.4)"
                 )
-            if chosen.get("approvals_row") not in approval_rows(ctx.approvals):
+            if not is_row(chosen.get("approvals_row"), approval_rows(ctx.approvals)):
                 errs.append(
                     f"venues.yaml: chosen approvals_row {chosen.get('approvals_row')!r} "
                     f"not found in {ctx.rel(ctx.approvals)} (T3.4)"
@@ -356,14 +370,19 @@ def check_venues(ctx: Ctx) -> list[str]:
     timing = doc.get("archive_timing")
     if timing is not None:
         if isinstance(timing, dict) and "stopped" in timing:
-            errs += check_stopped(timing["stopped"], "venues.yaml: archive_timing")
+            errs += check_stopped(timing["stopped"], "venues.yaml: archive_timing", ("K1",))
         elif timing not in ("before", "after"):
             errs.append("venues.yaml: archive_timing must be before or after")
         elif chosen_venue is None or chosen_venue.get("blind") != "double":
             errs.append("venues.yaml: archive_timing is set only for a chosen double-blind venue")
 
     for i, h in enumerate(doc.get("history") or []):
-        if not (isinstance(h, dict) and filled(h.get("reason")) and parse_date(h.get("date"))):
+        if not (
+            isinstance(h, dict)
+            and filled(h.get("venue") or h.get("name"))
+            and filled(h.get("reason"))
+            and parse_date(h.get("date"))
+        ):
             errs.append(f"venues.yaml: history[{i}] needs a venue, a date and a reason")
     return errs
 
@@ -420,12 +439,32 @@ def check_review(ctx: Ctx) -> list[str]:
         return ["review_report.yaml: top level must be a mapping"]
     W = "review_report.yaml"
     errs += check_manuscript_subject(ctx, doc, W)
-    sections = doc.get("sections") or []
+    raw_sections = doc.get("sections")
+    names: list[str] = []
+    none_found: set[str] = set()
+    if not isinstance(raw_sections, list):
+        errs.append(f"{W}: sections must be a list of the five sections (T1.1)")
+        raw_sections = []
+    for s in raw_sections:
+        if isinstance(s, dict):  # {name, none_found: true}
+            names.append(str(s.get("name")))
+            if s.get("none_found") is True:
+                none_found.add(str(s.get("name")))
+        else:
+            names.append(str(s))
     for s in SECTIONS:
-        if s not in sections:
+        if s not in names:
             errs.append(f"{W}: section {s} missing (T1.1)")
+    top = doc.get("none_found")
+    if top is not None:
+        if isinstance(top, list) and all(x in SECTIONS for x in top):
+            none_found |= set(top)
+        else:
+            errs.append(f"{W}: none_found must be a list of section names (T1.1)")
     findings = doc.get("findings") or []
-    none_found = set(doc.get("none_found") or [])
+    if not isinstance(findings, list):
+        errs.append(f"{W}: findings must be a list")
+        findings = []
     rows = approval_rows(ctx.approvals)
 
     changes_doc = None
@@ -435,6 +474,7 @@ def check_review(ctx: Ctx) -> list[str]:
         errs += cerrs
     changes = (changes_doc or {}).get("changes") or [] if isinstance(changes_doc, dict) else []
     change_ids = {str(c.get("id")) for c in changes if isinstance(c, dict)}
+    change_finding = {str(c.get("id")): c.get("finding") for c in changes if isinstance(c, dict)}
 
     seen: dict[str, dict] = {}
     for i, f in enumerate(findings):
@@ -467,18 +507,23 @@ def check_review(ctx: Ctx) -> list[str]:
             if not filled(ids):
                 errs.append(f"{where}: fixed needs change_ids")
             elif changes_doc is not None:
-                errs += [
-                    f"{where}: change {c} not in change_list.yaml"
-                    for c in ids
-                    if str(c) not in change_ids
-                ]
+                if not isinstance(ids, list):
+                    errs.append(f"{where}: change_ids must be a list")
+                    ids = []
+                for c in ids:
+                    if str(c) not in change_ids:
+                        errs.append(f"{where}: change {c} not in change_list.yaml")
+                    elif change_finding.get(str(c)) != fid:
+                        errs.append(
+                            f"{where}: change {c} is for finding {change_finding.get(str(c))!r}, not {fid}"
+                        )
         if status == "not_changed":
             if not filled(f.get("reason")):
                 errs.append(f"{where}: not_changed needs a reason")
             if f.get("severity") == "blocking":
                 if "stopped" in f:
-                    errs += check_stopped(f["stopped"], where)
-                elif f.get("accepted_row") not in rows:
+                    errs += check_stopped(f["stopped"], where, ("K2",))
+                elif not is_row(f.get("accepted_row"), rows):
                     errs.append(
                         f"{where}: blocking not_changed needs an accepted_row in "
                         f"{ctx.rel(ctx.approvals)} (K2) or a stopped item"
@@ -493,8 +538,11 @@ def check_review(ctx: Ctx) -> list[str]:
                 "with a ticket, or not_changed as locked generator output (T1.3)"
             )
     for s in SECTIONS:
-        if s not in none_found and not any(f.get("section") == s for f in seen.values()):
+        has = any(f.get("section") == s for f in seen.values())
+        if s not in none_found and not has:
             errs.append(f"{W}: section {s} has no finding and no none_found (T1.1)")
+        if s in none_found and has:
+            errs.append(f"{W}: section {s} is none_found but has findings (T1.1)")
     for c in changes:
         if isinstance(c, dict) and c.get("finding") in seen:
             if seen[c["finding"]].get("status") == "out_of_scope":
@@ -581,7 +629,7 @@ def check_citations(ctx: Ctx) -> list[str]:
                 errs.append(
                     f"{where}: partial is allowed only in the delivery month ({delivery}) (T8.2)"
                 )
-        elif made.date() < month_last_day(month):
+        elif made.astimezone(dt.timezone.utc).date() < month_last_day(month):
             errs.append(f"{where}: made_at {made.date()} is before the month's last day (T8.2)")
         sources = e.get("sources") or []
         if not sources:
@@ -607,14 +655,19 @@ def check_citations(ctx: Ctx) -> list[str]:
                 errs.append(f"{sw}: verify_url must be an https URL (T8.2)")
             if name == "google_scholar" and count != NOT_READ:
                 cap = s.get("capture_file")
-                if not (isinstance(cap, str) and cap and (ctx.pr_dir / cap).is_file()):
+                path = ctx.pr_dir / cap if isinstance(cap, str) and cap else None
+                if path is None or not path.is_file():
                     errs.append(f"{sw}: a count needs a capture_file that exists (T8.3)")
+                elif not path.resolve().is_relative_to(ctx.pr_dir):
+                    errs.append(
+                        f"{sw}: capture_file {cap!r} is outside {ctx.rel(ctx.pr_dir)} (T8.3)"
+                    )
 
-    # One entry per tracked paper for each month from FIRST_MONTH through the last completed
-    # month, the delivery month, or the latest entry, whichever is latest (T8.2).
+    # One entry per tracked paper for each month from FIRST_MONTH through the delivery month
+    # (T8.2); before delivery, through the last completed month or the latest entry.
     last_done = _month_add(ctx.today.strftime("%Y-%m"), -1)
     for paper, months in months_by_paper.items():
-        end = max([last_done, *(m for m in [delivery] if m), *months])
+        end = max([delivery or last_done, *months])
         m = FIRST_MONTH
         while m <= end:
             if m not in months:
@@ -715,15 +768,23 @@ def main(argv: list[str] | None = None, out: Callable[[str], None] = print) -> i
         today=args.today or dt.datetime.now(dt.timezone.utc).date(),
     )
 
+    def run(d: Deliverable) -> list[str]:
+        """A deliverable's violations; malformed input that a rule did not anticipate is one
+        violation line, never a traceback."""
+        try:
+            return d.run(ctx)
+        except Exception as exc:  # noqa: BLE001
+            return [f"{d.name}: malformed input ({exc.__class__.__name__}: {exc})"]
+
     errs: list[str] = []
     if args.deliverable == "all":
         for d in table.values():
             if all((ctx.pr_dir / f).exists() for f in d.files) or not d.files:
-                errs += d.run(ctx)
+                errs += run(d)
     else:
         d = table[args.deliverable]
         missing = [f for f in d.files if not (ctx.pr_dir / f).exists()]
-        errs = [f"{d.name}: {ctx.rel(ctx.pr_dir / f)} missing" for f in missing] or d.run(ctx)
+        errs = [f"{d.name}: {ctx.rel(ctx.pr_dir / f)} missing" for f in missing] or run(d)
     for e in errs:
         out(e)
     return 1 if errs else 0
