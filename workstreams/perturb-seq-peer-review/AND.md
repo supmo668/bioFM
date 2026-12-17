@@ -231,6 +231,17 @@ State lives only in these files and the approvals log. The deposit state is the 
   are T2.2 and T2.3 rules: the contract fixes that `check.py all` fails when one is broken, not which subcommand
   reports it. Both files are Python at `v0.6.3`; a test file that cannot be parsed fails (CTO ruling on CONA-175,
   2026-12-17).
+- CR11. T6.2's subject rule, file by file (CTO ruling on CONA-178, 2026-12-17). `check.py caltech` checks every one
+  of these files that exists, and fails on each breach:
+  - `citations.yaml`: `tracked` holds exactly one paper. Its `title` starts with the paper's title (the `title` in
+    `projects/perturb-seq-eval/CITATION.cff`) and every one of its `dois` is in CR8. Every `entries[].paper` is
+    that paper's `key`.
+  - `review_report.yaml`: the `manuscript` block is required and names the paper.
+  - `change_list.yaml`, `preprint.yaml` and every `package/<slug>/receipt.yaml`: a `manuscript` block is optional;
+    when one is present it names the paper.
+  - A `manuscript` block names the paper when it gives a `doi`, a `title` or both, and each one given matches: the
+    `doi` is in CR8, and the `title` starts with the paper's title. A block with neither fails.
+  - `preprint.yaml`'s own `doi` and `url` belong to the preprint and are not checked against CR8.
 
 ## Failure handling
 
