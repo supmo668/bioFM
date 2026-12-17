@@ -712,7 +712,9 @@ findings:
     ...' overstates a draft skill whose severity rater is uncalibrated (Table 1).
   proposed_fix: Replace with neutral statements and qualify the Conclusion's skill claim ('its severity rater is
     not yet validated').
-  status: open
+  status: fixed
+  change_ids:
+  - CH35
   needs_new_experiment_or_locked_change: false
   verdict: partly
   verifier_note: Wording confirmed at the cited lines; Table tab:contrib (l.491-492) does mark the MassGen skill

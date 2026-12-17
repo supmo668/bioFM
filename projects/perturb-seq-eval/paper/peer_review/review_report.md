@@ -236,7 +236,7 @@
 - **Finding:** The Discussion opens with title-amendment history ('not traded back into a claim-form title ...', 'renames the pre-registration's gate to pre-registered criterion'); release-version talk recurs; and the version naming conflicts -- S9 calls v0.6.0 'this release' while the manuscript is v0.6.3 and the text cites 0.6.1/0.6.2, and 'v0.6.0' names both the experiment and a release.
 - **Proposed fix:** Move the title/term history to a short 'Amendments made after the outcome' paragraph; call the experiment 'the pre-registered experiment (artifact tag v0.6.0)' and never 'this release'.
 
-### F34 (minor, open)
+### F34 (minor, fixed)
 
 - **Location:** paper.tex l.452-453, l.464, l.477, l.509-510, l.515, l.550; l.123, l.128-129, l.192; Conclusion l.898-900
 - **Finding:** Promotional/informal wording sits awkwardly in a paper whose main result is a qualified null ('emerged as a first-class axis', 'exploding TTC literature', 'gets the full evaluator stack for free', 'mature observability layer', 'improves privacy posture', 'audit-friendly'); 'produces per-run metric reports for any orchestrator ...' overstates a draft skill whose severity rater is uncalibrated (Table 1).

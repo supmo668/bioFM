@@ -321,3 +321,12 @@ changes:
   before: Discussion opens with 'Why the question is posed as a question'; 'The run files of this release (v0.6.0)'
   after: Discussion opens with 'Reading the criteria together', closes with 'Amendments made after the outcome'; 'the pre-registered
     experiment (artifact tag v0.6.0)'
+- id: CH35
+  finding: F34
+  location: paper.tex Introduction, Implementation (metric layer, adapter, MassGen observability, skill), Discussion recommendation,
+    Code and data
+  files:
+  - paper/paper.tex
+  commit: a6684cb8a1d0f32c7763d7753649c3ff8127b9d8
+  before: first-class axis; exploding; privacy posture; for free; mature; audit-friendly; first-class outputs; for any orchestrator
+  after: neutral statements; the skill is a draft, not yet submitted, its severity rater not yet validated
