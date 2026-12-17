@@ -211,6 +211,26 @@ State lives only in these files and the approvals log. The deposit state is the 
 - CR7. In T3.1 a field whose value is `not read` is a filled field: the venue was read and the page did not say.
   Such a venue counts toward the five. T3.4b is the rule that stops it being recorded as `chosen` (CTO ruling on
   CONA-168, 2026-12-17).
+- CR8. The Perturb-seq paper's DOIs are one set, and T6.2 and T8.1 use the same set (CTO ruling on CONA-175,
+  2026-12-17). It is the lineage in `projects/perturb-seq-eval/CITATION.cff`:
+  - the Zenodo concept DOI `10.5281/zenodo.19716140`;
+  - the nine Zenodo version DOIs `10.5281/zenodo.19716141` (v1), `19721470` (v2), `19748260` (v3), `20060974` (v4),
+    `20074427` (v5), `23422745` (v6, 0.6.0), `24430429` (v7, 0.6.1), `24518637` (v8, 0.6.2) and `24519260` (v9,
+    0.6.3);
+  - the Figshare DOI `10.6084/m9.figshare.32086920` and its versions `.v1` to `.v9`.
+
+  T8.1 fails when `tracked` lacks one of them. T6.2 accepts every one of them and fails on any other DOI. When
+  0.6.4 is archived (T2.5), the new Zenodo and Figshare DOIs in `publish.state.v064.json` join the set.
+- CR9. `citations.py collect` takes an optional `--sources a,b` (CTO ruling on CONA-175, 2026-12-17). It limits
+  which open sources are read: the entry lists the named open sources and no other open source. The
+  `google_scholar` source is never read from the network and is written in every entry: with its count and
+  `capture_file` when the K5 capture is given, else `not read`. So `--sources openalex,crossref` with both failing
+  writes three sources (openalex, crossref and google_scholar), all `not read`, and exits 0.
+- CR10. `check.py lock` is the check of the eight locked paths. The rules for the two reproduction test files (a
+  change to one needs its own change entry, and no test function has fewer `assert` statements than at `v0.6.3`)
+  are T2.2 and T2.3 rules: the contract fixes that `check.py all` fails when one is broken, not which subcommand
+  reports it. Both files are Python at `v0.6.3`; a test file that cannot be parsed fails (CTO ruling on CONA-175,
+  2026-12-17).
 
 ## Failure handling
 
