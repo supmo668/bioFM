@@ -359,6 +359,134 @@ def check_venues(ctx: Ctx) -> list[str]:
     return errs
 
 
+# ---------------------------------------------------------------- review report (R1: T1.1 to T1.3)
+
+SECTIONS = ("findings_support", "statistics", "limits", "references", "language")
+SEVERITIES = ("blocking", "major", "minor")
+STATUSES = ("open", "fixed", "not_changed", "out_of_scope")
+TICKET_RE = re.compile(r"^[A-Z][A-Z0-9]*-\d+$")
+FINDING_ID_RE = re.compile(r"^F\d{2,}$")
+# R6: the only manuscript any review, change, package or preprint file names.
+# The Zenodo concept DOI, every Zenodo version DOI through 0.6.3 and the Figshare DOI; later
+# versions are read from the project's publish.state*.json files.
+PAPER_DOIS = (
+    "10.5281/zenodo.19716140",
+    "10.5281/zenodo.19716141",
+    "10.5281/zenodo.19748260",
+    "10.5281/zenodo.23422745",
+    "10.5281/zenodo.24430429",
+    "10.5281/zenodo.24518637",
+    "10.5281/zenodo.24519260",
+    "10.6084/m9.figshare.32086920",
+)
+PAPER_TITLE = "Does Multi-Agent Confidence Predict Task Difficulty"
+
+
+def paper_dois(ctx: Ctx) -> set[str]:
+    """The Perturb-seq paper's DOIs: the concept DOI plus every DOI in the project's
+    publish.state*.json files (Zenodo versions and Figshare)."""
+    dois = set(PAPER_DOIS)
+    for f in ctx.project.glob("publish.state*.json"):
+        dois.update(re.findall(r'"(?:concept_)?doi"\s*:\s*"(10\.[^"]+)"', f.read_text()))
+    return dois
+
+
+def check_manuscript_subject(ctx: Ctx, doc: Any, where: str) -> list[str]:
+    """T6.2: the file's subject is the Perturb-seq manuscript (by title or one of its DOIs)."""
+    m = doc.get("manuscript") if isinstance(doc, dict) else None
+    if not isinstance(m, dict):
+        return [f"{where}: manuscript block missing"]
+    doi = str(m.get("doi", "")).strip().lower()
+    title = str(m.get("title", ""))
+    if doi in {d.lower() for d in paper_dois(ctx)} or title.startswith(PAPER_TITLE):
+        return []
+    return [f"{where}: manuscript {doi or title!r} is not the Perturb-seq paper (R6)"]
+
+
+def check_review(ctx: Ctx) -> list[str]:
+    doc, errs = load_yaml(ctx.pr_dir / "review_report.yaml")
+    if errs:
+        return errs
+    if not isinstance(doc, dict):
+        return ["review_report.yaml: top level must be a mapping"]
+    W = "review_report.yaml"
+    errs += check_manuscript_subject(ctx, doc, W)
+    sections = doc.get("sections") or []
+    for s in SECTIONS:
+        if s not in sections:
+            errs.append(f"{W}: section {s} missing (T1.1)")
+    findings = doc.get("findings") or []
+    none_found = set(doc.get("none_found") or [])
+    rows = approval_rows(ctx.approvals)
+
+    changes_doc = None
+    cl = ctx.pr_dir / "change_list.yaml"
+    if cl.is_file():
+        changes_doc, cerrs = load_yaml(cl)
+        errs += cerrs
+    changes = (changes_doc or {}).get("changes") or [] if isinstance(changes_doc, dict) else []
+    change_ids = {str(c.get("id")) for c in changes if isinstance(c, dict)}
+
+    seen: dict[str, dict] = {}
+    for i, f in enumerate(findings):
+        if not isinstance(f, dict):
+            errs.append(f"{W}: findings[{i}] is not a mapping")
+            continue
+        fid = str(f.get("id"))
+        where = f"{W}: {fid}"
+        if not FINDING_ID_RE.match(fid):
+            errs.append(f"{where}: id must be F followed by two or more digits")
+        if fid in seen:
+            errs.append(f"{where}: duplicate id")
+        seen[fid] = f
+        if f.get("section") not in SECTIONS:
+            errs.append(f"{where}: section {f.get('section')!r} is not one of {', '.join(SECTIONS)}")
+        for field in ("location", "finding", "proposed_fix"):
+            if not filled(f.get(field)):
+                errs.append(f"{where}: {field} is empty (T1.2)")
+        if f.get("severity") not in SEVERITIES:
+            errs.append(f"{where}: severity {f.get('severity')!r} is not blocking, major or minor (T1.2)")
+        status = f.get("status")
+        if status not in STATUSES:
+            errs.append(f"{where}: status {status!r} is not one of {', '.join(STATUSES)}")
+        if status == "fixed":
+            ids = f.get("change_ids")
+            if not filled(ids):
+                errs.append(f"{where}: fixed needs change_ids")
+            elif changes_doc is not None:
+                errs += [f"{where}: change {c} not in change_list.yaml" for c in ids if str(c) not in change_ids]
+        if status == "not_changed":
+            if not filled(f.get("reason")):
+                errs.append(f"{where}: not_changed needs a reason")
+            if f.get("severity") == "blocking":
+                if "stopped" in f:
+                    errs += check_stopped(f["stopped"], where)
+                elif f.get("accepted_row") not in rows:
+                    errs.append(
+                        f"{where}: blocking not_changed needs an accepted_row in "
+                        f"{ctx.rel(ctx.approvals)} (K2) or a stopped item"
+                    )
+        if status == "out_of_scope" and not TICKET_RE.match(str(f.get("ticket", ""))):
+            errs.append(f"{where}: out_of_scope needs a ticket (T1.3)")
+        locked = f.get("needs_new_experiment_or_locked_change") is True
+        locked_wording = status == "not_changed" and f.get("reason") == "locked generator output"
+        if locked and status != "out_of_scope" and not locked_wording:
+            errs.append(
+                f"{where}: a fix that needs a new experiment or a locked change is out_of_scope "
+                "with a ticket, or not_changed as locked generator output (T1.3)"
+            )
+    for s in SECTIONS:
+        if s not in none_found and not any(f.get("section") == s for f in seen.values()):
+            errs.append(f"{W}: section {s} has no finding and no none_found (T1.1)")
+    for c in changes:
+        if isinstance(c, dict) and c.get("finding") in seen:
+            if seen[c["finding"]].get("status") == "out_of_scope":
+                errs.append(f"change_list.yaml: {c.get('id')} points at out_of_scope finding {c['finding']} (T1.3)")
+        elif isinstance(c, dict):
+            errs.append(f"change_list.yaml: {c.get('id')} names unknown finding {c.get('finding')!r}")
+    return errs
+
+
 # ---------------------------------------------------------------- dispatch
 
 
@@ -373,6 +501,7 @@ def deliverables() -> dict[str, Deliverable]:
     return {
         "lock": Deliverable("lock", (), check_lock),
         "venues": Deliverable("venues", ("venues.yaml",), check_venues),
+        "review": Deliverable("review", ("review_report.yaml",), check_review),
     }
 
 
