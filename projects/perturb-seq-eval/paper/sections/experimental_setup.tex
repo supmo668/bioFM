@@ -168,8 +168,8 @@ failed-gene labels are placeholder column labels, not gene symbols, and the list
 the round was accepted, as is the rule-based adjustment. The confidences of rounds $1$ and $2$
 are therefore stated after every role has been shown a held-out error, measured on the same
 evaluation genes on which the final error is scored; only the round-$0$ confidences are stated
-before any error feedback. The change $\Delta C$ behind the confidence-change feature $1-\Delta C$ is the last
-round's mean confidence minus the first round's, so it is a difference between confidence after that
+before any error feedback. The change $\Delta C$ behind the confidence-change feature $1-\Delta C$ is the
+mean confidence of round $2$ (the last) minus that of round $0$, so it is a difference between confidence after that
 feedback and confidence before it. This is how the lifecycle was designed and run; it was not
 stated in the pre-registration or in the versions of this paper archived before version 0.6.2
 (including versions 0.6.0 and 0.6.1, which report this run), and it

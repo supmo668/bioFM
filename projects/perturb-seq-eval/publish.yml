@@ -70,9 +70,9 @@ description: |
   ranks the tasks of the other. We find no evidence that the group's
   confidence anticipates difficulty. The confidence-change feature 1-ΔC and
   the composite that includes it meet the ranking criterion in both screens,
-  but from the second round on every agent's prompt carries the previous
-  round's held-out error, and confidence mostly rose, so a high 1-ΔC marks a
-  smaller rise, or a fall, after an error was shown. In an exploratory
+  but from round 1 (the second of three) on every agent's prompt carries the
+  previous round's held-out error, and confidence mostly rose, so a high 1-ΔC
+  marks a smaller rise, or a fall, after an error was shown. In an exploratory
   analysis the mean confidence stated before any feedback shows no detectable
   rank association with error (Spearman's ρ = 0.003 on Adamson and 0.214 on
   Norman, both confidence intervals including zero), though it hardly varies

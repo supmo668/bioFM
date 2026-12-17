@@ -108,7 +108,7 @@ not allow the test. Tally out of \resTallyOut: supported \resTallyPass, not supp
 (MSD) on the evaluation genes (\S\ref{subsec:eval}); the lowest MSD of the trainer sweep is an
 oracle quantity (\S\ref{subsec:oracle}). $\mathrm{ACE}_{\mathrm{norm}}$ is the normalised
 entropy of the agents' final-round confidences, $1-\Delta C$ is one minus the change in their
-mean confidence from the first round to the last, and $\mathrm{TDI}_{\mathrm{lifecycle}}$ is
+mean confidence from round $0$ to round $2$, and $\mathrm{TDI}_{\mathrm{lifecycle}}$ is
 the fixed-weight composite of the two (\S\ref{sec:tdi-real}); $\rho$ is Spearman's rank
 correlation across tasks. The six within-dataset tests of the ranking hypothesis are these
 three features in each of the two screens. The estimators are given in the subsections that follow
@@ -254,8 +254,8 @@ held-out error (the mean squared deviation on the evaluation genes), with its 95
 confidence interval (CI) in brackets and the number of tasks $n$. The first three rows are the
 six pre-registered within-dataset tests, all reported whatever their outcome:
 $\mathrm{ACE}_{\mathrm{norm}}$ is the normalised entropy of the agents' final-round
-confidences, $1-\Delta C$ is one minus the change in their mean confidence from the first round
-to the last, and $\mathrm{TDI}_{\mathrm{lifecycle}}$ is the weighted composite of the two. The
+confidences, $1-\Delta C$ is one minus the change in their mean confidence from round $0$
+to round $2$, and $\mathrm{TDI}_{\mathrm{lifecycle}}$ is the weighted composite of the two. The
 next two rows give, for description only, the softmax and clipped forms that the
 pre-registered forms replaced, and the last row the two metrics of \S\ref{sec:metrics}
 (Critique Severity Dispersion, CSD, and Winner Flip Rate, WFR) that this testbed does not
@@ -359,7 +359,7 @@ Final MSD of the lifecycle and lowest MSD of the trainer sweep & \explAdaOracleR
 \caption{Exploratory rank correlations; none was pre-registered and none enters a criterion. Each
 row gives Spearman's rank correlation $\rho$ across tasks between the two quantities named, with its 95\%
 bootstrap confidence interval (CI) in brackets and the number of tasks $n$. MSD is the mean squared
-deviation on the evaluation genes, the held-out error; the final MSD is that of the last round; rounds
+deviation on the evaluation genes, the held-out error; the final MSD is that of round $2$, the last; rounds
 are numbered from $0$; $\mathrm{ACE}_{\mathrm{norm}}$ is the normalised entropy of the agents'
 confidences in a round; and $1-\Delta C$ is one minus the change in mean confidence from round $0$
 to round $2$. The estimator is the pre-registered one: each quantity is the median over the three
@@ -391,7 +391,7 @@ Adamson tasks (top row) and the Norman tasks (bottom row), with one point per ta
 vertical axis is the held-out error, the mean squared deviation (MSD) on the evaluation genes,
 on a logarithmic scale. The horizontal axes are the three trace features:
 $\mathrm{ACE}_{\mathrm{norm}}$, the normalised entropy of the agents' final-round confidences;
-$1-\Delta C$, one minus the change in their mean confidence from the first round to the last;
+$1-\Delta C$, one minus the change in their mean confidence from round $0$ to round $2$;
 and $\mathrm{TDI}_{\mathrm{lifecycle}}$, the weighted composite of the two
 (\S\ref{sec:tdi-real}). Every value is the median over the three seeds of a task. No fitted
 line or statistic is drawn; Spearman's rank correlations $\rho$ are those of

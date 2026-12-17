@@ -78,7 +78,7 @@ Difficulty Index, ranks tasks within a screen by held-out error; and that a comp
 fitted on one screen (its weights estimated by regression on that screen's tasks) ranks
 the tasks of the other. We find no evidence that the group's confidence anticipates
 difficulty. The confidence-change feature $1-\Delta C$ and the composite that includes
-it meet the ranking criterion in both screens, but from the second round on every
+it meet the ranking criterion in both screens, but from round $1$ (the second of three) on every
 agent's prompt carries the previous round's held-out error, and confidence mostly rose,
 so a high $1-\Delta C$ marks a smaller rise, or a fall, after an error was shown. In an
 exploratory analysis the mean confidence stated before any feedback shows no detectable
@@ -279,7 +279,8 @@ which is context for the ridge-regression and small-network backbones used here.
 \section{Problem Setup}\label{sec:setup}
 
 We consider an orchestrator with $N$ specialised agents $\{\mathcal{A}_i\}_{i=1}^N$
-coordinated over $R$ rounds, indexed $r = 0, \dots, R-1$. At each round $r$, every agent produces a
+coordinated over $R$ rounds, indexed $r = 0, \dots, R-1$. Round labels are zero-based
+throughout: in the experiment $R=3$, and the rounds are $0$, $1$ and $2$. At each round $r$, every agent produces a
 structured proposal with scalar confidence $c_i(r) \in [0,1]$ and every other
 agent emits a critique with severity $S_{ij}(r) \in [0,1]$ (row $i$ critic,
 column $j$ target; self-critique is undefined). A winner index $w(r)$ is
@@ -356,7 +357,7 @@ For a run with $R$ rounds we track three signals of change across rounds:
   \Delta C               &\triangleq \overline{\mathbf{C}}(R-1) - \overline{\mathbf{C}}(0), \\
   \mathrm{WFR}           &\triangleq \frac{1}{R-1} \sum_{r=1}^{R-1} \mathbb{1}\!\left[w(r) \neq w(r-1)\right],
 \end{align}
-that is, last round minus first round, and the fraction of round transitions at
+that is, round $R-1$ minus round $0$, and the fraction of round transitions at
 which the winner changes. The design expectation for a run that converges was
 $\Delta C\!>\!0$ and $\mathrm{WFR}\!\approx\!0$. No sign of $\Delta\mathrm{ACE}$
 follows from convergence: agreement among the agents raises evenness, and one
