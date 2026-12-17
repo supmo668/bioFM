@@ -25,6 +25,13 @@
 
 \graphicspath{{figures/}}
 
+% ---- Double-blind switch (D4) ----
+% \anontrue builds the anonymised copy for a double-blind venue. So far only the Code and data
+% paragraph uses it (review finding F42); the anonymised build itself, with the author block and
+% the check of the built PDF, is PLAN task 4.1.
+\newif\ifanon
+\anonfalse
+
 % ---- Result values ----
 % Every result value is a macro generated from artifacts/v0.6.0 (no number is typed by hand):
 % the "res" macro family holds the pre-registered and run-record values
@@ -882,9 +889,11 @@ responding to measured error; it is not evidence that confidence predicts
 difficulty before that error is measured. That question remains open, and the
 probe and recommender that would use such a signal were not evaluated.
 
-\paragraph{Code and data.} The code, the run files and the pre-registration are
+\paragraph{Code and data.} \ifanon The code, the run files and the pre-registration are
+in the anonymised supplementary material, under the Apache-2.0 licence,\else The code,
+the run files and the pre-registration are
 released under the Apache-2.0 licence at \url{https://github.com/supmo668/bioFM}
-(directory \path{projects/perturb-seq-eval}), including a draft \textsc{MassGen}
+(directory \path{projects/perturb-seq-eval}),\fi{} including a draft \textsc{MassGen}
 skill that computes the metrics for an orchestrator built on rounds of proposal,
 critique and voting; it is not yet submitted to \textsc{MassGen}, and its severity
 rater is not yet validated.
