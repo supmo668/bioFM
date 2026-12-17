@@ -98,8 +98,9 @@ defined the stated count as the number of distinct $(\text{backbone}, R)$ config
 quantity tested against the attainable-error criteria is,
 per task, the minimum MSD over every finite record, and then its median over tasks. The
 minimum is selected on the same evaluation genes and cells it is scored on, so it is an
-\emph{oracle}: an attainable upper bound on what the configuration space can reach, not an
-estimate of held-out performance. There is no nested split into validation and test data.
+\emph{oracle}: an optimistic lower bound on the error the configuration grid can reach,
+selected on the test cells, not an estimate of held-out performance and not an error a
+deployable configuration choice is known to reach. There is no nested split into validation and test data.
 
 \subsection{Agentic lifecycle}\label{subsec:lifecycle}
 

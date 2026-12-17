@@ -676,7 +676,8 @@ evaluated result.
 best of \resNDistinctConfigs{} distinct configurations (\resNTrainerRecordsPerTask{}
 records per task) on the same evaluation genes and cells they are scored on
 (\S\ref{subsec:oracle}). There is no nested split into validation and test data; the
-quantity is an attainable upper bound.
+quantity is an optimistic (oracle) lower bound on the error the configuration grid can
+reach, not an estimate of held-out performance.
 
 \paragraph{Evaluation genes and feature spaces.} The top-$20$ differentially
 expressed genes are chosen using the held-out cells (the convention of CPA and
