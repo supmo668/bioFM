@@ -16,13 +16,16 @@ shortlist:
       Acceptance rests on "claims ... supported by accurate and convincing evidence" and audience interest, with
       novelty explicitly "not a necessary criterion for acceptance in TMLR", which suits a pre-registered mixed or
       negative result.
-    # Editorial policies today read "TMLR imposes no fees or payments to reviewers, action editors, or
-    # editors-in-chief." and "TMLR makes all published content immediately available to the public free of
-    # charge." Neither sentence names authors, so the author fee is not read.
-    fee: not read
-    # TMLR's only fee sentence is "TMLR imposes no fees or payments to reviewers, action editors, or
-    # editors-in-chief." (editorial-policies.html, re-read 02:33Z); it does not name authors, so no page states the author fee.
-    fee_source: not read
+    # Re-read 2026-12-17 09:54Z for the K1 record (CONA-183): home, editorial policies, author guide, submissions
+    # and FAQ, each captured below (field_captures). The value says what the pages say and no more: no page asks
+    # an author for a payment, and no page says "no author fee" in a sentence.
+    fee: >-
+      No page asks an author for a payment: the author guide's submission steps (an OpenReview profile, action
+      editor suggestions, IRB, funding and competing-interest information) name no payment, and the submissions
+      page names none. No page states an author fee, or its absence, in a sentence. The only fee sentence is "TMLR
+      imposes no fees or payments to reviewers, action editors, or editors-in-chief."; the editorial policies also
+      say "TMLR makes all published content immediately available to the public free of charge."
+    fee_source: https://jmlr.org/tmlr/editorial-policies.html
     prior_publication: allows
     prior_publication_source: https://jmlr.org/tmlr/editorial-policies.html
     preprint_policy: >-
@@ -40,8 +43,42 @@ shortlist:
     # Home page news 2026.12.01: "TMLR is on its annual December break. Submissions will reopen on January 4, 2027."
     next_deadline: "rolling; on its December break, submissions reopen 2027-01-04"
     next_deadline_source: https://jmlr.org/tmlr/
-    indexing: not read
+    indexing: >-
+      No page lists an indexing service: Scopus, Web of Science and DBLP are not named. Home page: "TMLR published
+      electronically with International Standard Serial Number (ISSN) 2835-8856." FAQ, "Why didn't Google Scholar
+      index my paper?": "Google Scholar is unfortunately unreliable and a black box to us. While it often picks up
+      published TMLR papers, it sometimes does not, and there is no effective way to request for them to include a
+      particular paper."
+    indexing_source: https://jmlr.org/tmlr/faq.html
     blind: double
+    # The pages the fee and indexing values were read from, 2026-12-17 09:54Z (paths relative to PR/, CR1). The
+    # editorial policies page was byte-identical to the 02:13Z proof capture, so that capture is reused.
+    field_captures:
+      - fields: [fee]
+        url: https://jmlr.org/tmlr/editorial-policies.html
+        captured_at: "2026-12-17T02:13:47Z"
+        file: evidence/tmlr/peer_review-2026-12-17.html
+        sha256: b9b0dee910f617f3b4e60665e3ef5c7477ecd89c8db1829cee9f7637fcba9420
+      - fields: [fee]
+        url: https://jmlr.org/tmlr/author-guide.html
+        captured_at: "2026-12-17T09:54:17Z"
+        file: evidence/tmlr/author_guide-2026-12-17.html
+        sha256: 117ed02f6791f8167c861560a36d6efe3f12811a55ed416b84c4bf4c483055f1
+      - fields: [fee]
+        url: https://jmlr.org/tmlr/submissions.html
+        captured_at: "2026-12-17T09:54:17Z"
+        file: evidence/tmlr/submissions-2026-12-17.html
+        sha256: 6dbc3f785bbcf30efcce0293bce6ba4d942a1927ba5d49e5a331ba95c02bd9f9
+      - fields: [fee, indexing]
+        url: https://jmlr.org/tmlr/
+        captured_at: "2026-12-17T09:54:17Z"
+        file: evidence/tmlr/home-2026-12-17.html
+        sha256: 34fe4ad4f096bca265291eda0b9cb4ab4ac9197024cb498bfcdd02abf455149a
+      - fields: [fee, indexing]
+        url: https://jmlr.org/tmlr/faq.html
+        captured_at: "2026-12-17T09:54:17Z"
+        file: evidence/tmlr/faq-2026-12-17.html
+        sha256: 1671178e7ac00044edafb60629cfdfb4192a5a48c6b5d09d70f17e002ad0dcbb
     proof:
       peer_review:
         url: https://jmlr.org/tmlr/editorial-policies.html
@@ -281,6 +318,19 @@ excluded:
   - name: Registered Report tracks (PLOS ONE RR, RSOS RR)
     reason: "Format mismatch (F3): Stage-1 review precedes results, and this study's results already exist."
 
+# The author named no venue on K1; "potentially other with free to small fee (20 usd acceptable)" names a fee cap,
+# not a venue (approvals row 14).
 recommended_by_author: []
+
+# K1, card f4318c33 on CONA-146 (approvals row 14): TMLR. No second venue in parallel; an author fee above
+# USD 20 is not paid.
+chosen:
+  slug: tmlr
+  approvals_row: 14
+  date: 2026-12-17
+
+# K1, same card (approvals row 15): version 0.6.4 is archived after submission. The submitted PDF, supplement
+# and code link stay anonymous and do not cite the Zenodo record or the repository.
+archive_timing: after
 
 history: []
