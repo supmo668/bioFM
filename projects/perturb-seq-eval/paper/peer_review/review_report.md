@@ -131,7 +131,7 @@
 - **Finding:** Three bodies of directly-relied-on work are absent from the bibliography: (1) LLM verbalised-confidence / calibration (e.g. Kadavath 2022 arXiv:2207.05221, Tian 2023 arXiv:2305.14975, Xiong 2024 arXiv:2306.13063) -- the core metrics are built on 'stated confidences'; (2) multi-agent debate (Du 2023 arXiv:2305.14325, Liang 2023 arXiv:2305.19118) -- the system runs propose/critique/vote rounds; (3) perturb-seq prediction baselines showing simple/linear baselines match deep models (Ahlmann-Eltze et al. 2025; scGen, Lotfollahi 2019), given the ridge/MLP backbones. Without these the related work does not place the confidence signal or the backbone results in context.
 - **Proposed fix:** Add an 'LLM confidence and calibration' paragraph (Kadavath/Tian/Xiong); add Du 2023 and Liang 2023 to the multi-agent paragraph; add Ahlmann-Eltze 2025 and scGen to the perturb-seq paragraph and the backbone text.
 
-### F18 (minor, open)
+### F18 (minor, fixed)
 
 - **Location:** paper.tex l.225-227 (Related work), key lifshitz2025mav
 - **Finding:** The bib title 'Multi-Agent Verification: Scaling Test-Time Compute with Goal Verifiers' does not match arXiv:2502.20379, titled '... with Multiple Verifiers'. The text also groups MAV with Archon as treating 'inference-time architecture itself as the search space'; MAV instead proposes scaling the NUMBER of verifiers (aspect verifiers + best-of-n), not architecture search.

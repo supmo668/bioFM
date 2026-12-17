@@ -39,3 +39,12 @@ changes:
   commit: fc2908a4ba70d83b9716d5fa713ce35ced4f4bec
   before: no calibration, debate or linear-baseline references
   after: Kadavath/Tian/Xiong calibration paragraph; Du and Liang debate; scGen and Ahlmann-Eltze 2025 linear baselines
+- id: CH05
+  finding: F18
+  location: paper.tex Related work, Multi-agent TTC; references.bib lifshitz2025mav
+  files:
+  - paper/paper.tex
+  - paper/references.bib
+  commit: 8edb33b382dcc77642ee0a9ff18eac7119567bcb
+  before: title '...with Goal Verifiers'; Archon and MAV treat architecture as the search space
+  after: title '...with Multiple Verifiers'; Archon searches architectures, MAV scales the number of verifiers with best-of-n
