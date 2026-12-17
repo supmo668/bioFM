@@ -7,14 +7,18 @@ Each test builds a small fixture repository in tmp_path (a git repo with the pro
 
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
+import html as _html
 import importlib.util
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+import requests
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -1831,12 +1835,6 @@ def test_cr11_citations_tracked_paper_without_a_key_fails(repo):
 # The CONA-168 Reviewer's below-threshold findings (comment of 2026-12-17 08:47), numbered as there,
 # the K1 record in venues.yaml and the TMLR venue addendum in review_report.yaml.
 
-import datetime as dt  # noqa: E402
-import html as _html  # noqa: E402
-import re  # noqa: E402
-
-import requests  # noqa: E402
-
 
 # #1: T3.1's host match is on a dot boundary, so a host that only ends with a venue domain is foreign.
 def test_p2_capture_host_must_match_on_a_dot_boundary(repo):
@@ -1857,13 +1855,17 @@ def _row6(repo: Path, row: str) -> None:
     "row,needle",
     [
         (
-            "| 6 |  | Q1: the Caltech paper is left out | principal | Human | session: paperclip "
-            "interaction eebb5707-133c-41a6-b340-e9f9fab9f8e4 on CONA-146 |  |",
+            (
+                "| 6 |  | Q1: the Caltech paper is left out | principal | Human | session: paperclip "
+                "interaction eebb5707-133c-41a6-b340-e9f9fab9f8e4 on CONA-146 |  |"
+            ),
             "no date",
         ),
         (
-            '| 6 | 2026-12-15 | Q1: the Caltech paper is left out | principal | Human | quote: "Leave '
-            'it out for now" |  |',
+            (
+                '| 6 | 2026-12-15 | Q1: the Caltech paper is left out | principal | Human | quote: "Leave '
+                'it out for now" |  |'
+            ),
             "card id",
         ),
     ],
