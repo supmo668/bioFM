@@ -285,16 +285,19 @@ tests:
   # pattern as lung-on-chipsim (HACA-498, HACA-525): the runner is fetched from the sealed branch and piped
   # from the sealed dir's _referee/, never read from the branch under test; a failed fetch emits nothing,
   # which the referee refuses. It prints `PLAN <n>` and one `RESULT pass|fail|skip <category>` per test.
-  # Interpreter: the runner uses $REFEREE_PYTHON, else projects/perturb-seq-eval/.venv/bin/python (it must
-  # import pytest and yaml). A fresh worktree has no .venv, so when neither is set this line points
-  # REFEREE_PYTHON at the main checkout's module venv (the git common dir's parent). The code under test
-  # is still the refereed checkout's (the runner passes it as PEER_REVIEW_REPO).
-  # Sealed dir: the suite sits at repo-root tests/sealed/perturb-seq-peer-review/. The test-seal hook
-  # always guards tests/sealed. tests.sealed_dir on this branch is "tests/sealed", so tools/git-push
-  # allows a Test Author push of test/perturb-seq-peer-review-sealed (cut from this branch). main's value
-  # (projects/lung-on-chipsim/tests/sealed) would refuse it; see CONA-170 for that case.
+  # Interpreter: the runner uses $REFEREE_PYTHON (it must import pytest and yaml; the code under test
+  # imports yaml and requests). When REFEREE_PYTHON is unset this line builds the referee's own env with
+  # uv: Python 3.12 (the module needs <3.13), pytest and pyyaml at the module's poetry.lock versions,
+  # requests pinned, no editable install, no checkout's .venv. Everything (env, uv cache, managed Python)
+  # goes in a fresh dir under $TMPDIR, removed on exit. If $TMPDIR is unset or the build fails, the line
+  # prints nothing and the referee refuses. The code under test is the refereed checkout's (the runner
+  # passes it as PEER_REVIEW_REPO).
+  # Sealed dir (decided on CONA-170): the suite stays at repo-root tests/sealed/perturb-seq-peer-review/
+  # and tests.sealed_dir stays "tests/sealed", the one root with one dir per workstream
+  # (REFERENCE-SEALED-TDD.md). The lung-on-chipsim suite moves under it (CONA-171) before this
+  # workstream merges main.
   # A diff to this key is a change to the referee (AIR-4491).
-  referee_command_perturb-seq-eval: 'export GIT_NO_REPLACE_OBJECTS=1 && if [ -z "${REFEREE_PYTHON:-}" ] && [ ! -x projects/perturb-seq-eval/.venv/bin/python ]; then REFEREE_PYTHON="$(git rev-parse --path-format=absolute --git-common-dir)/../projects/perturb-seq-eval/.venv/bin/python" && export REFEREE_PYTHON; fi && git fetch -q origin refs/heads/test/perturb-seq-peer-review-sealed && git show FETCH_HEAD:tests/sealed/perturb-seq-peer-review/_referee/sealed_suite_results.sh | sh -s -- FETCH_HEAD'
+  referee_command_perturb-seq-eval: 'export GIT_NO_REPLACE_OBJECTS=1 && if [ -z "${REFEREE_PYTHON:-}" ]; then rd="$(mktemp -d "${TMPDIR:?}/referee-perturb-seq-eval.XXXXXXXX")" && trap ''rm -rf "$rd"'' EXIT && UV_CACHE_DIR="$rd/cache" UV_PYTHON_INSTALL_DIR="$rd/python" uv venv -q --no-config --no-project --python 3.12 "$rd/venv" >/dev/null 2>&1 && UV_CACHE_DIR="$rd/cache" uv pip install -q --no-config --python "$rd/venv/bin/python" pytest==9.0.3 pyyaml==6.0.3 requests==2.34.2 >/dev/null 2>&1 && REFEREE_PYTHON="$rd/venv/bin/python" && export REFEREE_PYTHON; fi && git fetch -q origin refs/heads/test/perturb-seq-peer-review-sealed && git show FETCH_HEAD:tests/sealed/perturb-seq-peer-review/_referee/sealed_suite_results.sh | sh -s -- FETCH_HEAD'
 
 # ── Review fan-out ──────────────────────────────────────────────────────────
 review:
