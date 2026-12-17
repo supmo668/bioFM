@@ -771,7 +771,10 @@ attainable-error criterion while the median over all tasks meets it; the stratum
 reported, as pre-registered.
 
 \paragraph{Cell-line and dataset scope.} Both datasets are K562, and the
-Architect's backbone-choice distribution is K562-conditioned. Genome-scale
+Architect's backbone-choice distribution is K562-conditioned. Transfer was tested once, in
+one direction: weights fitted on Adamson and applied to Norman. No reverse-direction
+fit and no third screen were run, so generalisation across datasets is not
+established. Genome-scale
 validation on \textsc{Replogle 2022}~\citep{replogle2022perturbseq} and a
 non-K562 follow-up are explicit next steps.
 
