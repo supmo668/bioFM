@@ -646,9 +646,16 @@ def run_cit(repo: Path, doc: dict, today: str = "2026-12-17") -> tuple[int, list
     return run(repo, "citations", today=today)
 
 
-def test_citations_tracked_only_passes(repo):
-    code, lines = run_cit(repo, citations_doc())
+def test_citations_tracked_only_with_a_partial_current_month_passes(repo):
+    """CR4: the delivery month is the month check.py runs in; its entry may be partial."""
+    d = citations_doc([entry("2026-12", "2026-12-17T10:00:00Z", partial=True)])
+    code, lines = run_cit(repo, d)
     assert code == 0, lines
+
+
+def test_citations_no_entry_for_the_current_month_fails(repo):
+    code, lines = run_cit(repo, citations_doc())
+    assert code == 1 and any("no entry for 2026-12" in ln for ln in lines), lines
 
 
 def test_citations_tracked_must_list_every_doi(repo):
@@ -660,7 +667,11 @@ def test_citations_tracked_must_list_every_doi(repo):
 
 def test_citations_full_months_pass(repo):
     d = citations_doc(
-        [entry("2026-12", "2026-12-31T23:00:00Z"), entry("2027-01", "2027-01-31T08:00:00Z")]
+        [
+            entry("2026-12", "2026-12-31T23:00:00Z"),
+            entry("2027-01", "2027-01-31T08:00:00Z"),
+            entry("2027-02", "2027-02-03T08:00:00Z", partial=True),
+        ]
     )
     code, lines = run_cit(repo, d, today="2027-02-03")
     assert code == 0, lines
@@ -681,37 +692,44 @@ def test_citations_a_completed_month_without_entry_fails(repo):
 
 def test_citations_entry_before_month_end_fails(repo):
     d = citations_doc([entry("2026-12", "2026-12-30T23:59:00Z")])
-    code, lines = run_cit(repo, d, today="2027-01-01")
+    code, lines = run_cit(repo, d, today="2026-12-31")
     assert code == 1 and any("made_at" in ln for ln in lines), lines
 
 
 def test_citations_partial_only_in_the_delivery_month(repo):
+    """CR4: partial is allowed only for the month check.py runs in."""
     d = citations_doc(
         [
             entry("2026-12", "2026-12-31T10:00:00Z"),
             entry("2027-01", "2027-01-20T10:00:00Z", partial=True),
         ]
     )
-    assert run_cit(repo, d, today="2027-01-21")[0] == 1  # no delivery month recorded
-    d["delivery_month"] = "2027-01"
     code, lines = run_cit(repo, d, today="2027-01-21")
     assert code == 0, lines
-    d["delivery_month"] = "2027-02"
-    assert run_cit(repo, d, today="2027-01-21")[0] == 1
+    code, lines = run_cit(repo, d, today="2027-02-02")
+    assert code == 1 and any("partial" in ln and "2027-01" in ln for ln in lines), lines
+
+
+def test_citations_delivery_month_field_is_not_part_of_the_contract(repo):
+    d = citations_doc(
+        [entry("2026-12", "2026-12-17T10:00:00Z", partial=True)], delivery_month="2027-03"
+    )
+    code, lines = run_cit(repo, d)
+    assert code == 0, lines  # ignored: the month check.py runs in decides (CR4)
 
 
 def test_citations_google_scholar_count_needs_a_capture(repo):
     e = entry("2026-12", "2026-12-31T10:00:00Z")
     e["sources"].append(source("google_scholar", 2))
-    code, lines = run_cit(repo, citations_doc([e]), today="2027-01-01")
+    code, lines = run_cit(repo, citations_doc([e]), today="2026-12-31")
     assert code == 1 and any("google_scholar" in ln for ln in lines), lines
     cap = pr(repo) / "evidence/citations/scholar-2026-12.html"
     cap.parent.mkdir(parents=True, exist_ok=True)
     cap.write_text("profile")
     e["sources"][-1]["capture_file"] = "evidence/citations/scholar-2026-12.html"
-    assert run_cit(repo, citations_doc([e]), today="2027-01-01")[0] == 0
+    assert run_cit(repo, citations_doc([e]), today="2026-12-31")[0] == 0
     e["sources"][-1] = source("google_scholar", "not read")
-    assert run_cit(repo, citations_doc([e]), today="2027-01-01")[0] == 0
+    assert run_cit(repo, citations_doc([e]), today="2026-12-31")[0] == 0
 
 
 @pytest.mark.parametrize(
@@ -720,14 +738,14 @@ def test_citations_google_scholar_count_needs_a_capture(repo):
 def test_citations_source_needs_count_or_not_read_and_https_verify_url(repo, bad):
     e = entry("2026-12", "2026-12-31T10:00:00Z")
     e["sources"][0].update(bad)
-    assert run_cit(repo, citations_doc([e]), today="2027-01-01")[0] == 1
+    assert run_cit(repo, citations_doc([e]), today="2026-12-31")[0] == 1
 
 
 def test_citations_duplicate_month_entry_fails(repo):
     d = citations_doc(
         [entry("2026-12", "2026-12-31T10:00:00Z"), entry("2026-12", "2026-12-31T11:00:00Z")]
     )
-    assert run_cit(repo, d, today="2027-01-01")[0] == 1
+    assert run_cit(repo, d, today="2026-12-31")[0] == 1
 
 
 def test_citations_stopped_k5_fails(repo):
@@ -738,7 +756,7 @@ def test_citations_stopped_k5_fails(repo):
             "stopped": {"card": "K5", "raised": "2026-12-01", "since": "2026-12-20"},
         }
     )
-    assert run_cit(repo, citations_doc([e]), today="2027-01-01")[0] == 1
+    assert run_cit(repo, citations_doc([e]), today="2026-12-31")[0] == 1
 
 
 # ---------------------------------------------------------------- 1.3 Caltech left out (T6.1, T6.2)
@@ -1029,7 +1047,7 @@ def test_q04_render_venues_with_an_unread_proof(repo):
     ],
 )
 def test_q05_made_at_is_compared_in_utc(repo, made_at, ok):
-    code, lines = run_cit(repo, citations_doc([entry("2026-12", made_at)]), today="2027-01-01")
+    code, lines = run_cit(repo, citations_doc([entry("2026-12", made_at)]), today="2026-12-31")
     assert (code == 0) is ok, lines
 
 
@@ -1041,7 +1059,7 @@ def test_q05_unquoted_yaml_datetime_is_accepted(repo):
         .replace("PLACEHOLDER", "2026-12-31T23:00:00Z")
         .replace("'2026-12-31T23:00:00Z'", "2026-12-31T23:00:00Z")
     )
-    code, lines = run(repo, "citations", today="2027-01-01")
+    code, lines = run(repo, "citations", today="2026-12-31")
     assert code == 0, lines
 
 
@@ -1101,18 +1119,6 @@ def test_q07_render_says_none_found_only_when_set():
     assert "No finding (none_found)." in render.render_review(d)
 
 
-def test_q08_no_months_required_after_the_delivery_month(repo):
-    d = citations_doc(
-        [
-            entry("2026-12", "2026-12-31T10:00:00Z"),
-            entry("2027-01", "2027-01-20T10:00:00Z", partial=True),
-        ],
-        delivery_month="2027-01",
-    )
-    code, lines = run_cit(repo, d, today="2027-03-05")
-    assert code == 0, lines
-
-
 MALFORMED = [
     ("venues.yaml", {"shortlist": [], "excluded": [{"name": ["x"], "reason": "r"}]}),
     ("venues.yaml", {"shortlist": [{"slug": ["a"]}], "excluded": []}),
@@ -1159,7 +1165,7 @@ def test_q10_userinfo_in_a_capture_url_is_not_the_venues_host(repo):
 def test_q11_scholar_capture_must_stay_in_the_peer_review_dir(repo, cap):
     e = entry("2026-12", "2026-12-31T10:00:00Z")
     e["sources"].append(source("google_scholar", 2, capture_file=cap))
-    code, lines = run_cit(repo, citations_doc([e]), today="2027-01-01")
+    code, lines = run_cit(repo, citations_doc([e]), today="2026-12-31")
     assert code == 1 and any("google_scholar" in ln and "capture_file" in ln for ln in lines), lines
 
 
@@ -1218,7 +1224,7 @@ def test_q30_k5_stopped_alone_is_refused(repo):
             "stopped": {"card": "K5", "raised": "2026-12-01", "since": "2026-12-20"},
         }
     )
-    code, lines = run_cit(repo, citations_doc([e]), today="2027-01-01")
+    code, lines = run_cit(repo, citations_doc([e]), today="2026-12-31")
     assert code == 1 and lines == [ln for ln in lines if "K5" in ln] and lines, lines
 
 
@@ -1255,3 +1261,71 @@ def test_q34_deleted_reproduction_test_fails_the_lock(repo):
     _git(repo, "commit", "-qm", "rm")
     code, lines = run(repo, "lock")
     assert code == 1 and any("deleted (reproduction test)" in ln for ln in lines), lines
+
+
+# ---------------------------------------------------------------- CTO contract readings CR1-CR5 (AND.md)
+
+
+@pytest.mark.parametrize(
+    "where",
+    ["shortlist", "excluded", "finding_minor", "entry"],
+)
+def test_cr5_stopped_on_a_field_that_is_not_a_card_answer_fails(repo, where):
+    stop = {"card": "K1", "raised": "2026-12-01", "since": "2026-12-15"}
+    if where == "shortlist":
+        d = venues_doc(repo)
+        d["shortlist"][1]["stopped"] = stop
+        code, lines = run_venues(repo, d)
+    elif where == "excluded":
+        d = venues_doc(repo)
+        d["excluded"][0]["stopped"] = stop
+        code, lines = run_venues(repo, d)
+    elif where == "finding_minor":
+        d = report()
+        d["findings"][0]["stopped"] = dict(stop, card="K2")
+        code, lines = run_review(repo, d)
+    else:
+        e = entry("2026-12", "2026-12-17T10:00:00Z", partial=True)
+        e["stopped"] = dict(stop, card="K4")
+        code, lines = run_cit(repo, citations_doc([e]))
+    assert code == 1 and any("stopped" in ln for ln in lines), lines
+
+
+def test_cr2_unquoted_dates_and_times_are_accepted(repo):
+    d = venues_doc(repo, chosen={"stopped": {"card": "K1", "raised": "R", "since": "S"}})
+    write_yaml(pr(repo) / "venues.yaml", d)
+    f = pr(repo) / "venues.yaml"
+    f.write_text(
+        f.read_text()
+        .replace("raised: R", "raised: 2026-12-17")
+        .replace("since: S", "since: 2026-12-31")
+        .replace("captured_at: '2026-12-17T10:00:00Z'", "captured_at: 2026-12-17T10:00:00Z")
+    )
+    assert "captured_at: 2026-12-17T10:00:00Z" in f.read_text()
+    code, lines = run(repo, "venues")
+    assert code == 0, lines
+
+
+def test_a_malformed_url_does_not_hide_the_files_other_violations(repo):
+    d = venues_doc(repo, n=4)
+    d["shortlist"][0]["proof"]["peer_review"]["url"] = "https://[::1/"
+    code, lines = run_venues(repo, d)
+    assert code == 1
+    assert any("at least 5" in ln for ln in lines), lines
+    assert not any("malformed input" in ln for ln in lines), lines
+
+
+def test_collect_a_full_entry_replaces_the_months_partial_one(monkeypatch, cit_file):
+    _fake_sources(
+        monkeypatch, openalex=lambda doi, session: (1, "https://api.openalex.org/x", "W1")
+    )
+    base = ["collect", "--month", "2026-12", "--file", str(cit_file)]
+    assert (
+        citations.main([*base, "--partial", "--now", "2026-12-17T10:00:00Z"], out=lambda s: None)
+        == 0
+    )
+    assert citations.main([*base, "--now", "2026-12-31T23:00:00Z"], out=lambda s: None) == 0
+    entries = yaml.safe_load(cit_file.read_text())["entries"]
+    assert len(entries) == 1 and "partial" not in entries[0]
+    assert entries[0]["made_at"] == "2026-12-31T23:00:00Z"
+    assert citations.main([*base, "--now", "2026-12-31T23:30:00Z"], out=lambda s: None) == 1
