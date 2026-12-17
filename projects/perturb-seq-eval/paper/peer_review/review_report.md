@@ -16,7 +16,7 @@
 
 ## findings_support
 
-### F01 (minor, open)
+### F01 (minor, fixed)
 
 - **Location:** paper/paper.tex abstract l.111-113 ('The point estimates for Agent Confidence Entropy run against the pre-registered direction in both screens; this observation is exploratory and supports no claim.')
 - **Finding:** The abstract calls the negative-direction ACE_norm result "exploratory," but the two ACE_norm tests are pre-registered within-dataset tests of H4 (one per screen). Their negative sign and their failure to meet the one-sided rho>0.5 criterion are pre-registered outcomes; only a DIRECTIONAL claim about the negative sign is post hoc. results.tex l.267-281 states this precisely ("Any reading of the negative sign is exploratory and post hoc"), so the abstract's compression mislabels a pre-registered test result.

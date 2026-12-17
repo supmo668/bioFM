@@ -31,7 +31,9 @@ findings:
     post hoc"), so the abstract's compression mislabels a pre-registered test result.
   proposed_fix: 'Reword to match results.tex l.267-281: the two ACE_norm tests are pre-registered, have negative
     point estimates, fail the one-sided criterion; any interpretation of that direction is exploratory.'
-  status: open
+  status: fixed
+  change_ids:
+  - CH20
   needs_new_experiment_or_locked_change: false
   verdict: partly
   verifier_note: Confirmed the quoted abstract text and that summary.json preregistered.H4.all_six carries both

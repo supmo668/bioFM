@@ -168,3 +168,11 @@ changes:
   commit: 6573258062bee4ff8bf399a407bf23e5a1e66055
   before: K562 scope only
   after: 'adds: one transfer fit, Adamson to Norman only, no reverse or third screen, generalisation not established'
+- id: CH20
+  finding: F01
+  location: paper.tex abstract, Agent Confidence Entropy sentence
+  files:
+  - paper/paper.tex
+  commit: d7a60f5efb48b377b1f80505357db135859d76dd
+  before: this observation is exploratory and supports no claim
+  after: the two pre-registered tests ... do not meet the one-sided criterion; any reading of that direction is exploratory
