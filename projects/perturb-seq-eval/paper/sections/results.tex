@@ -21,7 +21,7 @@ stated out of five. In the text we refer to the hypotheses by what they claim: t
 quantity they test is an oracle lower bound on error, \S\ref{subsec:oracle}, not an error a
 deployable choice is known to attain); the \emph{backbone-choice} hypothesis; the
 \emph{trace-feature ranking} hypothesis; and the \emph{cross-dataset transfer} hypothesis.
-Bootstrap confidence intervals (CIs) are 95\% percentile intervals over \emph{tasks}, with $B=10\,000$
+Bootstrap confidence intervals (CIs) are 95\% percentile intervals over \emph{tasks}, with $n_{\mathrm{boot}}=10\,000$
 resamples from a generator seeded with 2026. In summary, \resGateSummary.
 
 The five criteria are of three kinds, and the tally should be read with that in mind. The two
@@ -303,8 +303,8 @@ pre-registration before any new data are collected.
 \subsection{Does the fitted index transfer across screens?}\label{subsec:h5}
 
 The cross-dataset transfer hypothesis is tested by fitting ridge weights for
-$\mathrm{ACE}_{\mathrm{norm}}$ and $1-\Delta C$ on the Adamson tasks, with a penalty of
-$\alpha=1.0$ fixed in advance and the per-task lifecycle MSD as the target, and applying them
+$\mathrm{ACE}_{\mathrm{norm}}$ and $1-\Delta C$ on the Adamson tasks, with a ridge penalty of
+$\lambda_{\mathrm{ridge}}=1.0$ fixed in advance (not the TDI weight $\alpha$) and the per-task lifecycle MSD as the target, and applying them
 \emph{unchanged} to the Norman tasks; no Norman value enters the fit. The features are
 standardised with the Adamson mean and standard deviation: \resHFiveStdMeanAce{} $\pm$
 \resHFiveStdSdAce{} for $\mathrm{ACE}_{\mathrm{norm}}$ and \resHFiveStdMeanDc{} $\pm$
@@ -364,7 +364,7 @@ are numbered from $0$; $\mathrm{ACE}_{\mathrm{norm}}$ is the normalised entropy 
 confidences in a round; and $1-\Delta C$ is one minus the change in mean confidence from round $0$
 to round $2$. The estimator is the pre-registered one: each quantity is the median over the three
 seeds of a task, $\rho$ is computed within each screen, and the bootstrap resamples tasks
-$B=\explBootstrapB$ times.
+$n_{\mathrm{boot}}=\explBootstrapB$ times.
 All \explNCorrelations{} correlations computed for this section are shown, \explNCorrelationsPerScreen{} per screen.}
 \label{tab:exploratory}
 \end{table}

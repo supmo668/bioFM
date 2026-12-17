@@ -161,7 +161,7 @@ proposal, critique and voting; only the confidence-derived ones are evaluated he
         scalar Task Difficulty Index (TDI). That an
         agent's own vote distribution can gate test-time compute is reported
         by \textsc{CATTS}~\citep{lee2026catts}, whose statistics are computed
-        over $N$ candidate actions sampled from one base model at a single
+        over $M$ candidate actions sampled from one base model at a single
         step (their \S3.1) under the stated assumption of ``a fixed base
         agent'' (their \S2); we claim nothing about that case. CSD, WFR and
         the four-term TDI need a critique matrix and a per-round winner, which
@@ -242,7 +242,7 @@ distribution or from a group of agents~\citep{lee2026catts,morandi2026sprt};
 we have read the sections cited in the rest of this paragraph and have not reproduced or
 re-derived their methods; beyond the design differences stated there, we
 make no claim about how our signal relates to theirs. \textsc{CATTS}~\citep{lee2026catts} computes its uncertainty statistics over
-$N$ candidate actions sampled from one base model at a single step (their
+$M$ candidate actions sampled from one base model at a single step (their
 \S3.1), under the stated assumption of ``a fixed base agent'' (their \S2);
 the quantities tested here are computed over the stated confidences of the
 five role-specialised agents of one run, within and across rounds
