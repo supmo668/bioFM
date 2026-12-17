@@ -121,9 +121,7 @@ def check_stopped(stopped: Any, where: str) -> list[str]:
     errs: list[str] = []
     card = stopped.get("card")
     if card not in STOPPABLE_CARDS:
-        errs.append(
-            f"{where}: stopped card {card!r} is not one of {', '.join(STOPPABLE_CARDS)}"
-        )
+        errs.append(f"{where}: stopped card {card!r} is not one of {', '.join(STOPPABLE_CARDS)}")
     raised, since = parse_date(stopped.get("raised")), parse_date(stopped.get("since"))
     if raised is None:
         errs.append(f"{where}: stopped needs a raised date (YYYY-MM-DD)")
@@ -188,8 +186,7 @@ def check_lock(ctx: Ctx) -> list[str]:
         for fn, n in sorted(before.items()):
             if after.get(fn, 0) < n:
                 errs.append(
-                    f"lock: {prefix}/{rel}::{fn} has {after.get(fn, 0)} asserts, "
-                    f"{n} at {BASE_TAG}"
+                    f"lock: {prefix}/{rel}::{fn} has {after.get(fn, 0)} asserts, {n} at {BASE_TAG}"
                 )
     return errs
 
@@ -262,7 +259,9 @@ def _venue_errors(ctx: Ctx, v: dict, where: str) -> list[str]:
         errs.append(f"{where}: blind must be single, double, none or not read")
     anon = v.get("anonymised_copy_with_public_version")
     if anon not in ("allows", "forbids", NOT_READ, "n/a"):
-        errs.append(f"{where}: anonymised_copy_with_public_version must be allows, forbids, not read or n/a")
+        errs.append(
+            f"{where}: anonymised_copy_with_public_version must be allows, forbids, not read or n/a"
+        )
     if v.get("blind") == "double" and anon != "allows":
         errs.append(
             f"{where}: double-blind venue needs anonymised_copy_with_public_version: allows "
@@ -276,7 +275,9 @@ def _venue_errors(ctx: Ctx, v: dict, where: str) -> list[str]:
     if https_host(v.get("prior_publication_source")) is None:
         errs.append(f"{where}: prior_publication_source must be an https URL (T3.6)")
     if filled(v.get("predatory_signals")):
-        errs.append(f"{where}: predatory signals {v['predatory_signals']}; move it to excluded (T3.2)")
+        errs.append(
+            f"{where}: predatory signals {v['predatory_signals']}; move it to excluded (T3.2)"
+        )
     proof = v.get("proof") if isinstance(v.get("proof"), dict) else {}
     for kind in ("peer_review", "editorial_board"):
         errs += check_capture(ctx, proof.get(kind), f"{where}: proof.{kind}", domains)
@@ -308,7 +309,9 @@ def check_venues(ctx: Ctx) -> list[str]:
         errs += verrs
         counting += not verrs
     if counting < MIN_SHORTLIST:
-        errs.append(f"venues.yaml: {counting} shortlist venues count; at least {MIN_SHORTLIST} needed (T3.1)")
+        errs.append(
+            f"venues.yaml: {counting} shortlist venues count; at least {MIN_SHORTLIST} needed (T3.1)"
+        )
 
     short_names = {str(v.get("name")) for v in shortlist if isinstance(v, dict)}
     excl_names = set()
@@ -321,7 +324,9 @@ def check_venues(ctx: Ctx) -> list[str]:
             errs.append(f"venues.yaml: {e['name']} is in both shortlist and excluded")
     for name in doc.get("recommended_by_author") or []:
         if name not in short_names | excl_names:
-            errs.append(f"venues.yaml: recommended outlet {name} is in neither shortlist nor excluded (T3.3)")
+            errs.append(
+                f"venues.yaml: recommended outlet {name} is in neither shortlist nor excluded (T3.3)"
+            )
 
     chosen = doc.get("chosen")
     chosen_venue = None
@@ -333,7 +338,9 @@ def check_venues(ctx: Ctx) -> list[str]:
         else:
             chosen_venue = by_slug.get(str(chosen.get("slug")))
             if chosen_venue is None:
-                errs.append(f"venues.yaml: chosen slug {chosen.get('slug')!r} is not in shortlist (T3.4)")
+                errs.append(
+                    f"venues.yaml: chosen slug {chosen.get('slug')!r} is not in shortlist (T3.4)"
+                )
             if chosen.get("approvals_row") not in approval_rows(ctx.approvals):
                 errs.append(
                     f"venues.yaml: chosen approvals_row {chosen.get('approvals_row')!r} "
@@ -342,7 +349,9 @@ def check_venues(ctx: Ctx) -> list[str]:
             if parse_date(chosen.get("date")) is None:
                 errs.append("venues.yaml: chosen date must be YYYY-MM-DD")
             for f in _not_read_fields(chosen_venue or {}):
-                errs.append(f"venues.yaml: chosen venue {chosen.get('slug')} has {f}: not read (T3.4b)")
+                errs.append(
+                    f"venues.yaml: chosen venue {chosen.get('slug')} has {f}: not read (T3.4b)"
+                )
 
     timing = doc.get("archive_timing")
     if timing is not None:
@@ -440,12 +449,16 @@ def check_review(ctx: Ctx) -> list[str]:
             errs.append(f"{where}: duplicate id")
         seen[fid] = f
         if f.get("section") not in SECTIONS:
-            errs.append(f"{where}: section {f.get('section')!r} is not one of {', '.join(SECTIONS)}")
+            errs.append(
+                f"{where}: section {f.get('section')!r} is not one of {', '.join(SECTIONS)}"
+            )
         for field in ("location", "finding", "proposed_fix"):
             if not filled(f.get(field)):
                 errs.append(f"{where}: {field} is empty (T1.2)")
         if f.get("severity") not in SEVERITIES:
-            errs.append(f"{where}: severity {f.get('severity')!r} is not blocking, major or minor (T1.2)")
+            errs.append(
+                f"{where}: severity {f.get('severity')!r} is not blocking, major or minor (T1.2)"
+            )
         status = f.get("status")
         if status not in STATUSES:
             errs.append(f"{where}: status {status!r} is not one of {', '.join(STATUSES)}")
@@ -454,7 +467,11 @@ def check_review(ctx: Ctx) -> list[str]:
             if not filled(ids):
                 errs.append(f"{where}: fixed needs change_ids")
             elif changes_doc is not None:
-                errs += [f"{where}: change {c} not in change_list.yaml" for c in ids if str(c) not in change_ids]
+                errs += [
+                    f"{where}: change {c} not in change_list.yaml"
+                    for c in ids
+                    if str(c) not in change_ids
+                ]
         if status == "not_changed":
             if not filled(f.get("reason")):
                 errs.append(f"{where}: not_changed needs a reason")
@@ -481,9 +498,13 @@ def check_review(ctx: Ctx) -> list[str]:
     for c in changes:
         if isinstance(c, dict) and c.get("finding") in seen:
             if seen[c["finding"]].get("status") == "out_of_scope":
-                errs.append(f"change_list.yaml: {c.get('id')} points at out_of_scope finding {c['finding']} (T1.3)")
+                errs.append(
+                    f"change_list.yaml: {c.get('id')} points at out_of_scope finding {c['finding']} (T1.3)"
+                )
         elif isinstance(c, dict):
-            errs.append(f"change_list.yaml: {c.get('id')} names unknown finding {c.get('finding')!r}")
+            errs.append(
+                f"change_list.yaml: {c.get('id')} names unknown finding {c.get('finding')!r}"
+            )
     return errs
 
 
@@ -557,7 +578,9 @@ def check_citations(ctx: Ctx) -> list[str]:
             errs.append(f"{where}: made_at must be a UTC ISO 8601 time")
         elif e.get("partial") is True:
             if month != delivery:
-                errs.append(f"{where}: partial is allowed only in the delivery month ({delivery}) (T8.2)")
+                errs.append(
+                    f"{where}: partial is allowed only in the delivery month ({delivery}) (T8.2)"
+                )
         elif made.date() < month_last_day(month):
             errs.append(f"{where}: made_at {made.date()} is before the month's last day (T8.2)")
         sources = e.get("sources") or []
@@ -570,10 +593,14 @@ def check_citations(ctx: Ctx) -> list[str]:
             name = s.get("source")
             sw = f"{where}: {name}"
             if "stopped" in s:
-                errs.append(f"{sw}: a stopped item is not accepted for K5; leave the source not read (T0.1)")
+                errs.append(
+                    f"{sw}: a stopped item is not accepted for K5; leave the source not read (T0.1)"
+                )
                 continue
             count = s.get("count")
-            ok_count = count == NOT_READ or (isinstance(count, int) and not isinstance(count, bool) and count >= 0)
+            ok_count = count == NOT_READ or (
+                isinstance(count, int) and not isinstance(count, bool) and count >= 0
+            )
             if not ok_count:
                 errs.append(f"{sw}: count must be a non-negative integer or 'not read' (T8.2)")
             if https_host(s.get("verify_url")) is None:
@@ -605,11 +632,15 @@ def check_caltech(ctx: Ctx) -> list[str]:
     errs: list[str] = []
     row = approval_rows(ctx.approvals).get(CALTECH_ROW)
     if row is None:
-        errs.append(f"caltech: approvals row {CALTECH_ROW} (the Caltech paper is left out) not found (T6.1)")
+        errs.append(
+            f"caltech: approvals row {CALTECH_ROW} (the Caltech paper is left out) not found (T6.1)"
+        )
     else:
         if parse_date(row[1] if len(row) > 1 else None) is None:
             errs.append(f"caltech: approvals row {CALTECH_ROW} has no date (T6.1)")
-        if not re.search(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|\b[0-9a-f]{8}\b", " ".join(row)):
+        if not re.search(
+            r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|\b[0-9a-f]{8}\b", " ".join(row)
+        ):
             errs.append(f"caltech: approvals row {CALTECH_ROW} names no card id (T6.1)")
     known = {d.lower() for d in paper_dois(ctx)}
     cit = ctx.pr_dir / "citations.yaml"
@@ -619,11 +650,15 @@ def check_caltech(ctx: Ctx) -> list[str]:
         tracked = (doc or {}).get("tracked") or [] if isinstance(doc, dict) else []
         if len(tracked) > 1:
             names = ", ".join(str(t.get("key")) for t in tracked if isinstance(t, dict))
-            errs.append(f"caltech: citations.yaml tracks {len(tracked)} papers ({names}); only the Perturb-seq paper (T6.2)")
+            errs.append(
+                f"caltech: citations.yaml tracks {len(tracked)} papers ({names}); only the Perturb-seq paper (T6.2)"
+            )
         for t in tracked:
             for d in (t.get("dois") or []) if isinstance(t, dict) else []:
                 if not is_paper_doi(str(d), known):
-                    errs.append(f"caltech: citations.yaml tracks DOI {d}, not a Perturb-seq DOI (T6.2)")
+                    errs.append(
+                        f"caltech: citations.yaml tracks DOI {d}, not a Perturb-seq DOI (T6.2)"
+                    )
     for name in ("review_report.yaml", "change_list.yaml"):
         f = ctx.pr_dir / name
         if not f.is_file():
@@ -667,7 +702,7 @@ def main(argv: list[str] | None = None, out: Callable[[str], None] = print) -> i
 
     if args.root is None:
         top = subprocess.run(
-            ["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True
+            ["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=False
         ).stdout.strip()
         args.root = Path(top or ".")
     root = args.root.resolve()

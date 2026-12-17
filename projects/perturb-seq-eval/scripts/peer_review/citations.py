@@ -133,10 +133,19 @@ def read_source(name: str, fn: Callable, dois: list[str], session) -> dict:
             else:
                 total += got[0]
     except Exception as exc:  # noqa: BLE001 - every failure is recorded, never raised (T8.4)
-        return {"source": name, "count": NOT_READ, "verify_url": verify,
-                "note": f"{exc.__class__.__name__}: {str(exc)[:160]}"}
+        return {
+            "source": name,
+            "count": NOT_READ,
+            "verify_url": verify,
+            "note": f"{exc.__class__.__name__}: {str(exc)[:160]}",
+        }
     if known == 0:
-        return {"source": name, "count": NOT_READ, "verify_url": verify, "note": "no tracked DOI known to the source"}
+        return {
+            "source": name,
+            "count": NOT_READ,
+            "verify_url": verify,
+            "note": "no tracked DOI known to the source",
+        }
     result = {"source": name, "count": total, "verify_url": verify, "dois_known": known}
     if self_cites:
         result["own_records_dropped"] = self_cites
@@ -149,7 +158,9 @@ def collect(args, out: Callable[[str], None]) -> int:
     entries = doc.setdefault("entries", []) or []
     doc["entries"] = entries
     names = args.sources.split(",") if args.sources else list(SOURCES)
-    made_at = args.now or dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    made_at = args.now or dt.datetime.now(dt.timezone.utc).replace(
+        microsecond=0
+    ).isoformat().replace("+00:00", "Z")
     session = requests.Session()
     session.headers["User-Agent"] = USER_AGENT
     new = []
@@ -159,8 +170,11 @@ def collect(args, out: Callable[[str], None]) -> int:
             return 1
         dois = [str(d) for d in paper["dois"]]
         sources = [read_source(n, SOURCES[n], dois, session) for n in names if n in SOURCES]
-        gs = {"source": "google_scholar", "count": NOT_READ,
-              "verify_url": VERIFY_URL["google_scholar"].format(doi=quote(dois[0]))}
+        gs = {
+            "source": "google_scholar",
+            "count": NOT_READ,
+            "verify_url": VERIFY_URL["google_scholar"].format(doi=quote(dois[0])),
+        }
         if args.scholar_count is not None and args.scholar_capture:
             gs.update(count=args.scholar_count, capture_file=args.scholar_capture)
         sources.append(gs)
@@ -170,7 +184,10 @@ def collect(args, out: Callable[[str], None]) -> int:
         entry["sources"] = sources
         new.append(entry)
         for s in sources:
-            out(f"{paper['key']} {args.month} {s['source']}: {s['count']}" + (f" ({s['note']})" if s.get("note") else ""))
+            out(
+                f"{paper['key']} {args.month} {s['source']}: {s['count']}"
+                + (f" ({s['note']})" if s.get("note") else "")
+            )
     if args.dry_run:
         out("dry run: nothing written")
         return 0
@@ -191,7 +208,9 @@ def main(argv: list[str] | None = None, out: Callable[[str], None] = print) -> i
     c.add_argument("--sources", help="comma-separated subset of " + ",".join(SOURCES))
     c.add_argument("--now", help="made_at to record (UTC ISO 8601); default now")
     c.add_argument("--scholar-count", type=int)
-    c.add_argument("--scholar-capture", help="PR-relative path of the author's dated Scholar capture (K5)")
+    c.add_argument(
+        "--scholar-capture", help="PR-relative path of the author's dated Scholar capture (K5)"
+    )
     args = ap.parse_args(argv)
     return collect(args, out)
 

@@ -60,8 +60,13 @@ def render_venues(doc: dict) -> str:
                 lines.append(f"- **proof ({kind.replace('_', ' ')}):** {cell(cap)}")
         lines.append("")
     lines += ["## Excluded", "", "| Venue | Reason |", "|---|---|"]
-    lines += [f"| {cell(e.get('name'))} | {cell(e.get('reason'))} |" for e in doc.get("excluded") or []]
-    lines += ["", f"Recommended by the author: {', '.join(doc.get('recommended_by_author') or []) or 'none'}."]
+    lines += [
+        f"| {cell(e.get('name'))} | {cell(e.get('reason'))} |" for e in doc.get("excluded") or []
+    ]
+    lines += [
+        "",
+        f"Recommended by the author: {', '.join(doc.get('recommended_by_author') or []) or 'none'}.",
+    ]
     chosen = doc.get("chosen")
     lines.append(f"Chosen: {cell(chosen) if chosen else 'not yet (card K1)'}.")
     if doc.get("history"):
@@ -83,7 +88,9 @@ def render_review(doc: dict) -> str:
     lines += ["| Section | Blocking | Major | Minor |", "|---|---|---|---|"]
     for s in doc.get("sections") or []:
         fs = [f for f in findings if f.get("section") == s]
-        counts = [sum(f.get("severity") == sev for f in fs) for sev in ("blocking", "major", "minor")]
+        counts = [
+            sum(f.get("severity") == sev for f in fs) for sev in ("blocking", "major", "minor")
+        ]
         lines.append(f"| {s} | " + " | ".join(map(str, counts)) + " |")
     for s in doc.get("sections") or []:
         lines += ["", f"## {s}", ""]
@@ -111,8 +118,10 @@ def render_review(doc: dict) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-RENDERERS = {"venues": ("venues.yaml", "venues.md", render_venues),
-             "review": ("review_report.yaml", "review_report.md", render_review)}
+RENDERERS = {
+    "venues": ("venues.yaml", "venues.md", render_venues),
+    "review": ("review_report.yaml", "review_report.md", render_review),
+}
 
 
 def main(argv: list[str] | None = None) -> int:
