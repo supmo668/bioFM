@@ -25,6 +25,8 @@ on:
       - "workstreams/lung-on-chipsim/**"
       - "scripts/publish/**"
       - ".github/workflows/chipsim-m1-inputs.yml"
+      # The referee-key pin tests read agency.yaml (CONA-179): a key change alone must run them.
+      - "agency.yaml"
   pull_request:
     paths:
       - "projects/lung-on-chipsim/chipsim/**"
@@ -37,6 +39,8 @@ on:
       - "workstreams/lung-on-chipsim/**"
       - "scripts/publish/**"
       - ".github/workflows/chipsim-m1-inputs.yml"
+      # The referee-key pin tests read agency.yaml (CONA-179): a key change alone must run them.
+      - "agency.yaml"
   workflow_dispatch:
 
 permissions:
