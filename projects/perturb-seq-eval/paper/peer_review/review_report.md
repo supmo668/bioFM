@@ -149,7 +149,7 @@
 - **Finding:** Author lists are incomplete vs arXiv. zhang2025ttssurvey (2503.24235) omits Wenyue Hua and Haolun Wu (between Weixu Zhang and Zhihan Guo); the arXiv title order is 'A Survey on Test-Time Scaling in Large Language Models: What, How, Where, and How Well?'. saad2024archon (2409.15254) omits Etash Guha (between Hristo Todorov and E. Kelly Buchanan).
 - **Proposed fix:** Add the missing authors in arXiv order and align the survey title with the version cited.
 
-### F21 (minor, open)
+### F21 (minor, fixed)
 
 - **Location:** references.bib keys deepseek2025r1, snell2024scaling, wu2024smalltllm, hao2024scfoundation, kalfon2025scprint, peidli2024scperturb, lotfollahi2023cpa, roohani2024gears
 - **Finding:** Several entries cite the preprint or omit fields: DeepSeek-R1 appeared in Nature 645:633-638 (2025); Snell and Wu at ICLR 2025 (Wu's title also differs from arXiv:2408.00724); the five journal entries lack volume/pages Crossref provides (scFoundation Nat Methods 21(8):1481-1491; scPRINT Nat Commun 16; scPerturb Nat Methods 21(3):531-540; CPA Mol Syst Biol 19(6); GEARS Nat Biotechnol 42(6):927-935); several use 'and others'.

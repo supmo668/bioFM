@@ -66,3 +66,12 @@ changes:
   before: survey omits Hua and Wu, title 'What, How, Where, and How Well? A Survey...'; Archon omits Etash Guha
   after: 'authors in arXiv order incl. Hua, Wu, Guha; title ''A Survey on Test-Time Scaling in LLMs: What, How, Where,
     and How Well?'''
+- id: CH08
+  finding: F21
+  location: references.bib deepseek2025r1, snell2024scaling, wu2024smalltllm, hao2024scfoundation, kalfon2025scprint,
+    peidli2024scperturb, lotfollahi2023cpa, roohani2024gears
+  files:
+  - paper/references.bib
+  commit: 5cc1469c4db3f6427fab8e93aef3a0babeac1760
+  before: arXiv preprints for R1/Snell/Wu; journal entries without volume/pages; 'and others' author lists
+  after: Nature 645:633-638 and ICLR 2025 versions; volume/number/pages and full author lists from Crossref

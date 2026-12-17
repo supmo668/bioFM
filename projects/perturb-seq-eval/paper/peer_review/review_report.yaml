@@ -444,7 +444,9 @@ findings:
     Crossref provides (scFoundation Nat Methods 21(8):1481-1491; scPRINT Nat Commun 16; scPerturb Nat Methods 21(3):531-540;
     CPA Mol Syst Biol 19(6); GEARS Nat Biotechnol 42(6):927-935); several use ''and others''.'
   proposed_fix: Cite the published versions and add volume/number/pages from Crossref.
-  status: open
+  status: fixed
+  change_ids:
+  - CH08
   needs_new_experiment_or_locked_change: false
   verdict: partly
   verifier_note: Confirmed from references.bib that deepseek2025r1, snell2024scaling and wu2024smalltllm are cited
