@@ -68,7 +68,7 @@ paths:
 
 # ── Framework version tracking ──────────────────────────────────────────────
 framework:
-  version: "0.11.2"
+  version: "0.11.3"
 
 # ── Agent defaults ──────────────────────────────────────────────────────────
 agents:
@@ -267,10 +267,13 @@ docs:
 
 # ── Sealed-referee TDD (P2) ───────────────────────────────────────────────────
 tests:
-  # HACA-525: the one sealed dir in this repo. tools/git-push matches it from the repository root,
-  # so the old "tests/sealed" left the real dir unguarded. The test-seal hook still guards
-  # "tests/sealed" too (it always adds that default). A diff to this key is a change to the referee.
-  sealed_dir: "projects/lung-on-chipsim/tests/sealed"  # challenge suite root; the test-seal hook
+  # CONA-171: the one sealed root in this repo, one directory per workstream under it
+  # (<sealed_dir>/<ws>/, REFERENCE-SEALED-TDD.md): tests/sealed/lung-on-chipsim-preprint/ and
+  # tests/sealed/perturb-seq-peer-review/. tools/git-push matches it from the repository root and
+  # takes one value, so every sealed suite must sit under it (HACA-525 had
+  # projects/lung-on-chipsim/tests/sealed). The test-seal hook guards "tests/sealed" too (it always
+  # adds that default). A diff to this key is a change to the referee.
+  sealed_dir: "tests/sealed"  # challenge suite root; the test-seal hook
                                        # blocks all agents except test-author/referee from reading it
   referee_command: ""                  # how `referee` runs the sealed suite; emits
                                        # per-test "RESULT pass|fail <category>" (or TAP) lines.
@@ -290,11 +293,13 @@ tests:
   # HACA-498: the runner is fetched from the sealed branch at run time, not read from the branch under
   # test (a branch could otherwise plant a forged pass). A failed fetch emits nothing, which the referee
   # refuses. See the header of projects/lung-on-chipsim/scripts/sealed_suite_results.sh.
-  # HACA-525: that runner reads the suite, the result plugin and the shared conftest from the sealed
-  # dir on the sealed branch (the last two from its _referee/), to which tools/git-push limits a Test
-  # Author push (it does not limit who pushes the sealed branch). This line still names the runner under
-  # scripts/, a trunk path the sealed branch takes on re-sync; it moves to the sealed dir's _referee/ in
-  # a second landing, once the sealed branch holds it. On the trunk, a PR touching the sealed dir from
+  # HACA-525: that runner reads the suite, the result plugin and the shared conftest from the suite's
+  # directory under the sealed dir on the sealed branch (CONA-171: tests/sealed/lung-on-chipsim-preprint;
+  # the last two from its _referee/), to which tools/git-push limits a Test Author push (it does not
+  # limit who pushes the sealed branch). This line pipes the runner from the suite's _referee/ too, so a trunk change to scripts/ that reaches the sealed branch on re-sync
+  # does not change the result (second landing, HACA-525). It also exports GIT_NO_REPLACE_OBJECTS=1, so a
+  # git replace ref an earlier run's install step left in the shared .git cannot swap in another runner
+  # (the runner sets it for its own reads). On the trunk, a PR touching the sealed dir from
   # any head but test/*-sealed fails sealed-dir-guard: advisory until main's branch protection requires
   # it, so the CTO's refusal at landing is the control. The test-seal hook lets no reviewer read the
   # _referee/ copies, so nothing checks them against the trunk sources they are copied from.
@@ -302,7 +307,7 @@ tests:
   # edits it bypasses all of the above; tools/git-push and the test-seal hook read tests.sealed_dir from
   # the same checkout. Review any diff to a tests.referee_command_* or tests.sealed_dir key as a change
   # to the referee.
-  referee_command_lung-on-chipsim: "git fetch -q origin refs/heads/test/lung-on-chipsim-preprint-sealed && git show FETCH_HEAD:projects/lung-on-chipsim/scripts/sealed_suite_results.sh | sh -s -- FETCH_HEAD"
+  referee_command_lung-on-chipsim: "export GIT_NO_REPLACE_OBJECTS=1 && git fetch -q origin refs/heads/test/lung-on-chipsim-preprint-sealed && git show FETCH_HEAD:tests/sealed/lung-on-chipsim-preprint/_referee/sealed_suite_results.sh | sh -s -- FETCH_HEAD"
 
 # ── Review fan-out ──────────────────────────────────────────────────────────
 review:

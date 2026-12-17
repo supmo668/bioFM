@@ -10,17 +10,20 @@
 # that decides or reports a result is then taken from <commit>'s sealed directory, never from the
 # branch under test:
 #
-#   - the sealed suite            <commit>:<module>/tests/sealed/      (incl. its conftest.py;
+#   - this runner                 <commit>:<suite>/_referee/sealed_suite_results.sh
+#                                 (landing 2 of HACA-525; this file under scripts/ is its trunk
+#                                 source, which the Test Author copies into _referee/)
+#   - the sealed suite            <commit>:<suite>/      (incl. its conftest.py;
 #                                 _referee/ is dropped from the staged copy, it holds no tests)
-#   - the shared test conftest    <commit>:<module>/tests/sealed/_referee/tests_conftest.py
-#   - the result plugin           <commit>:<module>/tests/sealed/_referee/referee_plugin.py
+#   - the shared test conftest    <commit>:<suite>/_referee/tests_conftest.py
+#   - the result plugin           <commit>:<suite>/_referee/referee_plugin.py
 #   - the pytest configuration    written below; the branch's pyproject [tool.pytest] is ignored
 #
-# Two inputs are NOT from the sealed directory:
+# <suite> is tests/sealed/lung-on-chipsim-preprint, this workstream's directory under the one
+# sealed root tests.sealed_dir = tests/sealed (CONA-171; it was <module>/tests/sealed, HACA-525).
 #
-#   - this runner. agency.yaml (landing 1 of HACA-525) still pipes <commit>:<module>/scripts/
-#     sealed_suite_results.sh, a trunk path the sealed branch takes on re-sync. Landing 2 points it
-#     at the copy in _referee/ once the sealed branch holds one.
+# One input is NOT from the sealed directory:
+#
 #   - the test fixtures. <module>/tests/fixtures (the branch's copy; the staged conftest reads them
 #     from the module) must equal <commit>'s byte for byte after the install step, or the run is
 #     refused. But <commit>'s tests/fixtures is itself a trunk path: the guard does not cover it,
@@ -38,9 +41,9 @@
 #     branch's project is installed (`uv sync`, which runs its build backend and hooks), before
 #     anything is staged, before the results file exists and without its name in the environment;
 #     pytest then runs with --no-sync;
-#   - this script's own git reads ignore replace refs (GIT_NO_REPLACE_OBJECTS=1), so a ref the
-#     install step plants cannot change what it reads from <commit>. The `git show` in agency.yaml
-#     that reads THIS file runs before that export and still honours them (see NOT CLOSED);
+#   - git reads ignore replace refs (GIT_NO_REPLACE_OBJECTS=1), so a ref the install step plants
+#     cannot change what is read from <commit>: this script's own reads, and (since landing 2) the
+#     `git fetch` and `git show` in agency.yaml that read THIS file, which export it first;
 #   - after the install step, the fixtures, the staged suite and the staged helpers are compared
 #     as raw bytes (`git hash-object --no-filters`) with those listings, so what it writes into
 #     the checkout or .git (export-ignore, export-subst or eol attributes; objects rewritten under
@@ -58,16 +61,15 @@
 #
 # NOT CLOSED HERE (HACA-498 review, R1; plugin change AIR-4491): tools/referee reads this command
 # line from agency.yaml in the checkout it referees, i.e. from the branch under test, and evals it.
-# A branch that rewrites tests.referee_command_lung-on-chipsim skips everything above. That
-# command's `git fetch` and `git show` also honour replace refs a previous run's install step may
-# have left in the shared .git; landing 2 adds GIT_NO_REPLACE_OBJECTS=1 to it. tests.sealed_dir is
-# read from the same checkout by tools/git-push and the test-seal hook (tools/referee does not use
-# it): a branch that widens or moves it unguards the sealed dir after the next re-sync. Until these
-# come from a trusted ref, a diff to either key is a referee change.
+# A branch that rewrites tests.referee_command_lung-on-chipsim skips everything above.
+# tests.sealed_dir is read from the same checkout by tools/git-push and the test-seal hook
+# (tools/referee does not use it): a branch that widens or moves it unguards the sealed dir after
+# the next re-sync. Until these come from a trusted ref, a diff to either key is a referee change.
 #
-# TRUST ANCHOR (HACA-525): tests.sealed_dir is <module>/tests/sealed, so the sealed-push guard
-# (tools/git-push) limits a Test Author push to that directory (plus a clean trunk merge). It does
-# not limit who pushes a test/*-sealed branch. On the trunk, a PR that touches the sealed dir from
+# TRUST ANCHOR (HACA-525, CONA-171): tests.sealed_dir is tests/sealed, the one sealed root with one
+# directory per workstream under it, so the sealed-push guard (tools/git-push) limits a Test Author
+# push to that root (plus a clean trunk merge). It does not limit which workstream's directory
+# under the root a push touches, nor who pushes a test/*-sealed branch. On the trunk, a PR that touches the sealed dir from
 # any other head fails the sealed-dir-guard check (.github/workflows/sealed-dir-guard.yml); that
 # check is advisory until main's branch protection makes it required, so the CTO's refusal at
 # landing is the control. Every other path on the sealed branch is the trunk's copy as of the last
@@ -76,8 +78,9 @@
 # reviewed source the Test Author copies into _referee/. The test-seal hook keeps every other
 # agent from reading _referee/, so no reviewer can check the copies against that source.
 #
-# The staged copy sits at <module>/.referee.XXXXXXXX/sealed/, the same depth as tests/sealed/,
-# so the suite's `Path(__file__).parents[2]` still resolves to the module. It is removed on exit.
+# The staged copy sits at <module>/.referee.XXXXXXXX/sealed/, the depth of the suite's old home
+# <module>/tests/sealed/ (before CONA-171), so the suite's `Path(__file__).parents[2]` still
+# resolves to the module. It is removed on exit.
 #
 # Every setup failure prints `RESULT fail referee-setup` and no PLAN, which the referee refuses
 # as unaccounted. Absence must never look like a pass.
@@ -86,6 +89,8 @@ set -u
 GIT_NO_REPLACE_OBJECTS=1
 export GIT_NO_REPLACE_OBJECTS
 module_rel="projects/lung-on-chipsim"
+# The suite, from the repository root: <tests.sealed_dir>/<workstream> (CONA-171).
+sealed_rel="tests/sealed/lung-on-chipsim-preprint"
 setup_fail() { echo "RESULT fail referee-setup"; exit 0; }
 
 [ $# -ge 1 ] && [ -n "$1" ] || setup_fail
@@ -95,12 +100,12 @@ module="$top/$module_rel"
 cd "$module" 2>/dev/null || setup_fail
 # git runs from the top: `git archive <rev>:<path>` run from a subdirectory archives nothing.
 
-git -C "$top" cat-file -e "$rev:$module_rel/tests/sealed" 2>/dev/null || { echo "PLAN 0"; exit 0; }
+git -C "$top" cat-file -e "$rev:$sealed_rel" 2>/dev/null || { echo "PLAN 0"; exit 0; }
 # The plugin and the shared conftest come from the sealed directory only (HACA-525), never from a
 # path the sealed-push guard does not protect. Each must be a regular file (a blob of mode 100644
 # or 100755) under a real _referee/ directory: a missing one, a symlink, or a _referee that is a
 # file or a symlink is a setup failure. There is no fallback.
-referee_rel="$module_rel/tests/sealed/_referee"
+referee_rel="$sealed_rel/_referee"
 regular_blob() {
   case "$(git -C "$top" ls-tree --full-tree "$rev" -- "$1" 2>/dev/null)" in
     "100644 blob "*|"100755 blob "*) return 0 ;;
@@ -148,7 +153,7 @@ want_fixtures=""
 if git -C "$top" cat-file -e "$rev:$fixtures" 2>/dev/null; then
   want_fixtures="$(tree_listing "$rev:$fixtures")" || setup_fail
 fi
-want_sealed="$(tree_listing "$rev:$module_rel/tests/sealed")" || setup_fail
+want_sealed="$(tree_listing "$rev:$sealed_rel")" || setup_fail
 want_sealed="$(printf '%s\n' "$want_sealed" | awk -F '\t' 'NF && index($2, "_referee/") != 1')"
 [ -n "$want_sealed" ] || setup_fail
 conftest_blob="$(git -C "$top" rev-parse --verify -q "$rev:$referee_rel/tests_conftest.py")" \
@@ -177,7 +182,7 @@ trap 'rm -rf "$stage"' EXIT
 trap 'exit 1' HUP INT TERM
 
 mkdir "$stage/sealed" || setup_fail
-git -C "$top" archive --format=tar "$rev:$module_rel/tests/sealed" \
+git -C "$top" archive --format=tar "$rev:$sealed_rel" \
   | tar -x -C "$stage/sealed" || setup_fail
 # _referee/ holds this runner and its helpers, not tests: keep it out of the collected suite.
 rm -rf "$stage/sealed/_referee" || setup_fail
