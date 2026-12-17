@@ -122,9 +122,11 @@ each.
 
 Test-time compute (TTC) has emerged as a first-class axis of capability in
 large language models (LLMs). \citet{snell2024scaling} showed that an
-\emph{optimally allocated} per-prompt TTC budget lets a small model match a
-$14\times$ larger model when the two are matched on floating-point operations, with the optimal
-allocation depending on the difficulty of the prompt. The recent taxonomy of
+\emph{optimally allocated} per-prompt TTC budget lets a small model outperform a
+$14\times$ larger model when the two are matched on floating-point operations, on
+problems where the small model already attains a non-trivial success rate; on the
+hardest problems, additional pretraining compute was the more effective use. The
+optimal allocation depends on the difficulty of the prompt. The recent taxonomy of
 \citet{zhang2025ttssurvey} organises the exploding TTC literature along four
 orthogonal axes --- \emph{what} to scale, \emph{how} to scale, \emph{where} to
 scale, and \emph{how well} the method scales --- but the prominent
