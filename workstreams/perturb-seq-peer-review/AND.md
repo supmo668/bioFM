@@ -191,6 +191,20 @@ month.
 
 State lives only in these files and the approvals log. The deposit state is the pipeline's own state file.
 
+**Contract readings** (CTO rulings on CONA-169, 2026-12-17; they clarify the schema above and add no requirement):
+
+- CR1. A capture's `file` (a venue's `proof` in C3, an item in `evidence/<slug>/index.yaml` in C5) and a source's
+  `capture_file` (C8) are paths relative to `PR/`, for example `evidence/<slug>/<name>`. The resolved path stays
+  inside `PR/`.
+- CR2. A date or a UTC time may be written unquoted in a deliverable (`2026-12-17`, `2026-12-17T10:00:00Z`), so a
+  YAML loader reads it as a date or datetime value. C9 accepts both the unquoted and the quoted form.
+- CR3. The approvals log is `workstreams/perturb-seq-peer-review/approvals.md` under the repo root (C11). "Row n
+  exists" means the file has a table line that starts `| n |`.
+- CR4. The delivery month of T8.2 is the calendar month (UTC) in which `check.py` runs. The contract interface has
+  no flag that sets the clock; a flag C9 adds for its own unit tests is outside the contract.
+- CR5. A `stopped` item's `card` holds the card's name: `K1`, `K1b`, `K2`, `K3` or `K4` (T0.1). A `stopped` item on
+  any other field, or with `card: K5`, fails.
+
 ## Failure handling
 
 | Failure | Handling |
