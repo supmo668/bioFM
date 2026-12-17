@@ -3,10 +3,10 @@
 
     check.py <deliverable> [--root DIR] [--pr-dir DIR] [--approvals FILE] [--today YYYY-MM-DD]
 
-Deliverables: lock, venues, review, citations, caltech, all.
+Deliverables: lock, venues, review, changes, citations, caltech, all.
 Exit 0 when the deliverable meets its contract; exit 1 with one line per violation on stdout.
 A named deliverable whose file is missing fails; `all` skips deliverables whose file is absent and
-always runs the lock check.
+always runs the lock check and the commit rule of `changes` (T2.3).
 """
 
 from __future__ import annotations
@@ -433,6 +433,7 @@ SEVERITIES = ("blocking", "major", "minor")
 STATUSES = ("open", "fixed", "not_changed", "out_of_scope")
 TICKET_RE = re.compile(r"^[A-Z][A-Z0-9]*-\d+$")
 FINDING_ID_RE = re.compile(r"^F\d{2,}$")
+CHANGE_ID_RE = re.compile(r"^CH\d{2,}$")
 # R6: the only manuscript any review, change, package or preprint file names.
 # CR8: the paper's DOIs are one set, listed in AND.md CR8 (CITATION.cff lists Figshare .v6 to .v9 and
 # the article DOI, not .v1 to .v5), and T6.2 (caltech) and T8.1
@@ -689,6 +690,156 @@ def check_review(ctx: Ctx) -> list[str]:
     return errs
 
 
+# ---------------------------------------------------------------- change list (R2: T2.1 to T2.3)
+
+# T2.3: the manuscript source (project-relative). A path ending in "/" is a directory. The two
+# generated files are covered by the lock check (T2.4), not here; every other path is outside the rule.
+MANUSCRIPT_SOURCE = (
+    "paper/paper.tex",
+    "paper/sections/",
+    "paper/references.bib",
+    "paper/figures/",
+    "paper/tables/",
+    *REPRODUCTION_TESTS,
+)
+GENERATED = ("paper/sections/generated_numbers.tex", "paper/sections/generated_exploratory.tex")
+CHANGE_FIELDS = ("location", "finding", "files", "commit")
+
+
+def _project_rel(ctx: Ctx, path: Any) -> str:
+    """A change's file name, project-relative; a repo-relative name under the project is accepted."""
+    prefix = ctx.project.relative_to(ctx.root).as_posix() + "/"
+    text = str(path).strip()
+    return text.removeprefix("./").removeprefix(prefix)
+
+
+def is_manuscript_source(rel: str) -> bool:
+    if rel in GENERATED:
+        return False
+    return any(rel == m or (m.endswith("/") and rel.startswith(m)) for m in MANUSCRIPT_SOURCE)
+
+
+def _range_commits(ctx: Ctx) -> list[str] | None:
+    """Non-merge commits of v0.6.3..HEAD, oldest first; None when the base tag is missing."""
+    if _git(ctx, "rev-parse", "--verify", "--quiet", f"{BASE_TAG}^{{commit}}").returncode:
+        return None
+    out = _git(ctx, "rev-list", "--reverse", "--no-merges", f"{BASE_TAG}..HEAD")
+    return out.stdout.split()
+
+
+def _commit_files(ctx: Ctx, sha: str) -> list[str]:
+    """Project-relative paths a commit touches (paths outside the project keep their repo path)."""
+    out = _git(ctx, "diff-tree", "--no-commit-id", "--name-only", "-r", "--root", sha).stdout
+    return [_project_rel(ctx, p) for p in out.split("\n") if p]
+
+
+def check_commits(ctx: Ctx, changes: list) -> list[str]:
+    """T2.3 over the commits: every commit in v0.6.3..HEAD that touches the manuscript source is
+    listed in a change; a listed commit touches only the files its entries name and fixes one
+    finding; a change's commit is in the range."""
+    commits = _range_commits(ctx)
+    if commits is None:
+        return [f"changes: base tag {BASE_TAG} not found; the commit rule (T2.3) cannot run"]
+    in_range = set(commits)
+    W = "change_list.yaml"
+    errs: list[str] = []
+    named: dict[str, set[str]] = {}  # full sha -> files its entries name
+    findings_of: dict[str, set[str]] = {}  # full sha -> findings its entries fix
+    for c in changes:
+        if not isinstance(c, dict) or not filled(c.get("commit")):
+            continue
+        ref = str(c["commit"]).strip()
+        sha = ""
+        if re.fullmatch(r"[0-9a-fA-F]{7,40}", ref):
+            sha = _git(ctx, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}").stdout.strip()
+        if sha not in in_range:
+            errs.append(
+                f"{W}: {c.get('id')} commit {ref} is not a commit in {BASE_TAG}..HEAD (T2.3)"
+            )
+            continue
+        files = c.get("files") if isinstance(c.get("files"), list) else []
+        named.setdefault(sha, set()).update(_project_rel(ctx, f) for f in files)
+        findings_of.setdefault(sha, set()).add(str(c.get("finding")))
+    for sha in commits:
+        touched = _commit_files(ctx, sha)
+        if sha in named:
+            for f in touched:
+                if f not in named[sha]:
+                    errs.append(
+                        f"{W}: commit {sha[:8]} touches {f}, which no change entry for it names (T2.3)"
+                    )
+            if len(findings_of[sha]) > 1:
+                errs.append(
+                    f"{W}: commit {sha[:8]} is listed for findings "
+                    f"{', '.join(sorted(findings_of[sha]))}; a commit is one finding's fix (T2.3)"
+                )
+        elif any(is_manuscript_source(f) for f in touched):
+            src = ", ".join(f for f in touched if is_manuscript_source(f))
+            errs.append(
+                f"changes: commit {sha[:8]} touches the manuscript source ({src}) "
+                f"and no change lists it (T2.3)"
+            )
+    return errs
+
+
+def check_changes(ctx: Ctx) -> list[str]:
+    """T2.1 (with the change list present) and T2.3; T2.2's assert count is in the lock check."""
+    W = "change_list.yaml"
+    path = ctx.pr_dir / W
+    if not path.is_file():
+        return check_commits(ctx, [])
+    doc, errs = load_yaml(path)
+    if errs:
+        return errs
+    if not isinstance(doc, dict):
+        return [f"{W}: top level must be a mapping"]
+    if doc.get("base") != BASE_TAG:
+        errs.append(f"{W}: base must be {BASE_TAG}")
+    errs += check_manuscript_subject(ctx, doc, W, required=False)
+    changes = doc.get("changes")
+    if changes is None:
+        changes = []
+    if not isinstance(changes, list):
+        errs.append(f"{W}: changes must be a list")
+        changes = []
+    seen: set[str] = set()
+    for i, c in enumerate(changes):
+        if not isinstance(c, dict):
+            errs.append(f"{W}: changes[{i}] is not a mapping")
+            continue
+        cid = str(c.get("id"))
+        if not CHANGE_ID_RE.match(cid):
+            errs.append(
+                f"{W}: changes[{i}] id {c.get('id')!r} must be CH followed by two or more digits"
+            )
+        if cid in seen:
+            errs.append(f"{W}: {cid} duplicate id")
+        seen.add(cid)
+        for field in CHANGE_FIELDS:
+            if not filled(c.get(field)):
+                errs.append(f"{W}: {cid} names no {field} (T2.3)")
+        files = c.get("files")
+        if files is not None and not isinstance(files, list):
+            errs.append(f"{W}: {cid} files must be a list (T2.3)")
+    errs += check_commits(ctx, changes)
+
+    rdoc, rerrs = load_yaml(ctx.pr_dir / "review_report.yaml")
+    if rerrs:
+        return errs + rerrs
+    findings = rdoc.get("findings") if isinstance(rdoc, dict) else None
+    for f in findings if isinstance(findings, list) else []:
+        if (
+            isinstance(f, dict)
+            and f.get("severity") in ("blocking", "major")
+            and f.get("status") == "open"
+        ):
+            errs.append(
+                f"review_report.yaml: {f.get('id')} is a {f.get('severity')} finding still "
+                "open; it must end fixed or not_changed (T2.1)"
+            )
+    return errs
+
+
 # ---------------------------------------------------------------- citation log (R8: T8.1 to T8.3)
 
 FIRST_MONTH = "2026-12"
@@ -911,6 +1062,7 @@ class Deliverable:
     name: str
     files: tuple[str, ...]  # PR-dir-relative files that make the deliverable present
     run: Callable[[Ctx], list[str]]
+    named_files: tuple[str, ...] = ()  # files required only when the deliverable is named
 
 
 def deliverables() -> dict[str, Deliverable]:
@@ -918,6 +1070,7 @@ def deliverables() -> dict[str, Deliverable]:
         "lock": Deliverable("lock", (), check_lock),
         "venues": Deliverable("venues", ("venues.yaml",), check_venues),
         "review": Deliverable("review", ("review_report.yaml",), check_review),
+        "changes": Deliverable("changes", (), check_changes, ("change_list.yaml",)),
         "citations": Deliverable("citations", ("citations.yaml",), check_citations),
         "caltech": Deliverable("caltech", (), check_caltech),
     }
@@ -963,7 +1116,7 @@ def main(argv: list[str] | None = None, out: Callable[[str], None] = print) -> i
                 errs += run(d)
     else:
         d = table[args.deliverable]
-        missing = [f for f in d.files if not (ctx.pr_dir / f).exists()]
+        missing = [f for f in (*d.files, *d.named_files) if not (ctx.pr_dir / f).exists()]
         errs = [f"{d.name}: {ctx.rel(ctx.pr_dir / f)} missing" for f in missing] or run(d)
     for e in errs:
         out(e)
