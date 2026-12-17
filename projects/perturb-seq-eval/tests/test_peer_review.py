@@ -205,3 +205,210 @@ def test_stopped_needs_card_raised_and_since(missing):
 def test_unknown_deliverable_is_a_usage_error(repo):
     with pytest.raises(SystemExit):
         run(repo, "nonsense")
+
+
+# ---------------------------------------------------------------- 1.2 venues (T3.1 to T3.6, T3.4b)
+
+
+def capture(repo: Path, slug: str, kind: str, host: str) -> dict:
+    rel = f"evidence/{slug}/{kind}-2026-12-17.html"
+    f = pr(repo) / rel
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(f"<html>{slug} {kind}</html>")
+    return {
+        "url": f"https://{host}/{kind}",
+        "captured_at": "2026-12-17T10:00:00Z",
+        "file": rel,
+        "sha256": hashlib.sha256(f.read_bytes()).hexdigest(),
+    }
+
+
+def venue(repo: Path, slug: str, **over) -> dict:
+    host = f"{slug}.example.org"
+    v = {
+        "slug": slug,
+        "name": f"Venue {slug}",
+        "domains": [host],
+        "type": "journal",
+        "fit": "fits",
+        "fee": "none",
+        "prior_publication": "allows",
+        "prior_publication_source": f"https://{host}/policy",
+        "preprint_policy": "preprints allowed",
+        "anonymised_copy_with_public_version": "n/a",
+        "first_decision_time": "not read",
+        "next_deadline": "rolling",
+        "indexing": "Scopus",
+        "blind": "single",
+        "proof": {
+            "peer_review": capture(repo, slug, "peer_review", f"www.{host}"),
+            "editorial_board": capture(repo, slug, "editorial_board", host),
+        },
+    }
+    v.update(over)
+    return v
+
+
+def venues_doc(repo: Path, n: int = 5, **over) -> dict:
+    d = {
+        "shortlist": [venue(repo, f"v{i}") for i in range(n)],
+        "excluded": [{"name": "Venue X", "reason": "scope"}],
+        "recommended_by_author": [],
+        "history": [],
+    }
+    d.update(over)
+    return d
+
+
+def run_venues(repo: Path, doc: dict) -> tuple[int, list[str]]:
+    write_yaml(pr(repo) / "venues.yaml", doc)
+    return run(repo, "venues")
+
+
+def test_venues_five_counting_venues_pass(repo):
+    code, lines = run_venues(repo, venues_doc(repo))
+    assert code == 0, lines
+
+
+def test_venues_missing_file_fails(repo):
+    code, lines = run(repo, "venues")
+    assert code == 1 and any("venues.yaml" in ln for ln in lines)
+
+
+def test_venues_four_counting_venues_fail(repo):
+    code, lines = run_venues(repo, venues_doc(repo, n=4))
+    assert code == 1 and any("at least 5" in ln for ln in lines), lines
+
+
+def test_venues_a_venue_with_an_empty_field_does_not_count(repo):
+    d = venues_doc(repo)
+    d["shortlist"][0]["fee"] = ""
+    code, lines = run_venues(repo, d)
+    assert code == 1 and any("v0" in ln and "fee" in ln for ln in lines), lines
+
+
+def test_venues_wrong_sha256_fails(repo):
+    d = venues_doc(repo)
+    d["shortlist"][1]["proof"]["peer_review"]["sha256"] = "0" * 64
+    code, lines = run_venues(repo, d)
+    assert code == 1 and any("sha256" in ln for ln in lines), lines
+
+
+def test_venues_missing_capture_file_fails(repo):
+    d = venues_doc(repo)
+    (pr(repo) / d["shortlist"][2]["proof"]["editorial_board"]["file"]).unlink()
+    code, lines = run_venues(repo, d)
+    assert code == 1
+
+
+@pytest.mark.parametrize(
+    "url", ["https://evil.example.com/board", "https://v3.example.org.evil.com/x", "http://v3.example.org/x"]
+)
+def test_venues_capture_from_a_foreign_host_or_plain_http_fails(repo, url):
+    d = venues_doc(repo)
+    d["shortlist"][3]["proof"]["editorial_board"]["url"] = url
+    code, lines = run_venues(repo, d)
+    assert code == 1 and any("v3" in ln for ln in lines), lines
+
+
+def test_venues_unread_proof_does_not_count(repo):
+    d = venues_doc(repo)
+    d["shortlist"][0]["proof"]["editorial_board"] = "not read"
+    code, lines = run_venues(repo, d)
+    assert code == 1
+
+
+def test_venues_predatory_venue_in_shortlist_fails(repo):
+    d = venues_doc(repo, n=6)
+    d["shortlist"][5]["predatory_signals"] = ["guaranteed acceptance"]
+    code, lines = run_venues(repo, d)
+    assert code == 1 and any("predatory" in ln for ln in lines), lines
+
+
+def test_venues_a_name_in_both_shortlist_and_excluded_fails(repo):
+    d = venues_doc(repo)
+    d["excluded"].append({"name": "Venue v0", "reason": "x"})
+    assert run_venues(repo, d)[0] == 1
+
+
+def test_venues_exclusion_needs_a_reason(repo):
+    d = venues_doc(repo)
+    d["excluded"][0]["reason"] = ""
+    assert run_venues(repo, d)[0] == 1
+
+
+def test_venues_unplaced_recommended_outlet_fails(repo):
+    d = venues_doc(repo, recommended_by_author=["Nowhere Journal"])
+    code, lines = run_venues(repo, d)
+    assert code == 1 and any("Nowhere Journal" in ln for ln in lines)
+
+
+def test_venues_placed_recommended_outlets_pass(repo):
+    d = venues_doc(repo, recommended_by_author=["Venue v1", "Venue X"])
+    assert run_venues(repo, d)[0] == 0
+
+
+@pytest.mark.parametrize("value", ["forbids", "not read"])
+def test_venues_double_blind_needs_anonymised_copy_allowed(repo, value):
+    d = venues_doc(repo)
+    d["shortlist"][0].update(blind="double", anonymised_copy_with_public_version=value)
+    code, lines = run_venues(repo, d)
+    assert code == 1 and any("anonymised" in ln for ln in lines), lines
+
+
+def test_venues_double_blind_with_allows_passes(repo):
+    d = venues_doc(repo)
+    d["shortlist"][0].update(blind="double", anonymised_copy_with_public_version="allows")
+    assert run_venues(repo, d)[0] == 0
+
+
+@pytest.mark.parametrize("value", ["forbids", "not read"])
+def test_venues_prior_publication_must_allow(repo, value):
+    d = venues_doc(repo)
+    d["shortlist"][0]["prior_publication"] = value
+    code, lines = run_venues(repo, d)
+    assert code == 1 and any("prior_publication" in ln for ln in lines), lines
+
+
+def test_venues_prior_publication_needs_a_source_url(repo):
+    d = venues_doc(repo)
+    d["shortlist"][0]["prior_publication_source"] = "not read"
+    assert run_venues(repo, d)[0] == 1
+
+
+def test_venues_chosen_with_an_existing_row_passes(repo):
+    d = venues_doc(repo, chosen={"slug": "v1", "approvals_row": 14, "date": "2026-12-20"})
+    code, lines = run_venues(repo, d)
+    assert code == 0, lines
+
+
+def test_venues_chosen_unknown_slug_or_row_fails(repo):
+    assert run_venues(repo, venues_doc(repo, chosen={"slug": "zz", "approvals_row": 14, "date": "2026-12-20"}))[0] == 1
+    assert run_venues(repo, venues_doc(repo, chosen={"slug": "v1", "approvals_row": 99, "date": "2026-12-20"}))[0] == 1
+
+
+def test_venues_chosen_with_a_not_read_field_fails(repo):
+    d = venues_doc(repo, chosen={"slug": "v0", "approvals_row": 14, "date": "2026-12-20"})
+    code, lines = run_venues(repo, d)  # v0 has first_decision_time: not read
+    assert code == 1 and any("first_decision_time" in ln for ln in lines), lines
+
+
+def test_venues_chosen_stopped_follows_t01(repo):
+    ok = {"stopped": {"card": "K1", "raised": "2026-12-17", "since": "2026-12-31"}}
+    bad = {"stopped": {"card": "K1", "raised": "2026-12-17", "since": "2026-12-30"}}
+    assert run_venues(repo, venues_doc(repo, chosen=ok))[0] == 0
+    assert run_venues(repo, venues_doc(repo, chosen=bad))[0] == 1
+
+
+def test_venues_archive_timing_only_before_or_after_for_double_blind(repo):
+    d = venues_doc(repo, chosen={"slug": "v1", "approvals_row": 14, "date": "2026-12-20"}, archive_timing="after")
+    assert run_venues(repo, d)[0] == 1  # v1 is single-blind
+    d["shortlist"][1].update(blind="double", anonymised_copy_with_public_version="allows")
+    assert run_venues(repo, d)[0] == 0
+    d["archive_timing"] = "later"
+    assert run_venues(repo, d)[0] == 1
+
+
+def test_all_runs_venues_when_present(repo):
+    write_yaml(pr(repo) / "venues.yaml", venues_doc(repo, n=4))
+    assert run(repo, "all")[0] == 1
