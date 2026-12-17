@@ -7,8 +7,11 @@ tracked:
     title: "Does Multi-Agent Confidence Predict Task Difficulty, or Only React to It? A Pre-registered Test on Perturb-seq"
     dois:
       - 10.5281/zenodo.19716140   # Zenodo concept DOI
-      - 10.5281/zenodo.19716141
-      - 10.5281/zenodo.19748260
+      - 10.5281/zenodo.19716141   # v1
+      - 10.5281/zenodo.19721470   # v2
+      - 10.5281/zenodo.19748260   # v3
+      - 10.5281/zenodo.20060974   # v4
+      - 10.5281/zenodo.20074427   # v5
       - 10.5281/zenodo.23422745   # 0.6.0
       - 10.5281/zenodo.24430429   # 0.6.1
       - 10.5281/zenodo.24518637   # 0.6.2

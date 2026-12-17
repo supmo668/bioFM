@@ -419,27 +419,45 @@ STATUSES = ("open", "fixed", "not_changed", "out_of_scope")
 TICKET_RE = re.compile(r"^[A-Z][A-Z0-9]*-\d+$")
 FINDING_ID_RE = re.compile(r"^F\d{2,}$")
 # R6: the only manuscript any review, change, package or preprint file names.
-# The Zenodo concept DOI, every Zenodo version DOI through 0.6.3 and the Figshare DOI; later
-# versions are read from the project's publish.state*.json files.
-PAPER_DOIS = (
-    "10.5281/zenodo.19716140",
-    "10.5281/zenodo.19716141",
-    "10.5281/zenodo.19748260",
-    "10.5281/zenodo.23422745",
-    "10.5281/zenodo.24430429",
-    "10.5281/zenodo.24518637",
-    "10.5281/zenodo.24519260",
-    "10.6084/m9.figshare.32086920",
+# CR8: the paper's DOIs are one set, the lineage in CITATION.cff, and T6.2 (caltech) and T8.1
+# (citations) both read it from paper_dois(): the Zenodo concept DOI, the nine Zenodo version
+# DOIs v1 to v9, and the Figshare DOI with its versions .v1 to .v9. Later versions join from
+# publish.state.v064.json onward (T2.5).
+ZENODO_CONCEPT_DOI = "10.5281/zenodo.19716140"
+ZENODO_VERSION_DOIS = tuple(
+    f"10.5281/zenodo.{n}"
+    for n in (
+        19716141,  # v1
+        19721470,  # v2
+        19748260,  # v3
+        20060974,  # v4
+        20074427,  # v5
+        23422745,  # v6, 0.6.0
+        24430429,  # v7, 0.6.1
+        24518637,  # v8, 0.6.2
+        24519260,  # v9, 0.6.3
+    )
 )
+FIGSHARE_DOI = "10.6084/m9.figshare.32086920"
+PAPER_DOIS = (
+    ZENODO_CONCEPT_DOI,
+    *ZENODO_VERSION_DOIS,
+    FIGSHARE_DOI,
+    *(f"{FIGSHARE_DOI}.v{i}" for i in range(1, 10)),
+)
+LATER_STATE_RE = re.compile(r"^publish\.state\.v(\d+)\.json$")
 PAPER_TITLE = "Does Multi-Agent Confidence Predict Task Difficulty"
 
 
-def paper_dois(ctx: Ctx) -> set[str]:
-    """The Perturb-seq paper's DOIs: the concept DOI plus every DOI in the project's
-    publish.state*.json files (Zenodo versions and Figshare)."""
-    dois = set(PAPER_DOIS)
-    for f in ctx.project.glob("publish.state*.json"):
-        dois.update(re.findall(r'"(?:concept_)?doi"\s*:\s*"(10\.[^"]+)"', f.read_text()))
+def paper_dois(project: Path) -> set[str]:
+    """CR8: the Perturb-seq paper's DOI set (lower case): PAPER_DOIS plus every DOI in a
+    publish.state.vNNN.json after 0.6.3 (v064 on). Exact members only; no suffix is implied."""
+    dois = {d.lower() for d in PAPER_DOIS}
+    for f in project.glob("publish.state.v*.json"):
+        m = LATER_STATE_RE.match(f.name)
+        if m and int(m.group(1)) > 63:
+            found = re.findall(r'"(?:concept_)?doi"\s*:\s*"(10\.[^"]+)"', f.read_text())
+            dois.update(d.lower() for d in found)
     return dois
 
 
@@ -450,7 +468,7 @@ def check_manuscript_subject(ctx: Ctx, doc: Any, where: str) -> list[str]:
         return [f"{where}: manuscript block missing"]
     doi = str(m.get("doi", "")).strip().lower()
     title = str(m.get("title", ""))
-    if doi in {d.lower() for d in paper_dois(ctx)} or title.startswith(PAPER_TITLE):
+    if doi in paper_dois(ctx.project) or title.startswith(PAPER_TITLE):
         return []
     return [f"{where}: manuscript {doi or title!r} is not the Perturb-seq paper (R6)"]
 
@@ -608,12 +626,6 @@ def month_last_day(month: str) -> dt.date:
     return dt.date.fromisoformat(_month_add(month, 1) + "-01") - dt.timedelta(days=1)
 
 
-def is_paper_doi(doi: str, known: set[str]) -> bool:
-    """A Perturb-seq DOI: a known one, or a known one with a Figshare `.vN` version suffix."""
-    d = doi.strip().lower()
-    return d in known or re.sub(r"\.v\d+$", "", d) in known
-
-
 def check_citations(ctx: Ctx) -> list[str]:
     doc, errs = load_yaml(ctx.pr_dir / "citations.yaml")
     if errs:
@@ -621,7 +633,7 @@ def check_citations(ctx: Ctx) -> list[str]:
     W = "citations.yaml"
     if not isinstance(doc, dict):
         return [f"{W}: top level must be a mapping"]
-    known = {d.lower() for d in paper_dois(ctx)}
+    known = paper_dois(ctx.project)
     tracked = doc.get("tracked") or []
     keys = set()
     for t in tracked if isinstance(tracked, list) else []:
@@ -730,7 +742,7 @@ def check_caltech(ctx: Ctx) -> list[str]:
             r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|\b[0-9a-f]{8}\b", " ".join(row)
         ):
             errs.append(f"caltech: approvals row {CALTECH_ROW} names no card id (T6.1)")
-    known = {d.lower() for d in paper_dois(ctx)}
+    known = paper_dois(ctx.project)
     cit = ctx.pr_dir / "citations.yaml"
     if cit.is_file():
         doc, yerrs = load_yaml(cit)
@@ -743,7 +755,7 @@ def check_caltech(ctx: Ctx) -> list[str]:
             )
         for t in tracked:
             for d in (t.get("dois") or []) if isinstance(t, dict) else []:
-                if not is_paper_doi(str(d), known):
+                if str(d).strip().lower() not in known:
                     errs.append(
                         f"caltech: citations.yaml tracks DOI {d}, not a Perturb-seq DOI (T6.2)"
                     )
