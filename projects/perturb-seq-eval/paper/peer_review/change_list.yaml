@@ -144,3 +144,11 @@ changes:
   before: no contamination/memorisation limitation
   after: 'paragraph: models may have seen screens and genes; confidences may reflect familiarity; no held-out, renamed
     or masked perturbation'
+- id: CH17
+  finding: F11
+  location: paper.tex sec:limits 'Point-estimate criteria, no power analysis, one sweep'
+  files:
+  - paper/paper.tex
+  commit: 185ebf6d1dbdc68332496c43b69bca321bdc56e1
+  before: stops at 'no replicate sweep'
+  after: 'adds: seed medians, task-only bootstrap, CIs omit LLM sampling variance, replicate sweeps needed'

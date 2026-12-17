@@ -257,7 +257,9 @@ findings:
   proposed_fix: State that per-task features are seed-medians and the CIs reflect only between-task variability,
     not LLM-sampling variance; that with unseeded sampling and one sweep the run-to-run variance of every rho is
     unknown; and that replicate sweeps would be needed to bound it.
-  status: open
+  status: fixed
+  change_ids:
+  - CH17
   needs_new_experiment_or_locked_change: false
   verdict: partly
   verifier_note: 'Confirmed the mechanics: seed-median per task (results.tex l.205-206, l.345), bootstrap over tasks

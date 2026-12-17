@@ -84,7 +84,7 @@
 - **Finding:** No limitation addresses training-data contamination / LLM memorisation. Both screens (Adamson 2016, Norman 2019) are long-published and widely cited, the agents are frozen Claude models whose pretraining plausibly contains these datasets and the biology of the named target genes, and the Literature role emits expected up/down-regulated genes from model knowledge. If stated confidence reflects memorised familiarity rather than genuine difficulty assessment, the round-0 confidence interpretation and the reactive reading are both confounded. A referee for an LLM-agent paper would require this threat.
 - **Proposed fix:** Add a 'pretraining familiarity / dataset contamination' limitation: the agents may have seen these screens or genes in pretraining, the stated confidences and Literature gene lists may reflect memorised priors, and the design does not control for this (no held-out or renamed perturbations).
 
-### F11 (minor, open)
+### F11 (minor, fixed)
 
 - **Location:** paper/paper.tex sec:limits 'Point-estimate criteria, no power analysis, one sweep' l.687-696 and 'Sample size ...' l.698-707; results.tex 'Estimator' l.205-216
 - **Finding:** The uncertainty caveat is incomplete about LLM nondeterminism. Per-task features are seed-medians (results.tex l.205-206) and the bootstrap resamples only tasks (l.209), so the 95% CIs capture between-task variance alone and do not propagate the run-to-run variance of a non-seeded LLM (Haiku temp 0.3; Sonnet API defaults). The limitation stops at "no replicate sweep" and never states that the CIs omit this component.
