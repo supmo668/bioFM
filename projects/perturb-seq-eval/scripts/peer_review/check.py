@@ -420,7 +420,7 @@ STATUSES = ("open", "fixed", "not_changed", "out_of_scope")
 TICKET_RE = re.compile(r"^[A-Z][A-Z0-9]*-\d+$")
 FINDING_ID_RE = re.compile(r"^F\d{2,}$")
 # R6: the only manuscript any review, change, package or preprint file names.
-# CR8: the paper's DOIs are one set, the lineage in CITATION.cff, and T6.2 (caltech) and T8.1
+# CR8: the paper's DOIs are one set, listed in AND.md CR8 (CITATION.cff names only Figshare .v6 to .v9), and T6.2 (caltech) and T8.1
 # (citations) both read it from paper_dois(): the Zenodo concept DOI, the nine Zenodo version
 # DOIs v1 to v9, and the Figshare DOI with its versions .v1 to .v9. Later versions join from
 # publish.state.v064.json onward (T2.5).
