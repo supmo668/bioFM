@@ -30,3 +30,12 @@ changes:
     applies pattern to single-cell experimental design
   after: CellForge described per its abstract (perturbation modelling, critic-mediated discussion); five-role propose/critique/vote
     design is this paper's, inspired by CellForge
+- id: CH04
+  finding: F17
+  location: paper.tex Related work (new calibration paragraph, Multi-agent TTC, Perturb-seq paragraph); references.bib
+  files:
+  - paper/paper.tex
+  - paper/references.bib
+  commit: fc2908a4ba70d83b9716d5fa713ce35ced4f4bec
+  before: no calibration, debate or linear-baseline references
+  after: Kadavath/Tian/Xiong calibration paragraph; Du and Liang debate; scGen and Ahlmann-Eltze 2025 linear baselines

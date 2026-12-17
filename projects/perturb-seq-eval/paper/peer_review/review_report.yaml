@@ -372,7 +372,9 @@ findings:
   proposed_fix: Add an 'LLM confidence and calibration' paragraph (Kadavath/Tian/Xiong); add Du 2023 and Liang 2023
     to the multi-agent paragraph; add Ahlmann-Eltze 2025 and scGen to the perturb-seq paragraph and the backbone
     text.
-  status: open
+  status: fixed
+  change_ids:
+  - CH04
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: references.bib has 27 @-entries; grep confirms none of kadavath/tian/xiong/du/liang/ahlmann/scgen
