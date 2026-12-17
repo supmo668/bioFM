@@ -200,7 +200,7 @@
 - **Finding:** 'Run' names at least three things (the whole execution; one task x seed x 3-round agent episode; one trainer fit); 'sweep' names the whole experiment, the trainer grid and the lifecycle sweep; 'agentic lifecycle' for a three-round episode is non-standard, making sentences ambiguous about which level is meant.
 - **Proposed fix:** Define and use 'experiment', 'episode'/'agent run', and 'trainer fit' consistently; replace 'the sweep' with 'the experiment' when the whole is meant.
 
-### F28 (minor, open)
+### F28 (minor, fixed)
 
 - **Location:** Held-out error: abstract l.84-86, l.101; results.tex l.235-237, l.259-262; experimental_setup.tex l.69-75, l.140-160; paper.tex l.671-674
 - **Finding:** The difficulty proxy is called 'held-out error' throughout, but the evaluation genes are chosen using the held-out cells and from round 1 every agent is shown the previous round's held-out MSD and adjusts on it, so the final-round MSD is not held out from the AGENTS. 'Held-out' understates the leakage the central caveat depends on.

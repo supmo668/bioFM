@@ -602,7 +602,9 @@ findings:
     depends on.
   proposed_fix: Call it 'test-perturbation error' and state once that agents see this error from round 1, so 'held-out'
     means held out from the trained model, not from the agents.
-  status: open
+  status: fixed
+  change_ids:
+  - CH28
   needs_new_experiment_or_locked_change: false
   verdict: partly
   verifier_note: The feedback is real and confirmed (experimental_setup.tex l.143-160; results.tex l.259-263) and

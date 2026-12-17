@@ -252,3 +252,11 @@ changes:
   before: run = the whole execution, an agent episode or a trainer fit; sweep = the experiment or a grid
   after: 'Terms paragraph: experiment, trainer sweep, trainer fit, lifecycle sweep, run (one agent episode); whole-execution
     uses read ''experiment'''
+- id: CH28
+  finding: F28
+  location: experimental_setup.tex subsec:eval, new paragraph 'What held-out means'
+  files:
+  - paper/sections/experimental_setup.tex
+  commit: 37aea11ac6108e0b724c9e84359a52d6aff9ad33
+  before: held-out error used with no statement that the agents see it
+  after: held-out defined once as held out from the trained model only; the agents see the error from round 1
