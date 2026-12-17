@@ -53,11 +53,11 @@ Switch this block to Preview to see the diagram.
 | 2 | Every citation is real and read. Measured by: 100% of bibliography entries carry a DOI that already appears in a tracked, ratified evidence file; 0 new sources | [R2](../PVR.md#r2-citations-already-in-evidence) | [CI run 49721311577](https://github.com/supmo668/bioFM/actions/runs/49721311577) | met |
 | 3 | Nothing unratified reads as ratified. Measured by: 0 unlabelled occurrences of unratified material | [R3](../PVR.md#r3-forbidden-content), [R4](../PVR.md#r4-ratification-labels) | [CI run 49721311577](https://github.com/supmo668/bioFM/actions/runs/49721311577) | met |
 | 4 | The bundle is submittable. Measured by: the arXiv packaging job is green and emits a bundle with a `.bbl` and the metadata file | [R8](../PVR.md#r8-submission-bundle) | [CI run 49721311615](https://github.com/supmo668/bioFM/actions/runs/49721311615) | met |
-| 5 | A reviewer can evaluate it without the repository. Measured by: one HACP review page, a deck and the figures | [R7](../PVR.md#r7-stated-limits) | [this page, the deck and the figures](https://paperclip.syntropyhealth.bio/HACA/issues/HACA-158#document-proof-of-work) | met |
+| 5 | A reviewer can evaluate it without the repository. Measured by: one HACP review page, a deck and the figures | [R7](../PVR.md#r7-stated-limits) | [this page, with the deck and the figures beside it](https://github.com/supmo668/bioFM/blob/main/workstreams/lung-on-chipsim-preprint/review/delivery.md) | met |
 
 Both runs are on the trunk at `ca63948`, the commit the PDF above was built from. Run 49721311577
 ran the paper check (`paper check: PASS`) and the test suite (1018 passed, 6 skipped). Run
-49721311615 built the PDF and the arXiv bundle and failed on no line wider than the margin.
+49721311615 built the PDF and the arXiv bundle, and its check for lines wider than the margin passed.
 
 ## Evidence
 
@@ -74,7 +74,7 @@ Source: [the paper's claims file](../../../projects/lung-on-chipsim/paper/data/c
 
 <!-- infographic: workstreams/lung-on-chipsim-preprint/review/figures/evidence-bars.ig -->
 ![Roster rows by the evidence bar their own citation reaches](evidence-bars.svg)
-Source: [the paper's claims file](../../../projects/lung-on-chipsim/paper/data/claims.json), derived from the tracked roster and the re-audit ledger
+Source: the 6 and the 2 are in [the paper's claims file](../../../projects/lung-on-chipsim/paper/data/claims.json). The 18 is in [the re-audit ledger](../../lung-on-chipsim/findings-staging/2026-11-02-roster-26-reaudit.md), whose per-row verdicts are unratified; it equals 26 − 6 − 2
 
 | Evidence bar the row's own citation reaches | Roster rows |
 |---|---|

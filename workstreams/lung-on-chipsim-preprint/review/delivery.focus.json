@@ -61,7 +61,7 @@
       "text": "The bundle is submittable. Measured by: the arXiv packaging job is green and emits a bundle with a `.bbl` and the metadata file"
     },
     {
-      "evidence": "https://paperclip.syntropyhealth.bio/HACA/issues/HACA-158#document-proof-of-work",
+      "evidence": "https://github.com/supmo668/bioFM/blob/main/workstreams/lung-on-chipsim-preprint/review/delivery.md",
       "n": 5,
       "requirements": [
         "R7"
@@ -71,7 +71,7 @@
     }
   ],
   "decisions": [],
-  "inputsSha": "9ad486e72a84c9bde2456b1623c73ce5cfe525cae3f72ef6757a2629561682bf",
+  "inputsSha": "d6a94f96539ac1e410aef61ed8697e29e96fd090e1612fa4350f39176fbe5bbf",
   "linked": {
     "decisions": [],
     "requirements": [
