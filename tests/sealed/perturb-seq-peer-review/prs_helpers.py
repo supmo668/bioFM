@@ -78,8 +78,15 @@ UNLOCKED_FILES = [
     "paper/references.bib",
     "paper/README.md",
     "paper/SUBMISSION.md",
-    "tests/test_fill_v060_exploratory.py",
 ]
+# AND.md T2.2: the two reproduction tests are pytest files (C9 counts their `assert` statements per test
+# function), so the fixture holds them as Python, never as placeholder text. A change to them is a
+# T2.2/T2.3 matter (a change_list entry, no fewer asserts), not the lock check's: they are not in
+# UNLOCKED_FILES, whose edits the lock check must pass with no change_list.yaml present.
+REPRO_TESTS = {
+    "tests/test_fill_v060_numbers.py": "def test_numbers():\n    assert 1 == 1\n    assert 2 == 2\n",
+    "tests/test_fill_v060_exploratory.py": "def test_exploratory():\n    assert 'a' == 'a'\n",
+}
 
 APPROVALS_HEADER = """# Approval log — perturb-seq-peer-review
 
@@ -253,10 +260,8 @@ def _build_repo(tmp_path: Path) -> FixtureRepo:
     repo = FixtureRepo(root)
     for rel in LOCKED_FILES + UNLOCKED_FILES:
         repo.write_project(rel, f"% fixture content of {rel} at v0.6.3\n")
-    repo.write_project(
-        "tests/test_fill_v060_numbers.py",
-        "def test_numbers():\n    assert 1 == 1\n    assert 2 == 2\n",
-    )
+    for rel, text in REPRO_TESTS.items():
+        repo.write_project(rel, text)
     repo.write(APPROVALS_REL, approvals_text())
     repo.commit("fixture: manuscript 0.6.3")
     git(root, "tag", "-a", "v0.6.3", "-m", "v0.6.3")
