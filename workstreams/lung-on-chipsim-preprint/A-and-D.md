@@ -252,6 +252,19 @@ could plant a forged pass).
   before CONA-171 moved it); `main` must still report
   `PLAN 171`. Out of order, the referee fails closed (`RESULT fail referee-setup` or no output),
   never open.
+- **Landing order (CONA-171).** Step 1 (DevOps, trunk PR) sets `tests.sealed_dir: tests/sealed`,
+  points the runner's `sealed_rel` and the configured command at
+  `tests/sealed/lung-on-chipsim-preprint/` and moves `sealed-dir-guard` to the new root. Step 2
+  (Test Author) copies the suite, its conftest and `_referee/` to that directory on
+  `test/lung-on-chipsim-preprint-sealed`. The sealed branch merges step 1 first, so `tools/git-push`
+  reads the new root from the pushing checkout; a copy pushed before that merge is checked against
+  the old root and refused. Step 3 (DevOps) runs the referee from step 1 and from `main` against
+  step 2's head; the two outputs must be identical. Step 4: the CTO lands step 1 and step 2 in one
+  run, and checks that step 2's diff over step 1 stays in `tests/sealed/lung-on-chipsim-preprint/`.
+  Between the two landings the configured command finds no runner at the new path and prints
+  nothing, which the referee refuses (closed, never open). Step 5 (a trunk PR, cut only once step 1
+  is on `main`; before that the old directory is still the sealed dir and the guard refuses the
+  delete) removes the stale copy at `projects/lung-on-chipsim/tests/sealed/`.
 - The module loop's `pytest -q` does not collect `tests/sealed` (`norecursedirs` in
   `pyproject.toml`); the referee passes the directory explicitly, which pytest still collects.
 - **Probe, 2026-11-30** (throwaway module, not the sealed tree): four tests across pass, fail,
