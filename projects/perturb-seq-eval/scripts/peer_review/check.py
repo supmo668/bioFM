@@ -87,8 +87,11 @@ def parse_date(value: Any) -> dt.date | None:
 
 
 def parse_datetime(value: Any) -> dt.datetime | None:
+    """A UTC time. A date with no time is midnight UTC whether it is quoted or not (CR2)."""
     if isinstance(value, dt.datetime):
         return value if value.tzinfo else value.replace(tzinfo=dt.timezone.utc)
+    if isinstance(value, dt.date):
+        return dt.datetime(value.year, value.month, value.day, tzinfo=dt.timezone.utc)
     if isinstance(value, str):
         try:
             v = dt.datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
@@ -285,9 +288,12 @@ def _not_read_fields(value: Any, path: str = "") -> list[str]:
     return []
 
 
-def _venue_errors(ctx: Ctx, v: dict, where: str) -> list[str]:
-    """Why a shortlist venue does not count (T3.1) or may not be shortlisted (T3.2, T3.5, T3.6)."""
+def _venue_errors(ctx: Ctx, v: dict, where: str) -> tuple[list[str], list[str]]:
+    """(why a shortlist venue does not count (T3.1), why it may not be shortlisted at all (T3.2,
+    T3.5, T3.6)). A venue that does not count is a failure only when fewer than five count or
+    when it is the chosen venue; one that may not be shortlisted always is."""
     errs = [f"{where}: {f} is empty" for f in VENUE_FIELDS if not filled(v.get(f))]
+    barred: list[str] = []
     domains = v.get("domains")
     if not isinstance(domains, list) or not all(isinstance(d, str) and d for d in domains):
         errs.append(f"{where}: domains must be a list of hosts")
@@ -301,25 +307,25 @@ def _venue_errors(ctx: Ctx, v: dict, where: str) -> list[str]:
             f"{where}: anonymised_copy_with_public_version must be allows, forbids, not read or n/a"
         )
     if v.get("blind") == "double" and anon != "allows":
-        errs.append(
+        barred.append(
             f"{where}: double-blind venue needs anonymised_copy_with_public_version: allows "
             f"(is {anon!r}); exclude it with that reason (T3.5)"
         )
     if v.get("prior_publication") != "allows":
-        errs.append(
+        barred.append(
             f"{where}: prior_publication is {v.get('prior_publication')!r}; a shortlist venue "
             "needs allows, otherwise exclude it with that reason (T3.6)"
         )
     if https_host(v.get("prior_publication_source")) is None:
-        errs.append(f"{where}: prior_publication_source must be an https URL (T3.6)")
+        barred.append(f"{where}: prior_publication_source must be an https URL (T3.6)")
     if filled(v.get("predatory_signals")):
-        errs.append(
+        barred.append(
             f"{where}: predatory signals {v['predatory_signals']}; move it to excluded (T3.2)"
         )
     proof = v.get("proof") if isinstance(v.get("proof"), dict) else {}
     for kind in ("peer_review", "editorial_board"):
         errs += check_capture(ctx, proof.get(kind), f"{where}: proof.{kind}", domains)
-    return errs
+    return errs, barred
 
 
 def check_venues(ctx: Ctx) -> list[str]:
@@ -334,6 +340,7 @@ def check_venues(ctx: Ctx) -> list[str]:
         return ["venues.yaml: shortlist and excluded must be lists"]
 
     by_slug: dict[str, dict] = {}
+    uncounted: dict[str, list[str]] = {}  # slug -> why it does not count (T3.1)
     counting = 0
     for i, v in enumerate(shortlist):
         if not isinstance(v, dict):
@@ -343,10 +350,12 @@ def check_venues(ctx: Ctx) -> list[str]:
         if v.get("slug") in by_slug:
             errs.append(f"{where}: duplicate slug")
         by_slug[str(v.get("slug"))] = v
-        verrs = _venue_errors(ctx, v, where)
-        errs += verrs
-        counting += not verrs
+        not_counted, barred = _venue_errors(ctx, v, where)
+        errs += barred
+        uncounted[str(v.get("slug"))] = not_counted
+        counting += not (not_counted or barred)
     if counting < MIN_SHORTLIST:
+        errs += [e for es in uncounted.values() for e in es]
         errs.append(
             f"venues.yaml: {counting} shortlist venues count; at least {MIN_SHORTLIST} needed (T3.1)"
         )
@@ -386,6 +395,11 @@ def check_venues(ctx: Ctx) -> list[str]:
                 )
             if parse_date(chosen.get("date")) is None:
                 errs.append("venues.yaml: chosen date must be YYYY-MM-DD")
+            if counting >= MIN_SHORTLIST and uncounted.get(str(chosen.get("slug"))):
+                errs += uncounted[str(chosen.get("slug"))]
+                errs.append(
+                    f"venues.yaml: chosen venue {chosen.get('slug')} does not count (T3.1, T3.4)"
+                )
             for f in _not_read_fields(chosen_venue or {}):
                 errs.append(
                     f"venues.yaml: chosen venue {chosen.get('slug')} has {f}: not read (T3.4b)"
@@ -775,10 +789,14 @@ def check_citations(ctx: Ctx) -> list[str]:
 
     # One entry per tracked paper for each month from FIRST_MONTH through the delivery month,
     # the month check.py runs in (T8.2, CR4).
+    # An entry after the delivery month is named; it does not stretch the range.
     for paper, months in months_by_paper.items():
-        end = max([delivery, *months])
+        for later in sorted(x for x in months if x > delivery):
+            errs.append(
+                f"{W}: {paper} has an entry for {later}, after the delivery month {delivery} (T8.2)"
+            )
         m = FIRST_MONTH
-        while m <= end:
+        while m <= delivery:
             if m not in months:
                 errs.append(f"{W}: {paper} has no entry for {m} (T8.2)")
             m = _month_add(m, 1)

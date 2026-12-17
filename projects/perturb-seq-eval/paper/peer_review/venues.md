@@ -87,4 +87,5 @@
 | Registered Report tracks (PLOS ONE RR, RSOS RR) | Format mismatch (F3): Stage-1 review precedes results, and this study's results already exist. |
 
 Recommended by the author: none.
-Chosen: {'slug': 'tmlr', 'approvals_row': 14, 'date': datetime.date(2026, 12, 17)}.
+Chosen: Transactions on Machine Learning Research (TMLR) (`tmlr`), approvals row 14, 2026-12-17.
+Archive timing: after.
