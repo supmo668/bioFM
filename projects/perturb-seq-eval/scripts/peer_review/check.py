@@ -447,7 +447,12 @@ PAPER_DOIS = (
     *(f"{FIGSHARE_DOI}.v{i}" for i in range(1, 10)),
 )
 LATER_STATE_RE = re.compile(r"^publish\.state\.v(\d+)\.json$")
-PAPER_TITLE = "Does Multi-Agent Confidence Predict Task Difficulty"
+# CR11: the paper's title is the `title` in CITATION.cff; this is its value at 0.6.3, used only when
+# the project has no CITATION.cff or its CITATION.cff has no title.
+PAPER_TITLE = (
+    "Does Multi-Agent Confidence Predict Task Difficulty, or Only React to It? "
+    "A Pre-registered Test on Perturb-seq"
+)
 
 
 def _state_dois(doc: Any) -> set[str]:
@@ -485,16 +490,51 @@ def paper_dois(project: Path) -> set[str]:
     return dois
 
 
-def check_manuscript_subject(ctx: Ctx, doc: Any, where: str) -> list[str]:
-    """T6.2: the file's subject is the Perturb-seq manuscript (by title or one of its DOIs)."""
-    m = doc.get("manuscript") if isinstance(doc, dict) else None
+def _norm(text: Any) -> str:
+    return " ".join(str(text).split())
+
+
+def paper_title(project: Path) -> str:
+    """CR11: the paper's title, the `title` in CITATION.cff (whitespace folded); PAPER_TITLE when
+    the project has none."""
+    cff = project / "CITATION.cff"
+    if cff.is_file():
+        doc = yaml.safe_load(cff.read_text())
+        if isinstance(doc, dict) and filled(doc.get("title")):
+            return _norm(doc["title"])
+    return PAPER_TITLE
+
+
+def names_the_paper_title(project: Path, title: Any) -> bool:
+    return _norm(title).startswith(paper_title(project))
+
+
+def check_manuscript_subject(ctx: Ctx, doc: Any, where: str, required: bool = True) -> list[str]:
+    """T6.2 / CR11: a `manuscript` block names the paper when it gives a `doi`, a `title` or both,
+    and each one given matches: the `doi` is in CR8 and the `title` starts with the paper's title.
+    A block with neither fails. With `required=False` a file may have no `manuscript` key at all;
+    a key that is present, even empty, is a block and is checked."""
+    present = isinstance(doc, dict) and "manuscript" in doc
+    if not present:
+        return [] if not required else [f"{where}: manuscript block missing"]
+    m = doc["manuscript"]
+    if m is None:
+        m = {}  # `manuscript:` with no value: a block with neither a doi nor a title
     if not isinstance(m, dict):
         return [f"{where}: manuscript block missing"]
-    doi = str(m.get("doi", "")).strip().lower()
-    title = str(m.get("title", ""))
-    if doi in paper_dois(ctx.project) or title.startswith(PAPER_TITLE):
-        return []
-    return [f"{where}: manuscript {doi or title!r} is not the Perturb-seq paper (R6)"]
+    errs: list[str] = []
+    has_doi, has_title = filled(m.get("doi")), filled(m.get("title"))
+    if not (has_doi or has_title):
+        errs.append(f"{where}: manuscript block gives neither a doi nor a title (R6)")
+    if has_doi:
+        doi = str(m["doi"]).strip()
+        if doi.lower() not in paper_dois(ctx.project):
+            errs.append(f"{where}: manuscript doi {doi} is not a Perturb-seq DOI (R6)")
+    if has_title and not names_the_paper_title(ctx.project, m["title"]):
+        errs.append(
+            f"{where}: manuscript title {_norm(m['title'])!r} is not the Perturb-seq paper (R6)"
+        )
+    return errs
 
 
 def check_review(ctx: Ctx) -> list[str]:
@@ -766,31 +806,81 @@ def check_caltech(ctx: Ctx) -> list[str]:
             r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|\b[0-9a-f]{8}\b", " ".join(row)
         ):
             errs.append(f"caltech: approvals row {CALTECH_ROW} names no card id (T6.1)")
-    known = paper_dois(ctx.project)
-    cit = ctx.pr_dir / "citations.yaml"
-    if cit.is_file():
-        doc, yerrs = load_yaml(cit)
-        errs += yerrs
-        tracked = (doc or {}).get("tracked") or [] if isinstance(doc, dict) else []
-        if len(tracked) > 1:
-            names = ", ".join(str(t.get("key")) for t in tracked if isinstance(t, dict))
-            errs.append(
-                f"caltech: citations.yaml tracks {len(tracked)} papers ({names}); only the Perturb-seq paper (T6.2)"
-            )
-        for t in tracked:
-            for d in (t.get("dois") or []) if isinstance(t, dict) else []:
-                if str(d).strip().lower() not in known:
-                    errs.append(
-                        f"caltech: citations.yaml tracks DOI {d}, not a Perturb-seq DOI (T6.2)"
-                    )
-    for name in ("review_report.yaml", "change_list.yaml"):
+    errs += _caltech_citations(ctx)
+    subject_files = [
+        ("review_report.yaml", True),
+        ("change_list.yaml", False),
+        ("preprint.yaml", False),  # its own doi and url are the preprint's, not checked (CR11)
+        *(
+            (str(f.relative_to(ctx.pr_dir)), False)
+            for f in sorted(ctx.pr_dir.glob("package/*/receipt.yaml"))
+        ),
+    ]
+    for name, required in subject_files:
         f = ctx.pr_dir / name
         if not f.is_file():
             continue
         doc, yerrs = load_yaml(f)
-        errs += yerrs
-        if name == "review_report.yaml" or (isinstance(doc, dict) and "manuscript" in doc):
-            errs += [f"caltech: {e}" for e in check_manuscript_subject(ctx, doc, name)]
+        if yerrs:  # load_yaml names only the file's base name; a package receipt needs its slug
+            errs += [
+                f"caltech: {name}: not valid YAML" if "/" in name else f"caltech: {e}"
+                for e in yerrs
+            ]
+        else:
+            errs += [f"caltech: {e}" for e in check_manuscript_subject(ctx, doc, name, required)]
+    return errs
+
+
+def _caltech_citations(ctx: Ctx) -> list[str]:
+    """CR11: citations.yaml tracks exactly one paper, the Perturb-seq paper (its title, CR8 DOIs),
+    and every entry is that paper's."""
+    cit = ctx.pr_dir / "citations.yaml"
+    if not cit.is_file():
+        return []
+    W = "caltech: citations.yaml"
+    doc, yerrs = load_yaml(cit)
+    if yerrs:
+        return [f"caltech: {e}" for e in yerrs]
+    if not isinstance(doc, dict):
+        return [f"{W}: top level must be a mapping (T6.2)"]
+    errs: list[str] = []
+    tracked = doc.get("tracked")
+    tracked = tracked if isinstance(tracked, list) else []
+    if len(tracked) != 1:
+        names = ", ".join(str(t.get("key")) for t in tracked if isinstance(t, dict)) or "none"
+        errs.append(
+            f"{W} tracks {len(tracked)} papers ({names}); exactly one, the Perturb-seq paper (T6.2)"
+        )
+    known = paper_dois(ctx.project)
+    for t in tracked:
+        if not isinstance(t, dict):
+            errs.append(f"{W}: a tracked paper is not a mapping (T6.2)")
+            continue
+        if not names_the_paper_title(ctx.project, t.get("title") or ""):
+            errs.append(
+                f"{W}: tracked {t.get('key')} title {_norm(t.get('title') or '')!r} is not the Perturb-seq paper (T6.2)"
+            )
+        dois = t.get("dois")
+        if dois is not None and not isinstance(dois, list):
+            errs.append(f"{W}: tracked {t.get('key')} dois must be a list (T6.2)")
+            dois = []
+        for d in dois or []:
+            if str(d).strip().lower() not in known:
+                errs.append(f"{W} tracks DOI {d}, not a Perturb-seq DOI (T6.2)")
+    entries = doc.get("entries")
+    if entries is not None and not isinstance(entries, list):
+        errs.append(f"{W}: entries must be a list (T6.2)")
+        entries = []
+    if len(tracked) == 1 and isinstance(tracked[0], dict):
+        key = tracked[0].get("key")
+        if not filled(key):
+            errs.append(f"{W}: the tracked paper has no key, so no entry can be its (T6.2)")
+        for i, e in enumerate(entries or []):
+            paper = e.get("paper") if isinstance(e, dict) else None
+            if paper != key:
+                errs.append(
+                    f"{W}: entries[{i}] is for {paper!r}, not the tracked paper {key!r} (T6.2)"
+                )
     return errs
 
 
