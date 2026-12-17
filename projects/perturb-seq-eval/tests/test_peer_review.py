@@ -943,3 +943,313 @@ def test_collect_drops_citations_by_the_papers_own_records(monkeypatch, cit_file
     )
     s = yaml.safe_load(cit_file.read_text())["entries"][0]["sources"][0]
     assert s["count"] == 1
+
+
+# ---------------------------------------------------------------- quality-gate findings (pr-prep)
+
+
+def test_q01_collect_counts_one_work_once_across_its_dois(monkeypatch, cit_file):
+    """OpenAlex maps every DOI of the paper to one work: one citation must count once."""
+    _fake_sources(
+        monkeypatch, openalex=lambda doi, session: (1, "https://api.openalex.org/x", "W1")
+    )
+    citations.main(
+        ["collect", "--month", "2026-12", "--file", str(cit_file), "--now", "2026-12-31T23:00:00Z"],
+        out=lambda s: None,
+    )
+    s = yaml.safe_load(cit_file.read_text())["entries"][0]["sources"][0]
+    assert s["count"] == 1
+
+
+def test_q01_datacite_counts_the_union_of_citing_records(monkeypatch, cit_file):
+    def dc(doi, session):
+        return 2, "https://api.datacite.org/x", ["10.1234/a", "10.1234/b"]
+
+    _fake_sources(monkeypatch, datacite=dc)
+    citations.main(
+        ["collect", "--month", "2026-12", "--file", str(cit_file), "--now", "2026-12-31T23:00:00Z"],
+        out=lambda s: None,
+    )
+    assert yaml.safe_load(cit_file.read_text())["entries"][0]["sources"][0]["count"] == 2
+
+
+def test_q02_collect_keeps_the_files_comments(monkeypatch, cit_file):
+    cit_file.write_text(
+        "# header comment\n"
+        + cit_file.read_text().replace(
+            "- 10.5281/zenodo.19716140", "- 10.5281/zenodo.19716140  # concept"
+        )
+    )
+    _fake_sources(monkeypatch)
+    citations.main(
+        ["collect", "--month", "2026-12", "--file", str(cit_file), "--now", "2026-12-31T23:00:00Z"],
+        out=lambda s: None,
+    )
+    text = cit_file.read_text()
+    assert "# header comment" in text and "# concept" in text
+    assert yaml.safe_load(text)["entries"][0]["month"] == "2026-12"
+
+
+@pytest.mark.parametrize(
+    "args", [["--month", "2026-13"], ["--month", "2026-12", "--now", "banana"]]
+)
+def test_q03_collect_refuses_a_bad_month_or_time(monkeypatch, cit_file, args):
+    _fake_sources(monkeypatch)
+    before = cit_file.read_text()
+    assert citations.main(["collect", "--file", str(cit_file), *args], out=lambda s: None) == 2
+    assert cit_file.read_text() == before
+
+
+def test_q03_collect_a_paper_without_dois_does_not_crash(monkeypatch, tmp_path):
+    f = tmp_path / "c.yaml"
+    write_yaml(f, {"tracked": [{"key": "p", "title": "t", "dois": []}], "entries": []})
+    _fake_sources(monkeypatch, openalex=lambda doi, session: (1, "https://x.org", "W"))
+    assert (
+        citations.main(
+            ["collect", "--month", "2026-12", "--file", str(f), "--dry-run"], out=lambda s: None
+        )
+        == 0
+    )
+
+
+def test_q04_render_venues_with_an_unread_proof(repo):
+    d = venues_doc(repo)
+    d["shortlist"][0]["proof"] = "not read"
+    assert "proof: not read" in render.render_venues(d)
+
+
+@pytest.mark.parametrize(
+    "made_at,ok",
+    [
+        ("2026-12-31T08:00:00+09:00", False),
+        ("2027-01-01T00:30:00+01:00", True),
+        ("2026-12-31T23:00:00Z", True),
+    ],
+)
+def test_q05_made_at_is_compared_in_utc(repo, made_at, ok):
+    code, lines = run_cit(repo, citations_doc([entry("2026-12", made_at)]), today="2027-01-01")
+    assert (code == 0) is ok, lines
+
+
+def test_q05_unquoted_yaml_datetime_is_accepted(repo):
+    f = pr(repo) / "citations.yaml"
+    write_yaml(f, citations_doc([entry("2026-12", "PLACEHOLDER")]))
+    f.write_text(
+        f.read_text()
+        .replace("PLACEHOLDER", "2026-12-31T23:00:00Z")
+        .replace("'2026-12-31T23:00:00Z'", "2026-12-31T23:00:00Z")
+    )
+    code, lines = run(repo, "citations", today="2027-01-01")
+    assert code == 0, lines
+
+
+def test_q06_fixed_finding_needs_a_change_that_names_it(repo):
+    d = report()
+    d["findings"][0].update(status="fixed", change_ids=["CH01"])
+    changes = {
+        "base": "v0.6.3",
+        "changes": [
+            {
+                "id": "CH01",
+                "finding": "F02",
+                "location": "x",
+                "files": ["paper/paper.tex"],
+                "commit": "abc1234",
+            }
+        ],
+    }
+    code, lines = run_review(repo, d, changes)
+    assert code == 1 and any("F01" in ln and "CH01" in ln for ln in lines), lines
+
+
+def test_q07_sections_must_be_a_list(repo):
+    d = report(sections=" ".join(SECTIONS))
+    code, lines = run_review(repo, d)
+    assert code == 1 and any("sections" in ln for ln in lines), lines
+
+
+def test_q07_none_found_true_per_section_is_accepted(repo):
+    d = report()
+    d["findings"] = [f for f in d["findings"] if f["section"] != "references"]
+    d["sections"] = [
+        s if s != "references" else {"name": "references", "none_found": True} for s in SECTIONS
+    ]
+    code, lines = run_review(repo, d)
+    assert code == 0, lines
+
+
+@pytest.mark.parametrize("value", [True, "references", 3])
+def test_q07_top_level_none_found_must_be_a_list_of_sections(repo, value):
+    d = report(none_found=value)
+    code, lines = run_review(repo, d)
+    assert code == 1 and any("none_found" in ln for ln in lines), lines
+
+
+def test_q07_none_found_contradicted_by_a_finding_fails(repo):
+    d = report(none_found=["references"])
+    code, lines = run_review(repo, d)
+    assert code == 1 and any("none_found" in ln and "references" in ln for ln in lines), lines
+
+
+def test_q07_render_says_none_found_only_when_set():
+    d = report()
+    d["findings"] = d["findings"][:4]
+    assert "No finding (none_found)." not in render.render_review(d)
+    d["none_found"] = ["language"]
+    assert "No finding (none_found)." in render.render_review(d)
+
+
+def test_q08_no_months_required_after_the_delivery_month(repo):
+    d = citations_doc(
+        [
+            entry("2026-12", "2026-12-31T10:00:00Z"),
+            entry("2027-01", "2027-01-20T10:00:00Z", partial=True),
+        ],
+        delivery_month="2027-01",
+    )
+    code, lines = run_cit(repo, d, today="2027-03-05")
+    assert code == 0, lines
+
+
+MALFORMED = [
+    ("venues.yaml", {"shortlist": [], "excluded": [{"name": ["x"], "reason": "r"}]}),
+    ("venues.yaml", {"shortlist": [{"slug": ["a"]}], "excluded": []}),
+    ("venues.yaml", {"shortlist": [], "excluded": [], "recommended_by_author": 5}),
+    ("venues.yaml", {"shortlist": [], "excluded": [], "recommended_by_author": [{"a": 1}]}),
+    ("venues.yaml", {"shortlist": [], "excluded": [], "history": 3}),
+    (
+        "venues.yaml",
+        {
+            "shortlist": [],
+            "excluded": [],
+            "chosen": {"slug": "x", "approvals_row": [1], "date": "2026-12-20"},
+        },
+    ),
+    ("review_report.yaml", {"manuscript": MANUSCRIPT, "sections": SECTIONS, "findings": 3}),
+    ("citations.yaml", {"tracked": [{"key": ["a"], "title": "t", "dois": ["x"]}], "entries": []}),
+    ("citations.yaml", {"tracked": 5, "entries": []}),
+]
+
+
+@pytest.mark.parametrize("name,doc", MALFORMED)
+def test_q09_malformed_input_is_a_violation_not_a_crash(repo, name, doc):
+    write_yaml(pr(repo) / name, doc)
+    code, lines = run(repo, "all")
+    assert code == 1 and lines
+
+
+def test_q09_reproduction_test_with_a_syntax_error_is_a_lock_violation(repo):
+    (repo / PROJ / "tests/test_fill_v060_numbers.py").write_text("def test_a(:\n")
+    code, lines = run(repo, "lock")
+    assert code == 1 and any("test_fill_v060_numbers.py" in ln for ln in lines), lines
+
+
+def test_q10_userinfo_in_a_capture_url_is_not_the_venues_host(repo):
+    d = venues_doc(repo)
+    d["shortlist"][3]["proof"]["editorial_board"]["url"] = (
+        "https://v3.example.org:x@evil.example/page"
+    )
+    code, lines = run_venues(repo, d)
+    assert code == 1 and any("v3" in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize("cap", ["/etc/hostname", "../../../../../../etc/hostname"])
+def test_q11_scholar_capture_must_stay_in_the_peer_review_dir(repo, cap):
+    e = entry("2026-12", "2026-12-31T10:00:00Z")
+    e["sources"].append(source("google_scholar", 2, capture_file=cap))
+    code, lines = run_cit(repo, citations_doc([e]), today="2027-01-01")
+    assert code == 1 and any("google_scholar" in ln and "capture_file" in ln for ln in lines), lines
+
+
+def test_q12_chosen_stopped_must_be_the_k1_card(repo):
+    bad = {"stopped": {"card": "K4", "raised": "2026-12-01", "since": "2026-12-15"}}
+    code, lines = run_venues(repo, venues_doc(repo, chosen=bad))
+    assert code == 1 and any("K4" in ln for ln in lines), lines
+
+
+def test_q12_blocking_finding_stopped_must_be_the_k2_card(repo):
+    d = report()
+    d["findings"][0].update(
+        severity="blocking",
+        status="not_changed",
+        reason="r",
+        stopped={"card": "K1", "raised": "2027-01-01", "since": "2027-01-15"},
+    )
+    code, lines = run_review(repo, d)
+    assert code == 1 and any("K1" in ln for ln in lines), lines
+
+
+def test_q13_history_row_needs_a_venue(repo):
+    d = venues_doc(repo, history=[{"date": "2026-12-01", "reason": "desk reject"}])
+    code, lines = run_venues(repo, d)
+    assert code == 1 and any("history" in ln for ln in lines), lines
+
+
+def test_q14_approvals_row_must_be_an_integer(repo):
+    d = venues_doc(repo, chosen={"slug": "v1", "approvals_row": True, "date": "2026-12-20"})
+    code, lines = run_venues(repo, d)
+    assert code == 1 and any("approvals_row" in ln for ln in lines), lines
+
+
+def test_q29_venue_capture_outside_the_peer_review_dir_fails(repo, tmp_path):
+    outside = tmp_path / "outside.html"
+    outside.write_text("x")
+    d = venues_doc(repo)
+    rel = "../../../../../" + outside.relative_to(tmp_path).as_posix()
+    assert (pr(repo) / rel).resolve() == outside.resolve()
+    d["shortlist"][0]["proof"]["peer_review"].update(
+        file=rel, sha256=hashlib.sha256(b"x").hexdigest()
+    )
+    code, lines = run_venues(repo, d)
+    assert code == 1 and any(
+        "proof.peer_review" in ln and "not found under" in ln for ln in lines
+    ), lines
+
+
+def test_q30_k5_stopped_alone_is_refused(repo):
+    e = entry("2026-12", "2026-12-31T10:00:00Z")
+    e["sources"].append(
+        {
+            "source": "google_scholar",
+            "count": "not read",
+            "verify_url": "https://scholar.google.com/x",
+            "stopped": {"card": "K5", "raised": "2026-12-01", "since": "2026-12-20"},
+        }
+    )
+    code, lines = run_cit(repo, citations_doc([e]), today="2027-01-01")
+    assert code == 1 and lines == [ln for ln in lines if "K5" in ln] and lines, lines
+
+
+def test_q31_duplicate_finding_id_is_reported_as_such(repo):
+    d = report()
+    d["findings"].append(finding(1, "statistics"))
+    code, lines = run_review(repo, d)
+    assert code == 1 and any("F01" in ln and "duplicate id" in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize("card,since", [("K2", "2027-01-10"), ("K5", "2027-01-20")])
+def test_q32_blocking_not_changed_with_an_invalid_stopped_fails(repo, card, since):
+    d = report()
+    d["findings"][0].update(
+        severity="blocking",
+        status="not_changed",
+        reason="r",
+        stopped={"card": card, "raised": "2027-01-01", "since": since},
+    )
+    code, lines = run_review(repo, d)
+    assert code == 1 and any(ln.startswith("review_report.yaml: F01") for ln in lines), lines
+
+
+def test_q33_two_tracked_papers_fail_even_with_perturb_seq_dois(repo):
+    d = citations_doc()
+    d["tracked"].append({"key": "caltech", "title": "x", "dois": [PAPER_DOIS[0]]})
+    write_yaml(pr(repo) / "citations.yaml", d)
+    code, lines = run(repo, "caltech")
+    assert code == 1 and any("tracks 2 papers" in ln for ln in lines), lines
+
+
+def test_q34_deleted_reproduction_test_fails_the_lock(repo):
+    _git(repo, "rm", "-q", f"{PROJ}/tests/test_fill_v060_numbers.py")
+    _git(repo, "commit", "-qm", "rm")
+    code, lines = run(repo, "lock")
+    assert code == 1 and any("deleted (reproduction test)" in ln for ln in lines), lines
