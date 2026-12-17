@@ -179,8 +179,9 @@ could plant a forged pass).
 - `tools/referee` runs it from the repository root. The runner stages the sealed suite (without
   its `_referee/`), the shared conftest `_referee/tests_conftest.py` and the result plugin
   `_referee/referee_plugin.py`, all from the sealed commit's
-  `tests/sealed/lung-on-chipsim-preprint/`, into `<module>/.referee.XXXXXXXX/` (the plugin under a per-run module name), writes its own
-  `pytest.ini`, and runs `uv run --frozen --no-sync pytest` with `--confcutdir` = the stage,
+  `tests/sealed/lung-on-chipsim-preprint/`, into `<module>/.referee.XXXXXXXX/` (the plugin under a
+  per-run module name), writes its own `pytest.ini`, and runs `uv run --frozen --no-sync pytest`
+  with `--confcutdir` = the stage,
   `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`, and `PYTEST_ADDOPTS` / `PYTEST_PLUGINS` / `PYTHONPATH`
   dropped. The runner first lists what it trusts from the sealed commit (the fixtures, the suite
   without `_referee/`, the two helpers' blob ids), then installs the branch's project
@@ -208,8 +209,9 @@ could plant a forged pass).
   path there is the trunk's copy as of the last re-sync. So the plugin and the shared conftest the
   referee runs live in `tests/sealed/lung-on-chipsim-preprint/_referee/`, copied by the Test Author
   from the reviewed trunk sources `scripts/referee_plugin.py` and `tests/conftest.py`. On `main`,
-  the sealed dir is meant to change only by a merge of a `test/*-sealed` branch: the `sealed-dir-guard` workflow fails any
-  other PR that touches it, and the CTO refuses the same at landing.
+  the sealed dir is meant to change only by a merge of a `test/*-sealed` branch: the
+  `sealed-dir-guard` workflow fails any other PR that touches it, and the CTO refuses the same at
+  landing.
 - **Not closed:**
   - `tools/referee` reads the command line from the refereed checkout's `agency.yaml`
     (AIR-4491), so a branch that edits it bypasses all of the above. `tools/git-push` and the
@@ -261,9 +263,9 @@ could plant a forged pass).
 ## 9. Worklist
 
 `.aiadlc/v2r/register.json`, nine units U-001..U-009, every R1–R9 named in `satisfies`, sealed
-tests under `tests/sealed/lung-on-chipsim-preprint/` (CONA-171; `projects/lung-on-chipsim/tests/sealed/`
-before). Proposed ceilings (PVR A7): `max_drains 2`, `max_attempts 3`, `max_spend_usd 25`,
-`max_wall_clock_s 21600`. The order is in [`PLAN.md`](PLAN.md).
+tests under `tests/sealed/lung-on-chipsim-preprint/` (CONA-171;
+`projects/lung-on-chipsim/tests/sealed/` before). Proposed ceilings (PVR A7): `max_drains 2`,
+`max_attempts 3`, `max_spend_usd 25`, `max_wall_clock_s 21600`. The order is in [`PLAN.md`](PLAN.md).
 
 ## 10. Open questions for the CTO
 
