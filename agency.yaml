@@ -281,6 +281,20 @@ tests:
   # aviary-biosim (#429 G1, 2026-09-26): the separate Aviary-BioSim repo has no agency.yaml and may not get one (it
   # would shadow this file), so its referee command lives here. Runs from the aviary worktree root.
   referee_command_aviary-biosim: "sh paper/scripts/sealed_suite_results.sh"
+  # perturb-seq-eval (CONA-170, 2026-12-17): the perturb-seq-peer-review sealed suite (CONA-169). Same
+  # pattern as lung-on-chipsim (HACA-498, HACA-525): the runner is fetched from the sealed branch and piped
+  # from the sealed dir's _referee/, never read from the branch under test; a failed fetch emits nothing,
+  # which the referee refuses. It prints `PLAN <n>` and one `RESULT pass|fail|skip <category>` per test.
+  # Interpreter: the runner uses $REFEREE_PYTHON, else projects/perturb-seq-eval/.venv/bin/python (it must
+  # import pytest and yaml). A fresh worktree has no .venv, so when neither is set this line points
+  # REFEREE_PYTHON at the main checkout's module venv (the git common dir's parent). The code under test
+  # is still the refereed checkout's (the runner passes it as PEER_REVIEW_REPO).
+  # Sealed dir: the suite sits at repo-root tests/sealed/perturb-seq-peer-review/. The test-seal hook
+  # always guards tests/sealed. tests.sealed_dir on this branch is "tests/sealed", so tools/git-push
+  # allows a Test Author push of test/perturb-seq-peer-review-sealed (cut from this branch). main's value
+  # (projects/lung-on-chipsim/tests/sealed) would refuse it; see CONA-170 for that case.
+  # A diff to this key is a change to the referee (AIR-4491).
+  referee_command_perturb-seq-eval: 'export GIT_NO_REPLACE_OBJECTS=1 && if [ -z "${REFEREE_PYTHON:-}" ] && [ ! -x projects/perturb-seq-eval/.venv/bin/python ]; then REFEREE_PYTHON="$(git rev-parse --path-format=absolute --git-common-dir)/../projects/perturb-seq-eval/.venv/bin/python" && export REFEREE_PYTHON; fi && git fetch -q origin refs/heads/test/perturb-seq-peer-review-sealed && git show FETCH_HEAD:tests/sealed/perturb-seq-peer-review/_referee/sealed_suite_results.sh | sh -s -- FETCH_HEAD'
 
 # ── Review fan-out ──────────────────────────────────────────────────────────
 review:
