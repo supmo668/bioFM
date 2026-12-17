@@ -260,7 +260,7 @@
 - **Finding:** 'A few percent' is vague when the exact figures (2.35%, 4.71%, 5.84%) are given in S7.3; 'mean squared deviation' is a non-standard name for the mean squared error between predicted and observed log-fold-changes and may read as a dispersion statistic.
 - **Proposed fix:** Write 'is 2.4-5.8% depending on the dependence among the components (S7.3)'; use 'mean squared error (MSE)' or gloss it at first use.
 
-### F38 (minor, open)
+### F38 (minor, fixed)
 
 - **Location:** sections/results.tex Table 2 (tab:gates) and text l.19-21 vs paper/PREREGISTRATION.md (H1-H5) and generated_numbers.tex
 - **Finding:** The paper names the hypotheses descriptively ('attainable-error', 'backbone-choice', 'trace-feature ranking', 'cross-dataset transfer') while the released pre-registration names them H1-H5 and uses 'gate' for 'criterion'; no mapping is given, so a reader checking paper against prereg must infer it.

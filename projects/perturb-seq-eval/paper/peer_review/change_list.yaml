@@ -364,3 +364,12 @@ changes:
   commit: 8a92afb72d2e1e392aa55adb6e5bb0f47052069f
   before: a few percent; mean squared deviation (MSD) unglossed
   after: below six percent for every dependence (rates in sec:tdi-real); MSD glossed as a mean squared error
+- id: CH39
+  finding: F38
+  location: results.tex hypothesis names paragraph (sec:results opening)
+  files:
+  - paper/sections/results.tex
+  commit: 50450c3e85dd4570a5bbc27ec60fbb137400bf83
+  before: no mapping between the descriptive names and the pre-registration's H1 to H5 and 'gate'
+  after: the pre-registration numbers the five hypotheses one to five with prefix H, in the order of tab:gates, and calls
+    criteria gates
