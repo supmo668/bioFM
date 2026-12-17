@@ -92,7 +92,13 @@ are large language models from a pinned roster of Anthropic Claude
 models (Haiku 4.5 for the four roles that propose, Sonnet 5.5 for the role that
 validates) whose served model is recorded and asserted per call. A run in which
 any agent step falls back to a rule-based default is invalid, and every run
-records its code revision, configuration, dataset digests and serving models. We find that \resGateSummary. The sweep reaches
+records its code revision, configuration, dataset digests and serving models. On the
+title question we find no evidence that the group's confidence anticipates difficulty:
+the only confidence feature that meets the ranking criterion is a change stated after
+the agents were shown an error, and the fitted composite does not transfer across
+screens. As a tally, \resGateSummary{}; of the four supported, two are feasibility
+checks on an oracle quantity, one checks a design lever, and one is the ranking
+hypothesis, read here as reactive. The sweep reaches
 the pre-registered error on both screens, and the entropy of the Architect's stated
 choices is above the pre-registered minimum. Within each screen, the confidence-change feature $1-\Delta C$, one minus the
 change in the agents' mean confidence across rounds, and the composite that includes
@@ -954,8 +960,12 @@ single-chain allocation. We test whether these signals rank tasks by held-out
 error under five pre-registered criteria on $41$ held-out tasks from two screens
 of the K562 cell line, with
 every run carrying its revision, configuration, dataset digests, task plan,
-label contract and per-step serving model. The test gives this answer:
-\resGateSummary. Within each screen the confidence-change feature $1-\Delta C$, and the
+label contract and per-step serving model. The test gives this answer to the title
+question: we find no evidence that the group's confidence anticipates difficulty; the
+ranking criterion is met only by a change in confidence stated after an error was
+shown, and the fitted composite does not transfer. As a tally, \resGateSummary{}: two
+of the four supported hypotheses are feasibility checks on an oracle quantity and one
+checks a design lever. Within each screen the confidence-change feature $1-\Delta C$, and the
 composite that inherits it, rank tasks by held-out error at the pre-registered level;
 confidence entropy does not, in the pre-registered direction; and the
 fitted composite did not meet the transfer criterion across screens. The
