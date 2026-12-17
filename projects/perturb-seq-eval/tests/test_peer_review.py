@@ -1767,3 +1767,59 @@ def test_cr11_every_package_receipt_is_checked_and_each_breach_reported(repo):
 def test_cr11_change_list_without_manuscript_passes(repo):
     write_yaml(pr(repo) / "change_list.yaml", {"base": "v0.6.3", "changes": []})
     assert _caltech_lines(repo)[0] == 0
+
+
+def test_cr11_optional_file_with_an_empty_manuscript_block_fails(repo):
+    """QG Q1: a `manuscript` key that is present but empty is a block with neither (CR11);
+    only a file with no `manuscript` key at all skips the rule."""
+    for name in ("change_list.yaml", "preprint.yaml", "package/tmlr/receipt.yaml"):
+        (pr(repo) / name).parent.mkdir(parents=True, exist_ok=True)
+        (pr(repo) / name).write_text("base: v0.6.3\nmanuscript:\n")
+    code, lines = _caltech_lines(repo)
+    assert code == 1, lines
+    for name in ("change_list.yaml", "preprint.yaml", "package/tmlr/receipt.yaml"):
+        assert any(f"caltech: {name}:" in ln for ln in lines), (name, lines)
+
+
+def test_cr11_citations_tracked_title_missing_or_empty_fails(repo):
+    """QG Q2."""
+    for title in (None, ""):
+        d = citations_doc()
+        if title is None:
+            del d["tracked"][0]["title"]
+        else:
+            d["tracked"][0]["title"] = title
+        write_yaml(pr(repo) / "citations.yaml", d)
+        code, lines = _caltech_lines(repo)
+        assert code == 1 and any("title" in ln for ln in lines), (title, lines)
+
+
+def test_cr11_citations_dois_or_entries_not_a_list_is_one_error_and_the_rest_still_checked(repo):
+    """QG Q3: a wrong shape is reported once, and a breach in another file is still reported."""
+    (pr(repo) / "package/icml").mkdir(parents=True)
+    write_yaml(pr(repo) / "package/icml/receipt.yaml", {"manuscript": {"title": "x"}})
+    for over in ({"dois": 5}, {"dois": PAPER_DOIS[0]}):
+        d = citations_doc()
+        d["tracked"][0].update(over)
+        write_yaml(pr(repo) / "citations.yaml", d)
+        code, lines = _caltech_lines(repo)
+        assert code == 1, lines
+        assert sum("dois" in ln for ln in lines) == 1, lines
+        assert any("package/icml/receipt.yaml" in ln for ln in lines), lines
+    for entries in (3, "x", {"a": 1}):
+        write_yaml(pr(repo) / "citations.yaml", citations_doc(entries=None, **{"entries": entries}))
+        code, lines = _caltech_lines(repo)
+        assert code == 1, lines
+        assert sum("entries" in ln for ln in lines) == 1, (entries, lines)
+        assert any("package/icml/receipt.yaml" in ln for ln in lines), lines
+
+
+def test_cr11_citations_tracked_paper_without_a_key_fails(repo):
+    """QG Q4: with no key, an entry with no `paper` must not pass as "that paper's"."""
+    e = entry("2026-12", "2026-12-17T10:00:00Z", partial=True)
+    e.pop("paper", None)
+    d = citations_doc([e])
+    del d["tracked"][0]["key"]
+    write_yaml(pr(repo) / "citations.yaml", d)
+    code, lines = _caltech_lines(repo)
+    assert code == 1 and any("key" in ln for ln in lines), lines
