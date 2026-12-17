@@ -100,3 +100,12 @@ changes:
   commit: 484b5078e08ce62da9bde14839cd7e9cecb1a0f4
   before: the five-agent propose/critique/vote system on which the orchestrator is modelled
   after: CellForge's own pipeline; the five roles and rounds are this study's design, inspired by it
+- id: CH12
+  finding: F06
+  location: results.tex after Table tab:headline-msd; paper.tex sec:limits 'Point-estimate criteria'
+  files:
+  - paper/paper.tex
+  - paper/sections/results.tex
+  commit: 7fe66d26ee7e12a2ec6b77cbcb61ae864b9ab0ed
+  before: no caveat that the H2 CI contains 0.30
+  after: 'paragraph: Norman CI contains the criterion, met on the point estimate; limits sentence lists it'

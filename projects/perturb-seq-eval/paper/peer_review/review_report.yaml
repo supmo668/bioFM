@@ -147,7 +147,9 @@ findings:
     ranking and transfer tests.
   proposed_fix: Add after Table tab:headline-msd that the Norman interval [0.092,0.395] contains 0.30 (met on the
     point estimate, as pre-registered); add H2 to the limitations sentence on intervals.
-  status: open
+  status: fixed
+  change_ids:
+  - CH12
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: summary.json H2 ci_low 0.0922, ci_high 0.3948 (brackets 0.30), fraction_over_gate 0.45; matches

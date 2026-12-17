@@ -51,7 +51,7 @@
 - **Proposed fix:** State that the target is untransformed MSD and that SPI1 (MSD ~7.9) is ~8x the next largest, so the fit may be dominated by it; optionally add a labelled exploratory leave-SPI1-out or rank-target refit that re-decides nothing.
 - **Notes:** Ticket: CONA-173.
 
-### F06 (minor, open)
+### F06 (minor, fixed)
 
 - **Location:** paper/sections/results.tex Table tab:headline-msd and subsec h12; paper/paper.tex sec:limits 'Point-estimate criteria' l.687-696
 - **Finding:** H2 is reported "supported (median 0.184)" but its bootstrap CI [0.092,0.395] contains the 0.30 criterion and 45% of Norman tasks lie above it. The paper adds an "interval spans the criterion" caveat for H4 (l.253-257) and H5 but not for H2, where the same situation holds, and the limits paragraph on intervals lists only the ranking and transfer tests.
