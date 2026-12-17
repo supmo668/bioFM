@@ -320,10 +320,13 @@ tests:
   # PYTHON* and PYTEST_* variable (one loop, one pattern): --no-config turns off uv config FILES only, so
   # UV_OVERRIDE, UV_INDEX_URL etc. would reach uv; and the runner drops only PYTHONPATH, PYTEST_ADDOPTS
   # and PYTEST_PLUGINS, so PYTHONOPTIMIZE (strips the asserts in the suite's helper module), PYTHONHOME
-  # etc. would reach the pytest run that decides the result (CONA-170 S1). It then sets only UV_CACHE_DIR
-  # and UV_PYTHON_INSTALL_DIR. Not an env -i allowlist: the fetch takes its credentials from the run's
-  # environment. Everything (env, uv cache, managed Python) goes in a fresh dir under $TMPDIR, removed on
-  # exit. If $TMPDIR is unset, the build fails or the fetch fails, the chain stops before the runner: an
+  # etc. would reach the pytest run that decides the result (CONA-170 S1). It then exports
+  # PYTHONSAFEPATH=1: the runner starts `$REFEREE_PYTHON -m pytest` from the checkout root with no -P, so
+  # without it a pytest.py, _pytest/, pluggy/ or yaml.py at the refereed checkout's root would load ahead
+  # of the env's packages and could report every test passed (CONA-170 SEC1); the runner's env call keeps
+  # it. Of the UV_* variables it sets only UV_CACHE_DIR and UV_PYTHON_INSTALL_DIR. Not an env -i
+  # allowlist: the fetch takes its credentials from the run's environment. Everything (env, uv cache,
+  # managed Python) goes in a fresh dir under $TMPDIR, removed on exit. If $TMPDIR is unset, the build fails or the fetch fails, the chain stops before the runner: an
   # error message may reach the referee, but no PLAN or RESULT line, so the referee refuses. The code under
   # test is the refereed checkout's (the runner passes it as PEER_REVIEW_REPO).
   # Open, accepted on CONA-170: transitive deps are not pinned and nothing is hash-checked; uv, git and
@@ -333,9 +336,10 @@ tests:
   # Sealed dir (decided on CONA-170): the suite stays at repo-root tests/sealed/perturb-seq-peer-review/.
   # tests.sealed_dir is main's value until CONA-171 step 1 arrives here by a merge of main; the test-seal
   # hook guards tests/sealed whatever that key says.
-  # Pinned by projects/perturb-seq-eval/tests/test_referee_command.py. A diff to this key is a change to
-  # the referee (AIR-4491).
-  referee_command_perturb-seq-eval: 'export GIT_NO_REPLACE_OBJECTS=1 && unset REFEREE_PYTHON && for v in $(env | sed -n -E "s/^((UV_|PYTHON|PYTEST_)[A-Za-z0-9_]*)=.*/\1/p"); do unset "$v"; done && rd="$(mktemp -d "${TMPDIR:?}/referee-perturb-seq-eval.XXXXXXXX")" && trap ''rm -rf "$rd"'' EXIT && export UV_CACHE_DIR="$rd/cache" UV_PYTHON_INSTALL_DIR="$rd/python" && uv venv -q --no-config --no-project --managed-python --python 3.12 "$rd/venv" >/dev/null 2>&1 && uv pip install -q --no-config --python "$rd/venv/bin/python" pytest==9.0.3 pyyaml==6.0.3 requests==2.34.2 >/dev/null 2>&1 && REFEREE_PYTHON="$rd/venv/bin/python" && export REFEREE_PYTHON && git fetch -q origin refs/heads/test/perturb-seq-peer-review-sealed && git show FETCH_HEAD:tests/sealed/perturb-seq-peer-review/_referee/sealed_suite_results.sh | sh -s -- FETCH_HEAD'
+  # Pinned, and run against a forged origin with a stub uv and a stub runner, by
+  # projects/perturb-seq-eval/tests/test_referee_command.py. A diff to this key is a change to the
+  # referee (AIR-4491).
+  referee_command_perturb-seq-eval: 'export GIT_NO_REPLACE_OBJECTS=1 && unset REFEREE_PYTHON && for v in $(env | sed -n -E "s/^((UV_|PYTHON|PYTEST_)[A-Za-z0-9_]*)=.*/\1/p"); do unset "$v"; done && export PYTHONSAFEPATH=1 && rd="$(mktemp -d "${TMPDIR:?}/referee-perturb-seq-eval.XXXXXXXX")" && trap ''rm -rf "$rd"'' EXIT && export UV_CACHE_DIR="$rd/cache" UV_PYTHON_INSTALL_DIR="$rd/python" && uv venv -q --no-config --no-project --managed-python --python 3.12 "$rd/venv" >/dev/null 2>&1 && uv pip install -q --no-config --python "$rd/venv/bin/python" pytest==9.0.3 pyyaml==6.0.3 requests==2.34.2 >/dev/null 2>&1 && REFEREE_PYTHON="$rd/venv/bin/python" && export REFEREE_PYTHON && git fetch -q origin refs/heads/test/perturb-seq-peer-review-sealed && git show FETCH_HEAD:tests/sealed/perturb-seq-peer-review/_referee/sealed_suite_results.sh | sh -s -- FETCH_HEAD'
 
 # ── Review fan-out ──────────────────────────────────────────────────────────
 review:
