@@ -413,186 +413,16 @@ composite}, \S\ref{sec:probe});
 and the two-term ridge fit on standardised features that enters the transfer test
 (\S\ref{subsec:h5}).
 
-% =====================================================================
-\section{Preflight Probe and Recommender}\label{sec:probe}
-
-\paragraph{Forms used in the pre-registered tests.} For the pre-registered tests in
-\S\ref{sec:results}, $\mathrm{ACE}_{\mathrm{norm}}$ is the entropy of the \emph{direct
-simplex projection} of the confidence vector, with no temperature, and the confidence-change
-term is the \emph{unclipped} $1-\Delta C\in[0,2]$; the lifecycle composite, written
-$\mathrm{TDI}_{\mathrm{lifecycle}}$, renormalises the
-two default weights over these two terms and is not clipped, so
-$\mathrm{TDI}_{\mathrm{lifecycle}}\in[0,17/12]$. The softmax form of \S\ref{sec:metrics} and the clipped
-term are reported descriptively beside them. Both changes were made by amendment before any
-data from this sweep existed (Table~\ref{tab:amendments}).
-
-\paragraph{Status of this section.} The probe and the recommender described in this section are a
-specification with released code. The recommender is not fitted on any data in
-this paper and no result in \S\ref{sec:results} depends on it.
-
-\paragraph{Probe signature.} Given a run, the round-$0$ probe signature is
-\[\mathbf{x}_0 = (\mathrm{ACE}_{\mathrm{norm}}(0), \overline{\mathbf{C}}(0),
-\max_i c_i(0), \mathrm{CSD}(0)) \in \mathbb{R}^4.\]
-The released code computes the first entry in the softmax form. The probe is
-meant to be produced by a \emph{shallow} one-round execution of the orchestrator
-(smaller tool-call budget, narrower retrieval), cheaper than a full run; no such
-shallow execution was run for this paper.
-
-\paragraph{Recommender.} Let $\Phi$ be a discrete configuration
-space of orchestration hyperparameters
-$\varphi = (N, R, b)$. We model
-$\mathbf{x}_0 \mid \varphi^\star \sim \mathcal{N}(\mu_\varphi,
-\Sigma_\varphi)$ with diagonal $\Sigma_\varphi$, and weight each configuration by
-$\pi(\varphi) \propto \exp(-\mathrm{cost}(\varphi) / \kappa)$, where $\kappa>0$
-is a scale parameter and
-$\mathrm{cost}(\varphi) = N \cdot R \cdot \omega_b$ is a unitless proxy for compute
-with a per-backbone weight $\omega_b$; it is not a count of floating-point
-operations. $\pi$ sits where a prior would, but it encodes a cost preference, not
-a belief about which configuration is best. Given a fitting set
-$\{(\mathbf{x}_0^{(k)}, \varphi^{\star(k)})\}_{k=1}^K$ of $K$ runs and a compute
-budget $B$, the recommender picks
-\begin{equation}
-  \widehat\varphi(\mathbf{x}_0) = \arg\max_{\varphi \in \Phi,\, \mathrm{cost}(\varphi) \leq B}
-  \;\; \log \pi(\varphi) + \log \mathcal{N}(\mathbf{x}_0; \mu_\varphi, \Sigma_\varphi).
-\end{equation}
-This is a cost-penalised, plug-in Gaussian discriminant with independent features:
-$\mu_\varphi$ and $\Sigma_\varphi$ are point estimates, no posterior over them or
-over $\varphi$ is computed, and the rule returns a single configuration. We
-therefore do not call it Bayesian in the text; the released class keeps the name
-\texttt{BayesianRecommender}. Unfitted, as it is throughout this paper, the rule
-ignores $\mathbf{x}_0$ and returns the cheapest configuration within the budget.
-The default configuration space in the released code names backbones that are
-not among those evaluated here (\S\ref{subsec:backbones}).
-
-\begin{center}
-\fbox{\begin{minipage}{0.92\linewidth}
-\textbf{Procedure 1: probe-based hyperparameter recommendation (one task; specified, not evaluated).}\\[2pt]
-\textbf{Input:} task $t$, estimated means $\{\mu_\varphi\}$, variances
-$\{\Sigma_\varphi\}$, budget $B$.\\
-\begin{enumerate}[leftmargin=2em,topsep=1pt,itemsep=0pt]
-  \item $\mathbf{x}_0 \gets \textsc{Signature}(\textsc{ShallowOneRound}(t))$.
-  \item For each $\varphi \in \Phi$ with $\mathrm{cost}(\varphi) \le B$:
-        compute $\ell_\varphi = \log \pi(\varphi) + \log \mathcal{N}(\mathbf{x}_0; \mu_\varphi, \Sigma_\varphi)$.
-  \item Return $\arg\max_\varphi \ell_\varphi$.
-\end{enumerate}
-\end{minipage}}
-\end{center}
+\paragraph{Probe and recommender.} A one-round probe that would read these metrics
+before compute is spent, and a rule that would recommend an agent configuration from it,
+are specified in Appendix~\ref{sec:probe}; neither was evaluated here. The software that
+computes the metrics from an orchestrator's records is described in
+Appendix~\ref{sec:impl}.
 
 % =====================================================================
 \input{sections/experimental_setup}
 
 \input{sections/results}
-
-% =====================================================================
-\section{Implementation and Observability Layer}\label{sec:impl}
-
-So far the paper has been algorithmic. This section is deliberately
-engineering-heavy, because a reader may fairly ask what had to be contributed to
-\textsc{MassGen} and \textsc{CellForge} to obtain the traces. We separate our work
-into three kinds --- novel contribution, thin adapter over existing
-infrastructure, and explicitly scoped future work
-(Table~\ref{tab:contrib}) --- and state each with enough detail that a reader
-can locate the corresponding component in the released code (the file names are
-given in \S\ref{sec:reproducibility}). A fuller design document is released with the code;
-what follows is a one-section summary.
-
-\subsection{The trace schema as the decoupling contract}
-
-Our central engineering contribution is a narrow, immutable trace schema
-that decouples the orchestrator from the evaluator. A per-round trace record
-carries
-\[(\text{round index}, \text{agent names}[N],
-\mathbf{C}[N], \mathbf{S}[N,N{-}1], w, \text{consensus score},
-\text{compute tokens});\]
-a per-run trace record is an ordered tuple of per-round records plus the task
-identifier, whether the run converged, and the backbone. Both are frozen
-(immutable) Python dataclasses, which makes them safe to serialise,
-hash, and pass across processes without defensive copying. The schema is
-deliberately \emph{numeric-only}: metrics operate on the numbers alone ---
-never on the LLM-facing proposal or critique text --- which makes metric
-computation costs negligible (\textit{ca.}\ $1$ ms per run), and the metric layer
-never reads LLM-generated text.
-
-\begin{table}[ht]
-\small
-\centering
-\resizebox{\linewidth}{!}{%
-\begin{tabular}{lll}
-\toprule
-Component & Kind & Status \\
-\midrule
-Trace types and metrics & Abstraction + metrics authored here & contributed \\
-Preflight probe, recommender, weight fitting & Procedures authored here & contributed \\
-Adapter for the \textsc{CellForge} consensus result & Adapter & contributed \\
-JSON entry points for the \textsc{MassGen} skill & Adapter & contributed \\
-Draft \textsc{MassGen} skill (in the repository) & Plug-in, ready to submit & not yet submitted to the \textsc{MassGen} project \\
-LLM-based severity projection (\S\ref{subsec:massgen_bridge}) & Extractor prompt + pure-Python scaffold & not yet validated on live traces \\
-\bottomrule
-\end{tabular}}
-\caption{The components contributed by this work, the kind of each, and its status. The
-design document released with the code gives the breakdown file by file.}
-\label{tab:contrib}
-\end{table}
-
-\subsection{Adapting CellForge: duck typing, no patching}
-
-The orchestrator returns a consensus result object whose rounds carry
-proposals (the agent, its confidence and the content) and critiques (the
-critic, the target agent and the severity). Our adapter is $\approx\!40$ lines of
-pure projection: it relies only on those attributes being present, with no
-dependence on the orchestrator's classes (duck typing), builds a critique
-matrix that excludes self-critique, and reconstructs the per-round winner
-as $\arg\max_j (c_j - \overline{S}_{\cdot j})$. No orchestrator patching is
-required. Any propose-critique-vote system that exposes these two shapes can be
-evaluated by the same code.
-
-\subsection{MassGen's native observability is rich but differently
-shaped}\label{subsec:massgen_bridge}
-
-\textsc{MassGen}~\citep{massgen2025github} already provides an
-observability layer --- we are not claiming to add telemetry where there
-is none. Its coordination tracker records each agent's answer (agent, content
-and timestamp) and each vote (voter, the answer voted for, a reason and a
-timestamp), and its execution trace emits structured markdown with round, vote
-and tool-call entries.
-
-Two structural differences prevent a direct wiring:
-(i) a \textsc{MassGen} answer does not carry a numeric
-confidence; confidence is \emph{implicit} in how many peer voters endorse
-the answer.
-(ii) the reason attached to a \textsc{MassGen} vote is a free-text rationale,
-not a numeric severity.
-\textsc{MassGen}'s own contributor guidelines explicitly forbid
-categorisation of such rationales by keywords or regular expressions (\emph{``No
-keyword/heuristic matching for categorization or similarity''}), so the
-projection must use a small LLM-based rater.
-
-We therefore specify \textbf{a two-step extractor}, drafted in the
-repository:
-\begin{enumerate}[leftmargin=*,topsep=0pt,itemsep=1pt]
-  \item \emph{Vote-share confidence.} For each round, agent $j$'s projected
-        confidence is $\hat{c}_j = v_j/(N{-}1)$, where $v_j$ is the number of
-        votes agent $j$ receives. This
-        is deterministic and requires no LLM call.
-  \item \emph{LLM-rated severity.} For each vote, project the free-text
-        reason onto a severity score in $[0,1]$ via a terse rater
-        prompt, released with the code.
-        The extractor caches by reason string so at most one LLM call per
-        distinct reason per session.
-\end{enumerate}
-
-The corresponding \textsc{MassGen} skill declares two hooks: one at the start of
-a session runs the preflight probe, and one at its end runs the evaluation. Both
-handlers are $\leq 20$ lines of glue over the evaluator's JSON entry points, which
-keeps the skill small.
-
-\paragraph{What we have \emph{not} done.} We have not (a) submitted the
-skill to the \textsc{MassGen} project, (b) validated the severity rater
-against human annotators on recorded \textsc{MassGen} traces, or (c) validated
-the vote-share confidence projection against an alternative projection
-(e.g.\ an LLM-rated confidence). Each of these is one incremental
-engineering step and we flag them here so the boundary between our paper's
-claims and ``plug it in and it works'' is unambiguous.
 
 % =====================================================================
 \section{Discussion}\label{sec:discussion}
@@ -1028,5 +858,181 @@ Across numpy and BLAS builds, two keys are reproduced to within four units in th
 rather than exactly: the cross-dataset ridge weight on $1-\Delta C$ and the transferred index
 on each Norman task. Every reported value is identical.
 \end{sloppypar}
+
+% =====================================================================
+\section{Preflight Probe and Recommender}\label{sec:probe}
+
+\paragraph{Forms used in the pre-registered tests.} For the pre-registered tests in
+\S\ref{sec:results}, $\mathrm{ACE}_{\mathrm{norm}}$ is the entropy of the \emph{direct
+simplex projection} of the confidence vector, with no temperature, and the confidence-change
+term is the \emph{unclipped} $1-\Delta C\in[0,2]$; the lifecycle composite, written
+$\mathrm{TDI}_{\mathrm{lifecycle}}$, renormalises the
+two default weights over these two terms and is not clipped, so
+$\mathrm{TDI}_{\mathrm{lifecycle}}\in[0,17/12]$. The softmax form of \S\ref{sec:metrics} and the clipped
+term are reported descriptively beside them. Both changes were made by amendment before any
+data from this sweep existed (Table~\ref{tab:amendments}).
+
+\paragraph{Status of this section.} The probe and the recommender described in this section are a
+specification with released code. The recommender is not fitted on any data in
+this paper and no result in \S\ref{sec:results} depends on it.
+
+\paragraph{Probe signature.} Given a run, the round-$0$ probe signature is
+\[\mathbf{x}_0 = (\mathrm{ACE}_{\mathrm{norm}}(0), \overline{\mathbf{C}}(0),
+\max_i c_i(0), \mathrm{CSD}(0)) \in \mathbb{R}^4.\]
+The released code computes the first entry in the softmax form. The probe is
+meant to be produced by a \emph{shallow} one-round execution of the orchestrator
+(smaller tool-call budget, narrower retrieval), cheaper than a full run; no such
+shallow execution was run for this paper.
+
+\paragraph{Recommender.} Let $\Phi$ be a discrete configuration
+space of orchestration hyperparameters
+$\varphi = (N, R, b)$. We model
+$\mathbf{x}_0 \mid \varphi^\star \sim \mathcal{N}(\mu_\varphi,
+\Sigma_\varphi)$ with diagonal $\Sigma_\varphi$, and weight each configuration by
+$\pi(\varphi) \propto \exp(-\mathrm{cost}(\varphi) / \kappa)$, where $\kappa>0$
+is a scale parameter and
+$\mathrm{cost}(\varphi) = N \cdot R \cdot \omega_b$ is a unitless proxy for compute
+with a per-backbone weight $\omega_b$; it is not a count of floating-point
+operations. $\pi$ sits where a prior would, but it encodes a cost preference, not
+a belief about which configuration is best. Given a fitting set
+$\{(\mathbf{x}_0^{(k)}, \varphi^{\star(k)})\}_{k=1}^K$ of $K$ runs and a compute
+budget $B$, the recommender picks
+\begin{equation}
+  \widehat\varphi(\mathbf{x}_0) = \arg\max_{\varphi \in \Phi,\, \mathrm{cost}(\varphi) \leq B}
+  \;\; \log \pi(\varphi) + \log \mathcal{N}(\mathbf{x}_0; \mu_\varphi, \Sigma_\varphi).
+\end{equation}
+This is a cost-penalised, plug-in Gaussian discriminant with independent features:
+$\mu_\varphi$ and $\Sigma_\varphi$ are point estimates, no posterior over them or
+over $\varphi$ is computed, and the rule returns a single configuration. We
+therefore do not call it Bayesian in the text; the released class keeps the name
+\texttt{BayesianRecommender}. Unfitted, as it is throughout this paper, the rule
+ignores $\mathbf{x}_0$ and returns the cheapest configuration within the budget.
+The default configuration space in the released code names backbones that are
+not among those evaluated here (\S\ref{subsec:backbones}).
+
+\begin{center}
+\fbox{\begin{minipage}{0.92\linewidth}
+\textbf{Procedure 1: probe-based hyperparameter recommendation (one task; specified, not evaluated).}\\[2pt]
+\textbf{Input:} task $t$, estimated means $\{\mu_\varphi\}$, variances
+$\{\Sigma_\varphi\}$, budget $B$.\\
+\begin{enumerate}[leftmargin=2em,topsep=1pt,itemsep=0pt]
+  \item $\mathbf{x}_0 \gets \textsc{Signature}(\textsc{ShallowOneRound}(t))$.
+  \item For each $\varphi \in \Phi$ with $\mathrm{cost}(\varphi) \le B$:
+        compute $\ell_\varphi = \log \pi(\varphi) + \log \mathcal{N}(\mathbf{x}_0; \mu_\varphi, \Sigma_\varphi)$.
+  \item Return $\arg\max_\varphi \ell_\varphi$.
+\end{enumerate}
+\end{minipage}}
+\end{center}
+
+% =====================================================================
+\section{Implementation and Observability Layer}\label{sec:impl}
+
+So far the paper has been algorithmic. This section is deliberately
+engineering-heavy, because a reader may fairly ask what had to be contributed to
+\textsc{MassGen} and \textsc{CellForge} to obtain the traces. We separate our work
+into three kinds --- novel contribution, thin adapter over existing
+infrastructure, and explicitly scoped future work
+(Table~\ref{tab:contrib}) --- and state each with enough detail that a reader
+can locate the corresponding component in the released code (the file names are
+given in \S\ref{sec:reproducibility}). A fuller design document is released with the code;
+what follows is a one-section summary.
+
+\subsection{The trace schema as the decoupling contract}
+
+Our central engineering contribution is a narrow, immutable trace schema
+that decouples the orchestrator from the evaluator. A per-round trace record
+carries
+\[(\text{round index}, \text{agent names}[N],
+\mathbf{C}[N], \mathbf{S}[N,N{-}1], w, \text{consensus score},
+\text{compute tokens});\]
+a per-run trace record is an ordered tuple of per-round records plus the task
+identifier, whether the run converged, and the backbone. Both are frozen
+(immutable) Python dataclasses, which makes them safe to serialise,
+hash, and pass across processes without defensive copying. The schema is
+deliberately \emph{numeric-only}: metrics operate on the numbers alone ---
+never on the LLM-facing proposal or critique text --- which makes metric
+computation costs negligible (\textit{ca.}\ $1$ ms per run), and the metric layer
+never reads LLM-generated text.
+
+\begin{table}[ht]
+\small
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lll}
+\toprule
+Component & Kind & Status \\
+\midrule
+Trace types and metrics & Abstraction + metrics authored here & contributed \\
+Preflight probe, recommender, weight fitting & Procedures authored here & contributed \\
+Adapter for the \textsc{CellForge} consensus result & Adapter & contributed \\
+JSON entry points for the \textsc{MassGen} skill & Adapter & contributed \\
+Draft \textsc{MassGen} skill (in the repository) & Plug-in, ready to submit & not yet submitted to the \textsc{MassGen} project \\
+LLM-based severity projection (\S\ref{subsec:massgen_bridge}) & Extractor prompt + pure-Python scaffold & not yet validated on live traces \\
+\bottomrule
+\end{tabular}}
+\caption{The components contributed by this work, the kind of each, and its status. The
+design document released with the code gives the breakdown file by file.}
+\label{tab:contrib}
+\end{table}
+
+\subsection{Adapting CellForge: duck typing, no patching}
+
+The orchestrator returns a consensus result object whose rounds carry
+proposals (the agent, its confidence and the content) and critiques (the
+critic, the target agent and the severity). Our adapter is $\approx\!40$ lines of
+pure projection: it relies only on those attributes being present, with no
+dependence on the orchestrator's classes (duck typing), builds a critique
+matrix that excludes self-critique, and reconstructs the per-round winner
+as $\arg\max_j (c_j - \overline{S}_{\cdot j})$. No orchestrator patching is
+required. Any propose-critique-vote system that exposes these two shapes can be
+evaluated by the same code.
+
+\subsection{MassGen's native observability is rich but differently
+shaped}\label{subsec:massgen_bridge}
+
+\textsc{MassGen}~\citep{massgen2025github} already provides an
+observability layer --- we are not claiming to add telemetry where there
+is none. Its coordination tracker records each agent's answer (agent, content
+and timestamp) and each vote (voter, the answer voted for, a reason and a
+timestamp), and its execution trace emits structured markdown with round, vote
+and tool-call entries.
+
+Two structural differences prevent a direct wiring:
+(i) a \textsc{MassGen} answer does not carry a numeric
+confidence; confidence is \emph{implicit} in how many peer voters endorse
+the answer.
+(ii) the reason attached to a \textsc{MassGen} vote is a free-text rationale,
+not a numeric severity.
+\textsc{MassGen}'s own contributor guidelines explicitly forbid
+categorisation of such rationales by keywords or regular expressions (\emph{``No
+keyword/heuristic matching for categorization or similarity''}), so the
+projection must use a small LLM-based rater.
+
+We therefore specify \textbf{a two-step extractor}, drafted in the
+repository:
+\begin{enumerate}[leftmargin=*,topsep=0pt,itemsep=1pt]
+  \item \emph{Vote-share confidence.} For each round, agent $j$'s projected
+        confidence is $\hat{c}_j = v_j/(N{-}1)$, where $v_j$ is the number of
+        votes agent $j$ receives. This
+        is deterministic and requires no LLM call.
+  \item \emph{LLM-rated severity.} For each vote, project the free-text
+        reason onto a severity score in $[0,1]$ via a terse rater
+        prompt, released with the code.
+        The extractor caches by reason string so at most one LLM call per
+        distinct reason per session.
+\end{enumerate}
+
+The corresponding \textsc{MassGen} skill declares two hooks: one at the start of
+a session runs the preflight probe, and one at its end runs the evaluation. Both
+handlers are $\leq 20$ lines of glue over the evaluator's JSON entry points, which
+keeps the skill small.
+
+\paragraph{What we have \emph{not} done.} We have not (a) submitted the
+skill to the \textsc{MassGen} project, (b) validated the severity rater
+against human annotators on recorded \textsc{MassGen} traces, or (c) validated
+the vote-share confidence projection against an alternative projection
+(e.g.\ an LLM-rated confidence). Each of these is one incremental
+engineering step and we flag them here so the boundary between our paper's
+claims and ``plug it in and it works'' is unambiguous.
 
 \end{document}
