@@ -1329,3 +1329,11 @@ def test_collect_a_full_entry_replaces_the_months_partial_one(monkeypatch, cit_f
     assert len(entries) == 1 and "partial" not in entries[0]
     assert entries[0]["made_at"] == "2026-12-31T23:00:00Z"
     assert citations.main([*base, "--now", "2026-12-31T23:30:00Z"], out=lambda s: None) == 1
+
+
+def test_findings_not_a_list_with_a_stopped_is_reported_not_a_crash(repo):
+    d = report(findings={0: {"stopped": {"card": "K2"}}})
+    code, lines = run_review(repo, d)
+    assert code == 1
+    assert any("findings must be a list" in ln for ln in lines), lines
+    assert not any("malformed input" in ln for ln in lines), lines
