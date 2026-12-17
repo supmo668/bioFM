@@ -126,3 +126,12 @@ changes:
   commit: 61352fcc1e53cd51582d69228c55ea6336746f64
   before: M=369 treated as independent draws, no caveat
   after: steps clustered in 123 runs over 41 tasks; M overstates independent picks; no interval reported
+- id: CH15
+  finding: F09
+  location: paper.tex Contributions lead-in and item 1; sec:limits new paragraph 'Only the confidence features are tested'
+  files:
+  - paper/paper.tex
+  commit: b23b1685a652c634e237e66b51133472c7dd697b
+  before: '''applicable to any system built on rounds of proposal, critique and voting''; limits silent'
+  after: '''defined for'' such systems, only confidence features evaluated; limits paragraph: CSD, WFR, four-term TDI
+    never evaluated'

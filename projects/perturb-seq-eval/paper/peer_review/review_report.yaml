@@ -208,7 +208,9 @@ findings:
     but not computable on this testbed," and add a sec:limits paragraph stating that this testbed supplies no critique
     matrix and no winner, so CSD, WFR and the four-term TDI were never evaluated and the generalisation is a specification,
     not an evaluated result.
-  status: open
+  status: fixed
+  change_ids:
+  - CH15
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: Confirmed CSD/WFR/4-term TDI not computed (experimental_setup.tex l.206-207; results.tex l.186-188,

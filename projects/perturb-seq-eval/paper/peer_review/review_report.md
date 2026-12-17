@@ -72,7 +72,7 @@
 
 ## limits
 
-### F09 (major, open)
+### F09 (major, fixed)
 
 - **Location:** paper/paper.tex sec:limits l.642-729; also paper.tex Contribution 1 l.159-171, abstract l.75-76 and l.163-165; sections/experimental_setup.tex l.206-209; results.tex l.186-188
 - **Finding:** The paper's generality claims outrun what was tested. Contribution 1 formalises the index as "applicable to any system built on rounds of proposal, critique and voting" and lists CSD and WFR as observables, yet the testbed records no inter-agent critiques and no winner, so CSD, WFR and the four-term TDI of Eq.(eq:tdi) cannot be computed and were never evaluated. The dedicated Threats-to-Validity section never states that only the confidence-derived features were tested, so the construct's generality to genuine propose-critique-vote systems is untested but claimed.
