@@ -119,7 +119,7 @@
 - **Finding:** The text attributes "internal chain-of-thought trained via reinforcement learning~\citep{deepseek2025r1, muennighoff2025s1}" -- fits DeepSeek-R1 but not s1 (arXiv:2501.19393), which is supervised fine-tuning on ~1,000 reasoning traces plus budget forcing at decoding, not RL. The method is wrongly attributed.
 - **Proposed fix:** Rewrite to credit RL to DeepSeek-R1 only and describe s1 as distilled by supervised fine-tuning with budget forcing.
 
-### F16 (major, open)
+### F16 (major, fixed)
 
 - **Location:** paper.tex l.137-141 (Introduction) and l.227-228 (Related work), key chen2025cellforge (arXiv:2508.02276)
 - **Finding:** CellForge is mischaracterised. (a) l.228 says it 'applies this pattern specifically to single-cell experimental design'; the source is single-cell perturbation MODELLING (it designs/codes/trains a predictor, not wet-lab experiments). (b) l.137-141 credits CellForge with a five-role data-curator / literature / model-architect / trainer / biological-validator team that 'propose, critique one another and vote'; the source describes literature survey, data parsing, baseline identification, then critic-mediated discussion among data-modeling / single-cell-biology / deep-learning agents, then code and experiments -- no voting and no trainer/validator roles. The five roles are in fact this paper's own orchestrator, which l.70 says is only 'inspired by' CellForge. (c) key is chen2025 but first author is Xiangru Tang.

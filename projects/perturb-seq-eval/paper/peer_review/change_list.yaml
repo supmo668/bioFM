@@ -20,3 +20,13 @@ changes:
   commit: 4a407e9c765fdded0b4a0e54edebb5d46c83f386
   before: internal chain-of-thought trained via RL [deepseek2025r1, muennighoff2025s1]
   after: RL [deepseek2025r1] or SFT on a small set of reasoning traces plus budget forcing [muennighoff2025s1]
+- id: CH03
+  finding: F16
+  location: paper.tex Introduction multi-agent paragraph; Related work, Multi-agent TTC
+  files:
+  - paper/paper.tex
+  commit: 15db428e242ce95358c389985deec1915e603e09
+  before: CellForge dispatches data curator/literature/architect/trainer/validator agents that propose, critique, vote;
+    applies pattern to single-cell experimental design
+  after: CellForge described per its abstract (perturbation modelling, critic-mediated discussion); five-role propose/critique/vote
+    design is this paper's, inspired by CellForge
