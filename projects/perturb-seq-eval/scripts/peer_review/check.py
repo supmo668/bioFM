@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import ast
 import datetime as dt
+import hashlib
 import re
 import subprocess
 import sys
@@ -193,6 +194,171 @@ def check_lock(ctx: Ctx) -> list[str]:
     return errs
 
 
+# ---------------------------------------------------------------- captures (T3.1, T5.1)
+
+
+def https_host(url: Any) -> str | None:
+    if not isinstance(url, str):
+        return None
+    m = re.match(r"^https://([^/:?#]+)", url.strip())
+    return m.group(1).lower() if m else None
+
+
+def host_in(host: str, domains: list[str]) -> bool:
+    return any(host == d or host.endswith("." + d) for d in domains)
+
+
+def check_capture(ctx: Ctx, cap: Any, where: str, domains: list[str] | None = None) -> list[str]:
+    """A capture is {url, captured_at, file, sha256}: the file exists under the PR dir and its
+    sha256 matches; with `domains`, the URL's host is one of them or a subdomain of one."""
+    if not isinstance(cap, dict):
+        return [f"{where}: capture is {cap!r}, not {{url, captured_at, file, sha256}}"]
+    errs: list[str] = []
+    host = https_host(cap.get("url"))
+    if host is None:
+        errs.append(f"{where}: url must be https://")
+    elif domains is not None and not host_in(host, domains):
+        errs.append(f"{where}: url host {host} is not one of the venue's domains {domains}")
+    if parse_datetime(cap.get("captured_at")) is None:
+        errs.append(f"{where}: captured_at must be a UTC ISO 8601 time")
+    rel = cap.get("file")
+    path = ctx.pr_dir / rel if isinstance(rel, str) and rel else None
+    if path is None or not path.is_file() or not path.resolve().is_relative_to(ctx.pr_dir):
+        errs.append(f"{where}: capture file {rel!r} not found under {ctx.rel(ctx.pr_dir)}")
+    elif hashlib.sha256(path.read_bytes()).hexdigest() != str(cap.get("sha256", "")).lower():
+        errs.append(f"{where}: sha256 of {rel} does not match")
+    return errs
+
+
+# ---------------------------------------------------------------- venues (R3: T3.1 to T3.6)
+
+VENUE_FIELDS = (
+    "slug", "name", "domains", "type", "fit", "fee", "prior_publication",
+    "prior_publication_source", "preprint_policy", "anonymised_copy_with_public_version",
+    "first_decision_time", "next_deadline", "indexing", "blind", "proof",
+)  # fmt: skip
+MIN_SHORTLIST = 5
+
+
+def _not_read_fields(value: Any, path: str = "") -> list[str]:
+    if isinstance(value, str) and value.strip().lower() == NOT_READ:
+        return [path]
+    if isinstance(value, dict):
+        return [p for k, v in value.items() for p in _not_read_fields(v, f"{path}.{k}".strip("."))]
+    if isinstance(value, list):
+        return [p for i, v in enumerate(value) for p in _not_read_fields(v, f"{path}[{i}]")]
+    return []
+
+
+def _venue_errors(ctx: Ctx, v: dict, where: str) -> list[str]:
+    """Why a shortlist venue does not count (T3.1) or may not be shortlisted (T3.2, T3.5, T3.6)."""
+    errs = [f"{where}: {f} is empty" for f in VENUE_FIELDS if not filled(v.get(f))]
+    domains = v.get("domains")
+    if not isinstance(domains, list) or not all(isinstance(d, str) and d for d in domains):
+        errs.append(f"{where}: domains must be a list of hosts")
+        domains = []
+    domains = [d.lower() for d in domains]
+    if v.get("blind") not in ("single", "double", "none"):
+        errs.append(f"{where}: blind must be single, double or none")
+    anon = v.get("anonymised_copy_with_public_version")
+    if anon not in ("allows", "forbids", NOT_READ, "n/a"):
+        errs.append(f"{where}: anonymised_copy_with_public_version must be allows, forbids, not read or n/a")
+    if v.get("blind") == "double" and anon != "allows":
+        errs.append(
+            f"{where}: double-blind venue needs anonymised_copy_with_public_version: allows "
+            f"(is {anon!r}); exclude it with that reason (T3.5)"
+        )
+    if v.get("prior_publication") != "allows":
+        errs.append(
+            f"{where}: prior_publication is {v.get('prior_publication')!r}; a shortlist venue "
+            "needs allows, otherwise exclude it with that reason (T3.6)"
+        )
+    if https_host(v.get("prior_publication_source")) is None:
+        errs.append(f"{where}: prior_publication_source must be an https URL (T3.6)")
+    if filled(v.get("predatory_signals")):
+        errs.append(f"{where}: predatory signals {v['predatory_signals']}; move it to excluded (T3.2)")
+    proof = v.get("proof") if isinstance(v.get("proof"), dict) else {}
+    for kind in ("peer_review", "editorial_board"):
+        errs += check_capture(ctx, proof.get(kind), f"{where}: proof.{kind}", domains)
+    return errs
+
+
+def check_venues(ctx: Ctx) -> list[str]:
+    doc, errs = load_yaml(ctx.pr_dir / "venues.yaml")
+    if errs:
+        return errs
+    if not isinstance(doc, dict):
+        return ["venues.yaml: top level must be a mapping"]
+    shortlist = doc.get("shortlist") or []
+    excluded = doc.get("excluded") or []
+    if not isinstance(shortlist, list) or not isinstance(excluded, list):
+        return ["venues.yaml: shortlist and excluded must be lists"]
+
+    by_slug: dict[str, dict] = {}
+    counting = 0
+    for i, v in enumerate(shortlist):
+        if not isinstance(v, dict):
+            errs.append(f"venues.yaml: shortlist[{i}] is not a mapping")
+            continue
+        where = f"venues.yaml: shortlist {v.get('slug') or i}"
+        if v.get("slug") in by_slug:
+            errs.append(f"{where}: duplicate slug")
+        by_slug[str(v.get("slug"))] = v
+        verrs = _venue_errors(ctx, v, where)
+        errs += verrs
+        counting += not verrs
+    if counting < MIN_SHORTLIST:
+        errs.append(f"venues.yaml: {counting} shortlist venues count; at least {MIN_SHORTLIST} needed (T3.1)")
+
+    short_names = {str(v.get("name")) for v in shortlist if isinstance(v, dict)}
+    excl_names = set()
+    for i, e in enumerate(excluded):
+        if not isinstance(e, dict) or not filled(e.get("name")) or not filled(e.get("reason")):
+            errs.append(f"venues.yaml: excluded[{i}] needs a name and a reason (T3.2)")
+            continue
+        excl_names.add(str(e["name"]))
+        if e["name"] in short_names:
+            errs.append(f"venues.yaml: {e['name']} is in both shortlist and excluded")
+    for name in doc.get("recommended_by_author") or []:
+        if name not in short_names | excl_names:
+            errs.append(f"venues.yaml: recommended outlet {name} is in neither shortlist nor excluded (T3.3)")
+
+    chosen = doc.get("chosen")
+    chosen_venue = None
+    if chosen is not None:
+        if isinstance(chosen, dict) and "stopped" in chosen:
+            errs += check_stopped(chosen["stopped"], "venues.yaml: chosen")
+        elif not isinstance(chosen, dict):
+            errs.append("venues.yaml: chosen must be {slug, approvals_row, date} or {stopped}")
+        else:
+            chosen_venue = by_slug.get(str(chosen.get("slug")))
+            if chosen_venue is None:
+                errs.append(f"venues.yaml: chosen slug {chosen.get('slug')!r} is not in shortlist (T3.4)")
+            if chosen.get("approvals_row") not in approval_rows(ctx.approvals):
+                errs.append(
+                    f"venues.yaml: chosen approvals_row {chosen.get('approvals_row')!r} "
+                    f"not found in {ctx.rel(ctx.approvals)} (T3.4)"
+                )
+            if parse_date(chosen.get("date")) is None:
+                errs.append("venues.yaml: chosen date must be YYYY-MM-DD")
+            for f in _not_read_fields(chosen_venue or {}):
+                errs.append(f"venues.yaml: chosen venue {chosen.get('slug')} has {f}: not read (T3.4b)")
+
+    timing = doc.get("archive_timing")
+    if timing is not None:
+        if isinstance(timing, dict) and "stopped" in timing:
+            errs += check_stopped(timing["stopped"], "venues.yaml: archive_timing")
+        elif timing not in ("before", "after"):
+            errs.append("venues.yaml: archive_timing must be before or after")
+        elif chosen_venue is None or chosen_venue.get("blind") != "double":
+            errs.append("venues.yaml: archive_timing is set only for a chosen double-blind venue")
+
+    for i, h in enumerate(doc.get("history") or []):
+        if not (isinstance(h, dict) and filled(h.get("reason")) and parse_date(h.get("date"))):
+            errs.append(f"venues.yaml: history[{i}] needs a venue, a date and a reason")
+    return errs
+
+
 # ---------------------------------------------------------------- dispatch
 
 
@@ -206,6 +372,7 @@ class Deliverable:
 def deliverables() -> dict[str, Deliverable]:
     return {
         "lock": Deliverable("lock", (), check_lock),
+        "venues": Deliverable("venues", ("venues.yaml",), check_venues),
     }
 
 

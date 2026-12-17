@@ -236,7 +236,7 @@ def venue(repo: Path, slug: str, **over) -> dict:
         "prior_publication_source": f"https://{host}/policy",
         "preprint_policy": "preprints allowed",
         "anonymised_copy_with_public_version": "n/a",
-        "first_decision_time": "not read",
+        "first_decision_time": "6 weeks",
         "next_deadline": "rolling",
         "indexing": "Scopus",
         "blind": "single",
@@ -256,6 +256,7 @@ def venues_doc(repo: Path, n: int = 5, **over) -> dict:
         "recommended_by_author": [],
         "history": [],
     }
+    d["shortlist"][0]["first_decision_time"] = "not read"  # unread fields are allowed until chosen
     d.update(over)
     return d
 
