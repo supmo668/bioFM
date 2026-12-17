@@ -23,4 +23,34 @@ tracked:
       - 10.6084/m9.figshare.32086920.v7
       - 10.6084/m9.figshare.32086920.v8
       - 10.6084/m9.figshare.32086920.v9
-entries: []
+entries:
+- month: 2026-12
+  paper: perturb-seq
+  made_at: '2026-12-17T03:35:31Z'
+  partial: true
+  sources:
+  - source: openalex
+    count: 0
+    verify_url: https://api.openalex.org/works/doi:10.5281/zenodo.19716140
+    dois_known: 17
+    works: 1
+  - source: datacite
+    count: 0
+    verify_url: https://api.datacite.org/dois/10.5281/zenodo.19716140
+    dois_known: 17
+    own_records_dropped: 5
+  - source: opencitations
+    count: 0
+    verify_url: https://api.opencitations.net/index/v2/citations/doi:10.5281/zenodo.19716140
+    dois_known: 17
+  - source: crossref
+    count: not read
+    verify_url: https://api.crossref.org/works/10.5281/zenodo.19716140
+    note: no tracked DOI known to the source
+  - source: semantic_scholar
+    count: not read
+    verify_url: https://api.semanticscholar.org/graph/v1/paper/DOI:10.5281/zenodo.19716140?fields=citationCount,paperId
+    note: no tracked DOI known to the source
+  - source: google_scholar
+    count: not read
+    verify_url: https://scholar.google.com/scholar?q=10.5281/zenodo.19716140
