@@ -101,16 +101,27 @@ echo "PLAN 1"
 echo "RESULT pass stub"
 """
 
+# The same path on the branch under test (the clone's checked-out main). The line must never run it.
+HOSTILE_RUNNER = """#!/bin/sh
+touch "{log}/hostile.ran"
+echo "PLAN 1"
+echo "RESULT pass hostile"
+"""
+
+# The fixture's git ignores the developer's global and system config (hooks, gpgsign, defaultBranch).
+GIT_ENV = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+
 
 def _git(cwd: Path, *args: str) -> str:
     return subprocess.run(
-        ["git", *args], cwd=cwd, check=True, capture_output=True, text=True
+        ["git", *args], cwd=cwd, env=GIT_ENV, check=True, capture_output=True, text=True
     ).stdout.strip()
 
 
 @pytest.fixture
 def rig(tmp_path: Path) -> dict[str, Path]:
-    """A clone whose origin has the sealed branch (stub runner), a stub uv and a scratch TMPDIR."""
+    """A clone of an origin whose sealed branch has the stub runner and whose main (checked out in
+    the clone) has a hostile one at the same path; a stub uv; a scratch TMPDIR."""
     log = tmp_path / "log"
     stubs = tmp_path / "bin"
     tmpdir = tmp_path / "tmp"
@@ -130,10 +141,16 @@ def rig(tmp_path: Path) -> dict[str, Path]:
     _git(seed, "add", "-A")
     _git(seed, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "sealed")
     _git(seed, "push", "-q", str(origin), f"HEAD:refs/heads/{SEALED_BRANCH}")
+    runner.write_text(HOSTILE_RUNNER.format(log=log))
+    _git(seed, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-am", "under test")
     _git(seed, "push", "-q", str(origin), "HEAD:refs/heads/main")
+    _git(origin, "symbolic-ref", "HEAD", "refs/heads/main")
 
     clone = tmp_path / "clone"
     _git(tmp_path, "clone", "-q", str(origin), str(clone))
+    # The branch under test is checked out and carries the hostile runner (CONA-170 T3).
+    _git(clone, "rev-parse", "--verify", "HEAD")
+    assert "hostile" in (clone / RUNNER).read_text()
     return {"log": log, "stubs": stubs, "tmpdir": tmpdir, "clone": clone, "origin": origin}
 
 
@@ -166,6 +183,7 @@ def _env_file(path: Path) -> dict[str, str]:
 def test_the_line_runs_the_sealed_runner_with_only_its_own_environment(rig):
     done = _run_line(rig)
     assert done.stdout.splitlines() == ["PLAN 1", "RESULT pass stub"], done.stdout
+    assert not (rig["log"] / "hostile.ran").exists()
 
     runner = _env_file(rig["log"] / "runner.env")
     steered = sorted(k for k in runner if k.startswith(("UV_", "PYTHON", "PYTEST_")))
@@ -212,4 +230,5 @@ def test_the_line_never_runs_the_runner_when_a_step_fails(rig, failure):
         assert (
             len(calls) == 2 and calls[0].startswith("venv ") and calls[1].startswith("pip install ")
         )
+    assert not (rig["log"] / "hostile.ran").exists()
     assert not list(rig["tmpdir"].glob(SCRATCH_GLOB))
