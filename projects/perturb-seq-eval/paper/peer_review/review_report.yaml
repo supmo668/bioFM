@@ -564,7 +564,9 @@ findings:
     ''calibrated'' as probabilistic calibration, the sense the paper disclaims.'
   proposed_fix: Use 'fitted' for the regression weights, 'estimated' for the recommender's mu/Sigma, and 'validated
     against human annotators' for the severity rater; reserve 'calibration' for the disclaimer.
-  status: open
+  status: fixed
+  change_ids:
+  - CH26
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: Confirmed the definition at paper.tex l.368-370 and the varied uses (calibration harness l.196,

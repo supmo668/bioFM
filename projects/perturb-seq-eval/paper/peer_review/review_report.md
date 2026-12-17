@@ -188,7 +188,7 @@
 - **Finding:** The oracle quantity is the minimum MSD selected on the test cells -- an optimistic LOWER bound on error -- but the text calls it an 'attainable upper bound' and 'attainable', which suggests a deployable configuration could reach it.
 - **Proposed fix:** Call it 'an optimistic (oracle) lower bound on the error the configuration grid can reach, selected on the test cells; not an estimate of held-out performance', and rename the hypotheses accordingly.
 
-### F26 (minor, open)
+### F26 (minor, fixed)
 
 - **Location:** paper.tex l.368-371, l.196, l.433, l.488, l.492, l.553-554; results.tex l.208, l.283 heading
 - **Finding:** 'Calibrated' is defined once as 'fitted by ridge regression against held-out error' but is also used for the recommender's class-conditional means/variances, for an LLM rater's agreement with human annotators, and in 'no in-sample calibration' (meaning no weight fitting). In a stated-confidence paper, ML readers read 'calibrated' as probabilistic calibration, the sense the paper disclaims.

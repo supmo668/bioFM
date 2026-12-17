@@ -229,3 +229,14 @@ changes:
   before: an attainable upper bound on what the configuration space can reach
   after: an optimistic (oracle) lower bound on the error the configuration grid can reach, selected on the test cells; the
     attainable-error name glossed once
+- id: CH26
+  finding: F26
+  location: paper.tex contributions, eq:tdi definition, recommender, Procedure 1, tab:contrib, what we have not done, code
+    map; results.tex sec:tdi-real and subsec:h5 heading
+  files:
+  - paper/paper.tex
+  - paper/sections/results.tex
+  commit: 17cd68ac03c160a7cefac70dfcc0acd474a3bf86
+  before: calibrated / calibration for fitted weights, estimated means, the severity rater and in-sample fitting
+  after: fitted (ridge weights), estimated (recommender means), validated (severity rater); calibration only in the probabilistic
+    sense
