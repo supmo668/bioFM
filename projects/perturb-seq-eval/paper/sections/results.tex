@@ -218,7 +218,7 @@ had exactly three rounds: \resHFourRunsUndefined{} runs were undefined and
 \paragraph{Estimator.} The unit of analysis is the task: per task, each component and the
 lifecycle's final MSD, scored on the same evaluation genes as the attainable-error hypotheses, are
 medians over the three seeds. Spearman's rank correlation $\rho$ is computed \emph{within} Adamson and
-\emph{within} Norman separately, with the default weights and no in-sample calibration. All six
+\emph{within} Norman separately, with the default weights and no weights fitted in-sample. All six
 values are reported with the number of tasks $n$ and a bootstrap CI, and the criterion is met if any of the six
 exceeds $0.5$; the pooled $\rho$ is descriptive only. The six tests are dependent, because the
 composite is a fixed combination of the other two components. The pre-registered false-positive
@@ -300,7 +300,7 @@ follows from the definitions, not a property shown here. Any reading of the nega
 exploratory and post hoc: it generates no claim here, and testing it would need a new
 pre-registration before any new data are collected.
 
-\subsection{Does the calibrated index transfer across screens?}\label{subsec:h5}
+\subsection{Does the fitted index transfer across screens?}\label{subsec:h5}
 
 The cross-dataset transfer hypothesis is tested by fitting ridge weights for
 $\mathrm{ACE}_{\mathrm{norm}}$ and $1-\Delta C$ on the Adamson tasks, with a penalty of

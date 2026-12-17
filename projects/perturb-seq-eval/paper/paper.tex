@@ -185,7 +185,7 @@ proposal, critique and voting; only the confidence-derived ones are evaluated he
         resolved configuration, resolved library versions, dataset digests,
         task plan, the rules that map dataset labels to tasks (the label
         contract), and the serving model of every agent step --- together with
-        the calibration harness and the evaluation packaged as a plug-in (a
+        the weight-fitting harness and the evaluation packaged as a plug-in (a
         ``skill'') for the \textsc{MassGen} multi-agent
         framework~\citep{massgen2025github} (\S\ref{sec:reproducibility}).
 \end{enumerate}
@@ -381,10 +381,9 @@ four terms are not on a common scale ($\mathrm{CSD}$ cannot exceed $\tfrac14$, a
 in its softmax form $\mathrm{ACE}_{\mathrm{norm}}$ occupies a narrow band near $1$),
 so the weights are not relative importances and the index is a heuristic
 composite, not a derived quantity. The hand-set \emph{default} weights are
-$(\alpha,\beta,\gamma,\delta)=(0.35,0.25,0.25,0.15)$. ``Calibrated'' in this paper
-means \emph{fitted by ridge regression against held-out error}; it is not a
-statement about probabilistic calibration, which the trace gives no label to
-assess. Three forms of the index appear and should not be confused:
+$(\alpha,\beta,\gamma,\delta)=(0.35,0.25,0.25,0.15)$. Weights estimated by ridge regression against held-out error are called
+\emph{fitted}; \emph{calibration} in this paper means only probabilistic calibration,
+which the trace gives no label to assess and which is not claimed. Three forms of the index appear and should not be confused:
 the four-term form~(\ref{eq:tdi}); the two-term composite with renormalised
 default weights that is computed on the agentic lifecycle of
 \S\ref{subsec:lifecycle} and enters the ranking tests (the \emph{lifecycle
@@ -427,7 +426,7 @@ is a scale parameter and
 $\mathrm{cost}(\varphi) = N \cdot R \cdot \omega_b$ is a unitless proxy for compute
 with a per-backbone weight $\omega_b$; it is not a count of floating-point
 operations. $\pi$ sits where a prior would, but it encodes a cost preference, not
-a belief about which configuration is best. Given a calibration set
+a belief about which configuration is best. Given a fitting set
 $\{(\mathbf{x}_0^{(k)}, \varphi^{\star(k)})\}_{k=1}^K$ of $K$ runs and a compute
 budget $B$, the recommender picks
 \begin{equation}
@@ -446,7 +445,7 @@ not among those evaluated here (\S\ref{subsec:backbones}).
 \begin{center}
 \fbox{\begin{minipage}{0.92\linewidth}
 \textbf{Procedure 1: probe-based hyperparameter recommendation (one task; specified, not evaluated).}\\[2pt]
-\textbf{Input:} task $t$, calibrated means $\{\mu_\varphi\}$, variances
+\textbf{Input:} task $t$, estimated means $\{\mu_\varphi\}$, variances
 $\{\Sigma_\varphi\}$, budget $B$.\\
 \begin{enumerate}[leftmargin=2em,topsep=1pt,itemsep=0pt]
   \item $\mathbf{x}_0 \gets \textsc{Signature}(\textsc{ShallowOneRound}(t))$.
@@ -501,11 +500,11 @@ improves privacy posture (LLM content is never consumed by the metric layer).
 Component & Kind & Status \\
 \midrule
 Trace types and metrics & Abstraction + metrics authored here & contributed \\
-Preflight probe, recommender, calibration & Procedures authored here & contributed \\
+Preflight probe, recommender, weight fitting & Procedures authored here & contributed \\
 Adapter for the \textsc{CellForge} consensus result & Adapter & contributed \\
 JSON entry points for the \textsc{MassGen} skill & Adapter & contributed \\
 Draft \textsc{MassGen} skill (in the repository) & Plug-in, ready to submit & not yet submitted to the \textsc{MassGen} project \\
-LLM-based severity projection (\S\ref{subsec:massgen_bridge}) & Extractor prompt + pure-Python scaffold & not yet calibrated on live traces \\
+LLM-based severity projection (\S\ref{subsec:massgen_bridge}) & Extractor prompt + pure-Python scaffold & not yet validated on live traces \\
 \bottomrule
 \end{tabular}}
 \caption{The components contributed by this work, the kind of each, and its status. The
@@ -566,7 +565,7 @@ handlers are $\leq 20$ lines of glue over the evaluator's JSON entry points, whi
 keeps the skill minimal and audit-friendly.
 
 \paragraph{What we have \emph{not} done.} We have not (a) submitted the
-skill to the \textsc{MassGen} project, (b) calibrated the severity rater
+skill to the \textsc{MassGen} project, (b) validated the severity rater
 against human annotators on recorded \textsc{MassGen} traces, or (c) validated
 the vote-share confidence projection against an alternative projection
 (e.g.\ an LLM-rated confidence). Each of these is one incremental
@@ -916,7 +915,7 @@ the project records the contribution audit and the MassGen bridge
 specification. The components of Table~\ref{tab:contrib} live in
 \texttt{types.py} and \texttt{metrics.py} (trace types and metrics);
 \texttt{probe.py}, \texttt{bayesian.py} and \texttt{calibration.py} (probe,
-recommender and calibration); \texttt{instrumentation.py} (the adapter for
+recommender and weight fitting); \texttt{instrumentation.py} (the adapter for
 \textsc{CellForge}'s \texttt{ConsensusResult}); \texttt{massgen\_adapter.py} (the
 JSON entry points); and \path{massgen_skill_draft/} (the draft skill, whose
 severity-rater prompt is \path{massgen_skill_draft/prompts/severity_rater.md}).
