@@ -2111,6 +2111,19 @@ def test_p2_committed_deliverables_pass_their_checks(deliverable):
     assert code == 0, lines
 
 
+def test_p3_committed_change_list_passes_its_check():
+    """The committed change list and review report pass `changes` (T2.1, T2.3) on the real repo."""
+    if subprocess.run(
+        ["git", "-C", str(REAL_ROOT), "rev-parse", "--verify", "-q", "v0.6.3^{commit}"],
+        capture_output=True,
+        check=False,
+    ).returncode:
+        pytest.skip("no v0.6.3 tag in this clone")
+    lines: list[str] = []
+    code = check.main(["changes", "--root", str(REAL_ROOT)], out=lines.append)
+    assert code == 0, lines
+
+
 def test_p2_k1_is_recorded_for_tmlr_with_field_captures():
     doc = yaml.safe_load((REAL_PR / "venues.yaml").read_text())
     assert doc["chosen"]["slug"] == "tmlr" and doc["chosen"]["approvals_row"] == 14
