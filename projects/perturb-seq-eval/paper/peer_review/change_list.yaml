@@ -152,3 +152,11 @@ changes:
   commit: 185ebf6d1dbdc68332496c43b69bca321bdc56e1
   before: stops at 'no replicate sweep'
   after: 'adds: seed medians, task-only bootstrap, CIs omit LLM sampling variance, replicate sweeps needed'
+- id: CH18
+  finding: F12
+  location: paper.tex sec:limits 'The passing feature is conditioned on a shown error'
+  files:
+  - paper/paper.tex
+  commit: 161aeea7a003f711bcf1dba07f839f2bb865605b
+  before: rationale listed sign agreement and verdict only
+  after: adds the constant placeholder 'foundation-model cosine'; constant, cannot reorder tasks, still uncontrolled

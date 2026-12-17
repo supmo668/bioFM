@@ -280,7 +280,9 @@ findings:
     it belongs in the threat enumeration.
   proposed_fix: Add the constant placeholder 'foundation-model cosine' to the list of fed-in quantities and note
     that a constant labelled as an informative signal is a further uncontrolled element of the later-round prompts.
-  status: open
+  status: fixed
+  change_ids:
+  - CH18
   needs_new_experiment_or_locked_change: false
   verdict: partly
   verifier_note: 'Confirmed the omission: experimental_setup.tex l.152-153 lists the placeholder cosine among the

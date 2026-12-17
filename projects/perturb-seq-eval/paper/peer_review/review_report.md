@@ -91,7 +91,7 @@
 - **Proposed fix:** State that per-task features are seed-medians and the CIs reflect only between-task variability, not LLM-sampling variance; that with unseeded sampling and one sweep the run-to-run variance of every rho is unknown; and that replicate sweeps would be needed to bound it.
 - **Notes:** Repeats an earlier critique: docs/REVIEWER_CRITIQUE.md MC1 (v0.4.1: no seed-level uncertainty on headline numbers); here narrower: the bootstrap omits run-to-run LLM variance.
 
-### F12 (minor, open)
+### F12 (minor, fixed)
 
 - **Location:** paper/paper.tex sec:limits 'The passing feature is conditioned on a shown error' l.671-685; sections/experimental_setup.tex l.149-154
 - **Finding:** The limits enumeration of what the later-round prompts carry omits the 'constant placeholder value labelled as a foundation-model cosine, which is not computed' that experimental_setup.tex l.152-153 includes in that same rationale. Agents were shown a value labelled as a meaningful similarity that is a constant placeholder; it belongs in the threat enumeration.
