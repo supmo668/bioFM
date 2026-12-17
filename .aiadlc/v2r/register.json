@@ -1,0 +1,122 @@
+{
+  "workstream": "lung-on-chipsim-preprint",
+  "module": "lung-on-chipsim",
+  "design": "workstreams/lung-on-chipsim-preprint/A-and-D.md",
+  "plan": "workstreams/lung-on-chipsim-preprint/PLAN.md",
+  "run": {
+    "drain": 0,
+    "seed": null,
+    "instinct_pin": null,
+    "ceilings": {
+      "max_drains": 2,
+      "max_attempts": 3,
+      "max_spend_usd": 25,
+      "max_wall_clock_s": 21600
+    },
+    "ceilings_status": "ratified at the blueprint review, 2026-11-30 (HACA-162 card accepted by the board; approvals row 5)"
+  },
+  "units": [
+    {
+      "id": "U-001",
+      "statement": "claims manifest derived from tracked files, and the number check over the results sections",
+      "satisfies": "R1",
+      "category": "paper/numbers",
+      "sealed_test": "tests/sealed/lung-on-chipsim-preprint/test_u001_claims_and_numbers.py",
+      "stub": "projects/lung-on-chipsim/chipsim/paper/claims.py",
+      "state": "closed",
+      "attempts": 1,
+      "referee": "35/35 in category paper/numbers (tools/referee run --module lung-on-chipsim, 2026-12-10, HACA-414)"
+    },
+    {
+      "id": "U-002",
+      "statement": "subject-named TeX macros: every rendered count carries its subject noun; snapshot counts as distinct canonical identities and as rows",
+      "satisfies": "R5",
+      "category": "paper/subjects",
+      "sealed_test": "tests/sealed/lung-on-chipsim-preprint/test_u002_subject_named_counts.py",
+      "stub": "projects/lung-on-chipsim/chipsim/paper/render.py",
+      "state": "closed",
+      "attempts": 1,
+      "referee": "25/25 in category paper/subjects (tools/referee run --module lung-on-chipsim, 2026-12-10, HACA-414)"
+    },
+    {
+      "id": "U-003",
+      "statement": "reference check: every bibliography entry has a DOI already in a tracked evidence file; every cited key has an entry",
+      "satisfies": "R2",
+      "category": "paper/references",
+      "sealed_test": "tests/sealed/lung-on-chipsim-preprint/test_u003_references.py",
+      "stub": "projects/lung-on-chipsim/chipsim/paper/checks.py:check_references",
+      "state": "closed",
+      "attempts": 1,
+      "referee": "9/9 in category paper/references (tools/referee run --module lung-on-chipsim, 2026-12-10, HACA-414)"
+    },
+    {
+      "id": "U-004",
+      "statement": "forbidden-content check: no InChIKey-shaped string, DrugBank accession or claude.ai artifact URL in the paper tree, named by file and line",
+      "satisfies": "R3",
+      "category": "paper/content",
+      "sealed_test": "tests/sealed/lung-on-chipsim-preprint/test_u004_forbidden_content.py",
+      "stub": "projects/lung-on-chipsim/chipsim/paper/checks.py:check_content",
+      "state": "closed",
+      "attempts": 1,
+      "referee": "14/14 in category paper/content (tools/referee run --module lung-on-chipsim, 2026-12-10, HACA-414)"
+    },
+    {
+      "id": "U-005",
+      "statement": "ratification-label check over sections citing staged ledgers, with the ledger front-matter reader; OCT1 material says exploratory in heading or first sentence",
+      "satisfies": "R4",
+      "category": "paper/labels",
+      "sealed_test": "tests/sealed/lung-on-chipsim-preprint/test_u005_ratification_labels.py",
+      "stub": "projects/lung-on-chipsim/chipsim/paper/ledgers.py, chipsim/paper/checks.py:check_labels",
+      "state": "closed",
+      "attempts": 1,
+      "referee": "21/21 in category paper/labels (tools/referee run --module lung-on-chipsim, 2026-12-10, HACA-414)"
+    },
+    {
+      "id": "U-006",
+      "statement": "one generate command writes the adjudication-outcome table with each verdict's source class (literature DOI or FDA review NDA id), the literature-only and combined counts side by side (3/0/23 and 4/2/20), the per-row evidence-bar table (26 rows, bar named, two wrong-source defects marked) and two pgfplots figures, byte-identical across runs",
+      "satisfies": "R6",
+      "category": "paper/generate",
+      "sealed_test": "tests/sealed/lung-on-chipsim-preprint/test_u006_generate.py",
+      "stub": "projects/lung-on-chipsim/chipsim/paper/generate.py, chipsim/paper/ledgers.py:evidence_bar_rows",
+      "state": "closed",
+      "revised": "2026-12-08, decision card 85fa7539 (HACA-158); approvals row 6",
+      "attempts": 3,
+      "referee": "25/25 in category paper/generate; suite 171/171 (tools/referee run --module lung-on-chipsim, 2026-12-15, HACA-414, after merging the HACA-413 corrected sealed suite @ a210c34 at 03e0c5d)",
+      "closure": "no fourth build attempt: HACA-413 found the 2 failing generate tests over-specified (not D1) and corrected the suite; CTO direction on HACA-414 2026-12-15. Closed on the referee pass at 03e0c5d with attempts unchanged at 3. Recorded by hand because tools/register close accepts only a claimed unit."
+    },
+    {
+      "id": "U-007",
+      "statement": "structure check: a limitations section stating zero simulation, fit and evaluation runs, and that every regulatory P-gp determination is Caco-2 or transfected-cell (intestinal, off-tissue); a scope statement limiting the claim to the literature, the FDA review documents and the method, not lung P-gp biology",
+      "satisfies": "R7",
+      "category": "paper/structure",
+      "sealed_test": "tests/sealed/lung-on-chipsim-preprint/test_u007_structure.py",
+      "stub": "projects/lung-on-chipsim/chipsim/paper/checks.py:check_structure",
+      "state": "closed",
+      "revised": "2026-12-08, decision card 85fa7539 (HACA-158); approvals row 6",
+      "attempts": 3,
+      "referee": "16/16 in category paper/structure (tools/referee run --module lung-on-chipsim, 2026-12-10, HACA-414)"
+    },
+    {
+      "id": "U-008",
+      "statement": "arXiv bundle inputs: paper/arxiv.toml and CITATION.cff resolve title, abstract, authors and categories without a MISSING field; the packaging workflow discovers the paper",
+      "satisfies": "R8",
+      "category": "paper/bundle",
+      "sealed_test": "tests/sealed/lung-on-chipsim-preprint/test_u008_bundle.py",
+      "stub": "projects/lung-on-chipsim/chipsim/paper/bundle.py",
+      "state": "closed",
+      "attempts": 1,
+      "referee": "11/11 in category paper/bundle (tools/referee run --module lung-on-chipsim, 2026-12-10, HACA-414)"
+    },
+    {
+      "id": "U-009",
+      "statement": "protected-files guard: no file under the two hash-covered directories nor either frozen config differs from the base; an unresolvable base is a finding",
+      "satisfies": "R9",
+      "category": "paper/protected",
+      "sealed_test": "tests/sealed/lung-on-chipsim-preprint/test_u009_protected_files.py",
+      "stub": "projects/lung-on-chipsim/chipsim/paper/checks.py:check_protected",
+      "state": "closed",
+      "attempts": 1,
+      "referee": "15/15 in category paper/protected (tools/referee run --module lung-on-chipsim, 2026-12-10, HACA-414)"
+    }
+  ]
+}

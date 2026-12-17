@@ -1,0 +1,53 @@
+{
+  "zenodo": {
+    "deposit_id": 25265659,
+    "files": [
+      {
+        "name": "paper.pdf",
+        "sha256": "4486c75971b8a3351bdd41325534dd275c964d45cc9478eae59726a3b497e826"
+      },
+      {
+        "name": "lung-on-chipsim-arxiv.tar.gz",
+        "sha256": "0e287c35b90debcf772a9efb8b9f11c209a6a869a3d4163fcb563d90d54076d8"
+      },
+      {
+        "name": "claims.json",
+        "sha256": "f8f18d1c0ea7de9ee7e6c64b9ffe6d637a3acdd270d8b874cacc307b4099e48c"
+      },
+      {
+        "name": "pgp_adjudication.csv",
+        "sha256": "a8164592eb1b0de4c1df215177d4d701d58c6205c5bf1657f5cedad90219a3a2"
+      },
+      {
+        "name": "poc_compounds.yaml",
+        "sha256": "12d3cb4d11d42ffe29d489b11721675586c39eeb9f9f52d990b27ec9ada81a5d"
+      },
+      {
+        "name": "approvals.md",
+        "sha256": "64026651757fea8a02dfa4be857547af83b776daf7518664cfdfdbff5e851715"
+      },
+      {
+        "name": "2026-11-01-oct1-exploratory-pass1.md",
+        "sha256": "b855a63dc401412155ced9afcf7a971782474ba6d46b356d73e12b78cdac1d83"
+      },
+      {
+        "name": "2026-11-02-oct1-exploratory-pass2.md",
+        "sha256": "5d494ed4e32e2b9175c425c7669e1aa715cad706887456ef4c24977ef6e44aa9"
+      },
+      {
+        "name": "2026-11-02-roster-26-reaudit.md",
+        "sha256": "57dacd1ce0e6ddf6ec7f00de2797fbb6688d5eb8ce14ccd17588a10c06e83f20"
+      },
+      {
+        "name": "SHA256SUMS",
+        "sha256": "9d55ec57c192e60324b558ca70dfbe7d2ecc328ffa7ad45b85fd45a28eba2900"
+      }
+    ],
+    "published": false,
+    "recorded_at": 1797396979,
+    "reserved_doi": "10.5281/zenodo.25265659",
+    "sandbox": false,
+    "state": "unsubmitted",
+    "url": "https://zenodo.org/deposit/25265659"
+  }
+}

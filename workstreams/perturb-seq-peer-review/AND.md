@@ -191,6 +191,58 @@ month.
 
 State lives only in these files and the approvals log. The deposit state is the pipeline's own state file.
 
+**Contract readings** (CTO rulings on CONA-169, 2026-12-17; they clarify the schema above and add no requirement):
+
+- CR1. A capture's `file` (a venue's `proof` in C3, an item in `evidence/<slug>/index.yaml` in C5) and a source's
+  `capture_file` (C8) are paths relative to `PR/`, for example `evidence/<slug>/<name>`. The resolved path stays
+  inside `PR/`.
+- CR2. A date or a UTC time may be written unquoted in a deliverable (`2026-12-17`, `2026-12-17T10:00:00Z`), so a
+  YAML loader reads it as a date or datetime value. C9 accepts both the unquoted and the quoted form.
+- CR3. The approvals log is `workstreams/perturb-seq-peer-review/approvals.md` under the repo root (C11). "Row n
+  exists" means the file has a table line that starts `| n |`.
+- CR4. The delivery month of T8.2 is the calendar month (UTC) in which `check.py` runs. The contract interface has
+  no flag that sets the clock; a flag C9 adds for its own unit tests is outside the contract.
+- CR5. A `stopped` item's `card` holds the card's name: `K1`, `K1b`, `K2`, `K3` or `K4` (T0.1). A `stopped` item on
+  any other field, or with `card: K5`, fails.
+- CR6. T2.1 covers the blocking and major findings that are in scope. A finding that T1.3 sends to `out_of_scope`
+  with a `ticket` is not `open`, so it meets T2.1 as it stands: it needs no `change_ids` and no `reason`. T2.1 still
+  fails on any blocking or major finding left `open`, and on an `out_of_scope` one with no `ticket` (CTO ruling on
+  CONA-168, 2026-12-17).
+- CR7. In T3.1 a field whose value is `not read` is a filled field: the venue was read and the page did not say.
+  Such a venue counts toward the five. T3.4b is the rule that stops it being recorded as `chosen` (CTO ruling on
+  CONA-168, 2026-12-17).
+- CR8. The Perturb-seq paper's DOIs are one set, and T6.2 and T8.1 use the same set (CTO ruling on CONA-175,
+  2026-12-17). It is the lineage in `projects/perturb-seq-eval/CITATION.cff`:
+  - the Zenodo concept DOI `10.5281/zenodo.19716140`;
+  - the nine Zenodo version DOIs `10.5281/zenodo.19716141` (v1), `19721470` (v2), `19748260` (v3), `20060974` (v4),
+    `20074427` (v5), `23422745` (v6, 0.6.0), `24430429` (v7, 0.6.1), `24518637` (v8, 0.6.2) and `24519260` (v9,
+    0.6.3);
+  - the Figshare DOI `10.6084/m9.figshare.32086920` and its versions `.v1` to `.v9`.
+
+  T8.1 fails when `tracked` lacks one of them. T6.2 accepts every one of them and fails on any other DOI. When
+  0.6.4 is archived (T2.5), the new Zenodo and Figshare DOIs in `publish.state.v064.json` join the set.
+- CR9. `citations.py collect` takes an optional `--sources a,b` (CTO ruling on CONA-175, 2026-12-17). It limits
+  which open sources are read: the entry lists the named open sources and no other open source. The
+  `google_scholar` source is never read from the network and is written in every entry: with its count and
+  `capture_file` when the K5 capture is given, else `not read`. So `--sources openalex,crossref` with both failing
+  writes three sources (openalex, crossref and google_scholar), all `not read`, and exits 0.
+- CR10. `check.py lock` is the check of the eight locked paths. The rules for the two reproduction test files (a
+  change to one needs its own change entry, and no test function has fewer `assert` statements than at `v0.6.3`)
+  are T2.2 and T2.3 rules: the contract fixes that `check.py all` fails when one is broken, not which subcommand
+  reports it. Both files are Python at `v0.6.3`; a test file that cannot be parsed fails (CTO ruling on CONA-175,
+  2026-12-17).
+- CR11. T6.2's subject rule, file by file (CTO ruling on CONA-178, 2026-12-17). `check.py caltech` checks every one
+  of these files that exists, and fails on each breach:
+  - `citations.yaml`: `tracked` holds exactly one paper. Its `title` starts with the paper's title (the `title` in
+    `projects/perturb-seq-eval/CITATION.cff`) and every one of its `dois` is in CR8. Every `entries[].paper` is
+    that paper's `key`.
+  - `review_report.yaml`: the `manuscript` block is required and names the paper.
+  - `change_list.yaml`, `preprint.yaml` and every `package/<slug>/receipt.yaml`: a `manuscript` block is optional;
+    when one is present it names the paper.
+  - A `manuscript` block names the paper when it gives a `doi`, a `title` or both, and each one given matches: the
+    `doi` is in CR8, and the `title` starts with the paper's title. A block with neither fails.
+  - `preprint.yaml`'s own `doi` and `url` belong to the preprint and are not checked against CR8.
+
 ## Failure handling
 
 | Failure | Handling |

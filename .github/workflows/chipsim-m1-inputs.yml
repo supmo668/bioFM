@@ -20,7 +20,13 @@ on:
       - "projects/lung-on-chipsim/pyproject.toml"
       - "projects/lung-on-chipsim/uv.lock"
       - "projects/lung-on-chipsim/tests/**"
+      - "projects/lung-on-chipsim/paper/**"
+      - "projects/lung-on-chipsim/CITATION.cff"
+      - "workstreams/lung-on-chipsim/**"
+      - "scripts/publish/**"
       - ".github/workflows/chipsim-m1-inputs.yml"
+      # The referee-key pin tests read agency.yaml (CONA-179): a key change alone must run them.
+      - "agency.yaml"
   pull_request:
     paths:
       - "projects/lung-on-chipsim/chipsim/**"
@@ -28,7 +34,13 @@ on:
       - "projects/lung-on-chipsim/pyproject.toml"
       - "projects/lung-on-chipsim/uv.lock"
       - "projects/lung-on-chipsim/tests/**"
+      - "projects/lung-on-chipsim/paper/**"
+      - "projects/lung-on-chipsim/CITATION.cff"
+      - "workstreams/lung-on-chipsim/**"
+      - "scripts/publish/**"
       - ".github/workflows/chipsim-m1-inputs.yml"
+      # The referee-key pin tests read agency.yaml (CONA-179): a key change alone must run them.
+      - "agency.yaml"
   workflow_dispatch:
 
 permissions:
@@ -43,6 +55,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The paper's protected-files guard diffs against the merge base with origin/main, so
+          # the history must reach it. A shallow clone would make the base unresolvable, which
+          # the guard reports as a finding, never a pass.
+          fetch-depth: 0
 
       - uses: astral-sh/setup-uv@v6
         with:
@@ -55,7 +72,7 @@ jobs:
         run: uv run --no-sync ruff check chipsim tests && uv run --no-sync ruff format --check chipsim tests
 
       - name: Type-check the input contracts
-        run: uv run --no-sync ty check chipsim/transport chipsim/harmonize/reference_compounds.py
+        run: uv run --no-sync ty check chipsim/transport chipsim/harmonize/reference_compounds.py chipsim/paper
 
       - name: The M1 input contracts hold
         run: uv run --no-sync pytest tests/test_m1_inputs.py -q
@@ -67,6 +84,13 @@ jobs:
       # attribution its own docstring asked for once a human ratified.
       - name: The offline suite is green
         run: uv run --no-sync pytest -q -m "not network and not integration"
+
+      # The pre-print (HACA-158/414): every number is a manifest claim, every reference DOI is in a
+      # tracked evidence file, nothing forbidden is in the paper tree, every unratified ledger is
+      # labelled where it is cited, the limitations and scope hold, the generated files are not
+      # stale, and the hash-covered evidence and frozen configs are unchanged.
+      - name: The pre-print checks pass
+        run: uv run --no-sync python -m chipsim.paper check --base origin/main
 
       - name: S6 holds — the human-owned configs are still absent
         run: |

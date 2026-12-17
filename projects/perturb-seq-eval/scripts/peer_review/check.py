@@ -1,0 +1,955 @@
+#!/usr/bin/env python3
+"""Peer-review deliverable checker (C9 of workstreams/perturb-seq-peer-review/AND.md).
+
+    check.py <deliverable> [--root DIR] [--pr-dir DIR] [--approvals FILE] [--today YYYY-MM-DD]
+
+Deliverables: lock, venues, review, citations, caltech, all.
+Exit 0 when the deliverable meets its contract; exit 1 with one line per violation on stdout.
+A named deliverable whose file is missing fails; `all` skips deliverables whose file is absent and
+always runs the lock check.
+"""
+
+from __future__ import annotations
+
+import argparse
+import ast
+import datetime as dt
+import hashlib
+import json
+import re
+import subprocess
+import sys
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+
+import yaml
+
+PROJECT_REL = "projects/perturb-seq-eval"
+PR_REL = "paper/peer_review"
+APPROVALS_REL = "workstreams/perturb-seq-peer-review/approvals.md"
+BASE_TAG = "v0.6.3"
+
+# AND.md, "lock check": no change against v0.6.3 under these project-relative paths.
+LOCKED_PATHS = (
+    "paper/PREREGISTRATION.md",
+    "artifacts/v0.6.0/",
+    "configs/runs/",
+    "scripts/paper/fill_v060_numbers.py",
+    "scripts/paper/fill_v060_exploratory.py",
+    "scripts/paper/make_v060_figures.py",
+    "paper/sections/generated_numbers.tex",
+    "paper/sections/generated_exploratory.tex",
+)
+# The reproduction tests may change an expected string but may not lose an assert (T2.2).
+REPRODUCTION_TESTS = (
+    "tests/test_fill_v060_numbers.py",
+    "tests/test_fill_v060_exploratory.py",
+)
+
+# T0.1: the PVR "No answer" rule covers K1, K1b, K2, K3 and K4, not K5.
+STOPPABLE_CARDS = ("K1", "K1b", "K2", "K3", "K4")
+NO_ANSWER_DAYS = 14
+NOT_READ = "not read"
+
+
+@dataclass
+class Ctx:
+    root: Path
+    project: Path
+    pr_dir: Path
+    approvals: Path
+    today: dt.date
+
+    def rel(self, path: Path) -> str:
+        try:
+            return str(path.relative_to(self.root))
+        except ValueError:
+            return str(path)
+
+
+# ---------------------------------------------------------------- shared helpers
+
+
+def parse_date(value: Any) -> dt.date | None:
+    if isinstance(value, dt.datetime):
+        return value.date()
+    if isinstance(value, dt.date):
+        return value
+    if isinstance(value, str):
+        try:
+            return dt.date.fromisoformat(value.strip())
+        except ValueError:
+            return None
+    return None
+
+
+def parse_datetime(value: Any) -> dt.datetime | None:
+    if isinstance(value, dt.datetime):
+        return value if value.tzinfo else value.replace(tzinfo=dt.timezone.utc)
+    if isinstance(value, str):
+        try:
+            v = dt.datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        return v if v.tzinfo else v.replace(tzinfo=dt.timezone.utc)
+    return None
+
+
+def filled(value: Any) -> bool:
+    if value is None:
+        return False
+    if isinstance(value, str):
+        return value.strip() != ""
+    if isinstance(value, (list, dict)):
+        return len(value) > 0
+    return True
+
+
+def load_yaml(path: Path) -> tuple[Any, list[str]]:
+    try:
+        return yaml.safe_load(path.read_text()), []
+    except yaml.YAMLError as exc:
+        return None, [f"{path.name}: not valid YAML ({exc.__class__.__name__})"]
+
+
+def check_stopped(stopped: Any, where: str, cards: tuple[str, ...] = STOPPABLE_CARDS) -> list[str]:
+    """T0.1: a `stopped` item stands in for a card answer only with `card`, `raised` and
+    `since`, `since` at least 14 days after `raised`, and only for K1, K1b, K2, K3 or K4;
+    `cards` narrows it to the card that asks for this field (K1 for `chosen`, K2 for a
+    blocking finding's acceptance)."""
+    if not isinstance(stopped, dict):
+        return [f"{where}: stopped must be a mapping with card, raised and since"]
+    errs: list[str] = []
+    card = stopped.get("card")
+    if card not in STOPPABLE_CARDS or card not in cards:
+        errs.append(f"{where}: stopped card {card!r} is not one of {', '.join(cards)}")
+    raised, since = parse_date(stopped.get("raised")), parse_date(stopped.get("since"))
+    if raised is None:
+        errs.append(f"{where}: stopped needs a raised date (YYYY-MM-DD)")
+    if since is None:
+        errs.append(f"{where}: stopped needs a since date (YYYY-MM-DD)")
+    if raised and since and (since - raised).days < NO_ANSWER_DAYS:
+        errs.append(
+            f"{where}: stopped since {since} is {(since - raised).days} days after raised "
+            f"{raised}; the No-answer rule needs {NO_ANSWER_DAYS}"
+        )
+    return errs
+
+
+def approval_rows(path: Path) -> dict[int, list[str]]:
+    """Rows of an approvals.md table, keyed by row number; each value is the row's cells."""
+    rows: dict[int, list[str]] = {}
+    if not path.is_file():
+        return rows
+    for line in path.read_text().splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if line.lstrip().startswith("|") and cells and cells[0].isdigit():
+            rows[int(cells[0])] = cells
+    return rows
+
+
+def is_row(value: Any, rows: dict[int, list[str]]) -> bool:
+    """An approvals row reference: an integer (not a bool) that is a row of the log."""
+    return type(value) is int and value in rows
+
+
+def stray_stopped(doc: Any, allowed: Callable[[tuple], bool], name: str) -> list[str]:
+    """CR5: a `stopped` item stands only on a card answer's field; one anywhere else fails."""
+    errs: list[str] = []
+
+    def walk(node: Any, path: tuple) -> None:
+        if isinstance(node, dict):
+            if "stopped" in node and not allowed(path):
+                where = ".".join(str(p) for p in path) or "top level"
+                errs.append(f"{name}: stopped at {where} is not a card answer's field (T0.1, CR5)")
+            for k, v in node.items():
+                walk(v, (*path, k))
+        elif isinstance(node, list):
+            for i, v in enumerate(node):
+                walk(v, (*path, i))
+
+    walk(doc, ())
+    return errs
+
+
+# ---------------------------------------------------------------- lock check (T2.4, T2.2)
+
+
+def _git(ctx: Ctx, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ["git", "-C", str(ctx.root), *args], capture_output=True, text=True, check=False
+    )
+
+
+def _assert_counts(source: str) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            counts[node.name] = sum(isinstance(n, ast.Assert) for n in ast.walk(node))
+    return counts
+
+
+def check_lock(ctx: Ctx) -> list[str]:
+    if _git(ctx, "rev-parse", "--verify", "--quiet", f"{BASE_TAG}^{{commit}}").returncode:
+        return [f"lock: base tag {BASE_TAG} not found; the lock check cannot run"]
+    prefix = ctx.project.relative_to(ctx.root).as_posix()
+    specs = [f"{prefix}/{p}" for p in LOCKED_PATHS]
+    errs: list[str] = []
+    changed = _git(ctx, "diff", "--name-only", BASE_TAG, "--", *specs).stdout.split()
+    untracked = _git(ctx, "ls-files", "--others", "--exclude-standard", "--", *specs).stdout
+    for path in sorted(set(changed) | set(untracked.split())):
+        errs.append(f"lock: {path} changed against {BASE_TAG} (locked path)")
+    for rel in REPRODUCTION_TESTS:
+        path = ctx.project / rel
+        old = _git(ctx, "show", f"{BASE_TAG}:{prefix}/{rel}")
+        if old.returncode:
+            continue
+        if not path.is_file():
+            errs.append(f"lock: {prefix}/{rel} deleted (reproduction test)")
+            continue
+        try:
+            before, after = _assert_counts(old.stdout), _assert_counts(path.read_text())
+        except SyntaxError as exc:
+            errs.append(f"lock: {prefix}/{rel} does not parse ({exc.msg}, line {exc.lineno})")
+            continue
+        for fn, n in sorted(before.items()):
+            if after.get(fn, 0) < n:
+                errs.append(
+                    f"lock: {prefix}/{rel}::{fn} has {after.get(fn, 0)} asserts, {n} at {BASE_TAG}"
+                )
+    return errs
+
+
+# ---------------------------------------------------------------- captures (T3.1, T5.1)
+
+
+def https_host(url: Any) -> str | None:
+    if not isinstance(url, str):
+        return None
+    try:
+        parts = urlsplit(url.strip())
+        host = parts.hostname
+    except ValueError:  # e.g. an unclosed IPv6 bracket: not a usable URL
+        return None
+    if parts.scheme != "https" or not host or "@" in parts.netloc:
+        return None
+    return host.lower()
+
+
+def host_in(host: str, domains: list[str]) -> bool:
+    return any(host == d or host.endswith("." + d) for d in domains)
+
+
+def check_capture(ctx: Ctx, cap: Any, where: str, domains: list[str] | None = None) -> list[str]:
+    """A capture is {url, captured_at, file, sha256}: the file exists under the PR dir and its
+    sha256 matches; with `domains`, the URL's host is one of them or a subdomain of one."""
+    if not isinstance(cap, dict):
+        return [f"{where}: capture is {cap!r}, not {{url, captured_at, file, sha256}}"]
+    errs: list[str] = []
+    host = https_host(cap.get("url"))
+    if host is None:
+        errs.append(f"{where}: url must be https://")
+    elif domains is not None and not host_in(host, domains):
+        errs.append(f"{where}: url host {host} is not one of the venue's domains {domains}")
+    if parse_datetime(cap.get("captured_at")) is None:
+        errs.append(f"{where}: captured_at must be a UTC ISO 8601 time")
+    rel = cap.get("file")
+    path = ctx.pr_dir / rel if isinstance(rel, str) and rel else None
+    if path is None or not path.is_file() or not path.resolve().is_relative_to(ctx.pr_dir):
+        errs.append(f"{where}: capture file {rel!r} not found under {ctx.rel(ctx.pr_dir)}")
+    elif hashlib.sha256(path.read_bytes()).hexdigest() != str(cap.get("sha256", "")).lower():
+        errs.append(f"{where}: sha256 of {rel} does not match")
+    return errs
+
+
+# ---------------------------------------------------------------- venues (R3: T3.1 to T3.6)
+
+VENUE_FIELDS = (
+    "slug", "name", "domains", "type", "fit", "fee", "prior_publication",
+    "prior_publication_source", "preprint_policy", "anonymised_copy_with_public_version",
+    "first_decision_time", "next_deadline", "indexing", "blind", "proof",
+)  # fmt: skip
+MIN_SHORTLIST = 5
+
+
+def _not_read_fields(value: Any, path: str = "") -> list[str]:
+    if isinstance(value, str) and value.strip().lower() == NOT_READ:
+        return [path]
+    if isinstance(value, dict):
+        return [p for k, v in value.items() for p in _not_read_fields(v, f"{path}.{k}".strip("."))]
+    if isinstance(value, list):
+        return [p for i, v in enumerate(value) for p in _not_read_fields(v, f"{path}[{i}]")]
+    return []
+
+
+def _venue_errors(ctx: Ctx, v: dict, where: str) -> list[str]:
+    """Why a shortlist venue does not count (T3.1) or may not be shortlisted (T3.2, T3.5, T3.6)."""
+    errs = [f"{where}: {f} is empty" for f in VENUE_FIELDS if not filled(v.get(f))]
+    domains = v.get("domains")
+    if not isinstance(domains, list) or not all(isinstance(d, str) and d for d in domains):
+        errs.append(f"{where}: domains must be a list of hosts")
+        domains = []
+    domains = [d.lower() for d in domains]
+    if v.get("blind") not in ("single", "double", "none", NOT_READ):
+        errs.append(f"{where}: blind must be single, double, none or not read")
+    anon = v.get("anonymised_copy_with_public_version")
+    if anon not in ("allows", "forbids", NOT_READ, "n/a"):
+        errs.append(
+            f"{where}: anonymised_copy_with_public_version must be allows, forbids, not read or n/a"
+        )
+    if v.get("blind") == "double" and anon != "allows":
+        errs.append(
+            f"{where}: double-blind venue needs anonymised_copy_with_public_version: allows "
+            f"(is {anon!r}); exclude it with that reason (T3.5)"
+        )
+    if v.get("prior_publication") != "allows":
+        errs.append(
+            f"{where}: prior_publication is {v.get('prior_publication')!r}; a shortlist venue "
+            "needs allows, otherwise exclude it with that reason (T3.6)"
+        )
+    if https_host(v.get("prior_publication_source")) is None:
+        errs.append(f"{where}: prior_publication_source must be an https URL (T3.6)")
+    if filled(v.get("predatory_signals")):
+        errs.append(
+            f"{where}: predatory signals {v['predatory_signals']}; move it to excluded (T3.2)"
+        )
+    proof = v.get("proof") if isinstance(v.get("proof"), dict) else {}
+    for kind in ("peer_review", "editorial_board"):
+        errs += check_capture(ctx, proof.get(kind), f"{where}: proof.{kind}", domains)
+    return errs
+
+
+def check_venues(ctx: Ctx) -> list[str]:
+    doc, errs = load_yaml(ctx.pr_dir / "venues.yaml")
+    if errs:
+        return errs
+    if not isinstance(doc, dict):
+        return ["venues.yaml: top level must be a mapping"]
+    shortlist = doc.get("shortlist") or []
+    excluded = doc.get("excluded") or []
+    if not isinstance(shortlist, list) or not isinstance(excluded, list):
+        return ["venues.yaml: shortlist and excluded must be lists"]
+
+    by_slug: dict[str, dict] = {}
+    counting = 0
+    for i, v in enumerate(shortlist):
+        if not isinstance(v, dict):
+            errs.append(f"venues.yaml: shortlist[{i}] is not a mapping")
+            continue
+        where = f"venues.yaml: shortlist {v.get('slug') or i}"
+        if v.get("slug") in by_slug:
+            errs.append(f"{where}: duplicate slug")
+        by_slug[str(v.get("slug"))] = v
+        verrs = _venue_errors(ctx, v, where)
+        errs += verrs
+        counting += not verrs
+    if counting < MIN_SHORTLIST:
+        errs.append(
+            f"venues.yaml: {counting} shortlist venues count; at least {MIN_SHORTLIST} needed (T3.1)"
+        )
+
+    short_names = {str(v.get("name")) for v in shortlist if isinstance(v, dict)}
+    excl_names = set()
+    for i, e in enumerate(excluded):
+        if not isinstance(e, dict) or not filled(e.get("name")) or not filled(e.get("reason")):
+            errs.append(f"venues.yaml: excluded[{i}] needs a name and a reason (T3.2)")
+            continue
+        excl_names.add(str(e["name"]))
+        if e["name"] in short_names:
+            errs.append(f"venues.yaml: {e['name']} is in both shortlist and excluded")
+    for name in doc.get("recommended_by_author") or []:
+        if name not in short_names | excl_names:
+            errs.append(
+                f"venues.yaml: recommended outlet {name} is in neither shortlist nor excluded (T3.3)"
+            )
+
+    chosen = doc.get("chosen")
+    chosen_venue = None
+    if chosen is not None:
+        if isinstance(chosen, dict) and "stopped" in chosen:
+            errs += check_stopped(chosen["stopped"], "venues.yaml: chosen", ("K1",))
+        elif not isinstance(chosen, dict):
+            errs.append("venues.yaml: chosen must be {slug, approvals_row, date} or {stopped}")
+        else:
+            chosen_venue = by_slug.get(str(chosen.get("slug")))
+            if chosen_venue is None:
+                errs.append(
+                    f"venues.yaml: chosen slug {chosen.get('slug')!r} is not in shortlist (T3.4)"
+                )
+            if not is_row(chosen.get("approvals_row"), approval_rows(ctx.approvals)):
+                errs.append(
+                    f"venues.yaml: chosen approvals_row {chosen.get('approvals_row')!r} "
+                    f"not found in {ctx.rel(ctx.approvals)} (T3.4)"
+                )
+            if parse_date(chosen.get("date")) is None:
+                errs.append("venues.yaml: chosen date must be YYYY-MM-DD")
+            for f in _not_read_fields(chosen_venue or {}):
+                errs.append(
+                    f"venues.yaml: chosen venue {chosen.get('slug')} has {f}: not read (T3.4b)"
+                )
+
+    timing = doc.get("archive_timing")
+    if timing is not None:
+        if isinstance(timing, dict) and "stopped" in timing:
+            errs += check_stopped(timing["stopped"], "venues.yaml: archive_timing", ("K1",))
+        elif timing not in ("before", "after"):
+            errs.append("venues.yaml: archive_timing must be before or after")
+        elif chosen_venue is None or chosen_venue.get("blind") != "double":
+            errs.append("venues.yaml: archive_timing is set only for a chosen double-blind venue")
+
+    for i, h in enumerate(doc.get("history") or []):
+        if not (
+            isinstance(h, dict)
+            and filled(h.get("venue") or h.get("name"))
+            and filled(h.get("reason"))
+            and parse_date(h.get("date"))
+        ):
+            errs.append(f"venues.yaml: history[{i}] needs a venue, a date and a reason")
+    errs += stray_stopped(doc, lambda p: p in (("chosen",), ("archive_timing",)), "venues.yaml")
+    return errs
+
+
+# ---------------------------------------------------------------- review report (R1: T1.1 to T1.3)
+
+SECTIONS = ("findings_support", "statistics", "limits", "references", "language")
+SEVERITIES = ("blocking", "major", "minor")
+STATUSES = ("open", "fixed", "not_changed", "out_of_scope")
+TICKET_RE = re.compile(r"^[A-Z][A-Z0-9]*-\d+$")
+FINDING_ID_RE = re.compile(r"^F\d{2,}$")
+# R6: the only manuscript any review, change, package or preprint file names.
+# CR8: the paper's DOIs are one set, listed in AND.md CR8 (CITATION.cff names only Figshare .v6 to .v9), and T6.2 (caltech) and T8.1
+# (citations) both read it from paper_dois(): the Zenodo concept DOI, the nine Zenodo version
+# DOIs v1 to v9, and the Figshare DOI with its versions .v1 to .v9. Later versions join from
+# publish.state.v064.json onward (T2.5).
+ZENODO_CONCEPT_DOI = "10.5281/zenodo.19716140"
+ZENODO_VERSION_DOIS = tuple(
+    f"10.5281/zenodo.{n}"
+    for n in (
+        19716141,  # v1
+        19721470,  # v2
+        19748260,  # v3
+        20060974,  # v4
+        20074427,  # v5
+        23422745,  # v6, 0.6.0
+        24430429,  # v7, 0.6.1
+        24518637,  # v8, 0.6.2
+        24519260,  # v9, 0.6.3
+    )
+)
+FIGSHARE_DOI = "10.6084/m9.figshare.32086920"
+PAPER_DOIS = (
+    ZENODO_CONCEPT_DOI,
+    *ZENODO_VERSION_DOIS,
+    FIGSHARE_DOI,
+    *(f"{FIGSHARE_DOI}.v{i}" for i in range(1, 10)),
+)
+LATER_STATE_RE = re.compile(r"^publish\.state\.v(\d+)\.json$")
+# CR11: the paper's title is the `title` in CITATION.cff; this is its value at 0.6.3, used only when
+# the project has no CITATION.cff or its CITATION.cff has no title.
+PAPER_TITLE = (
+    "Does Multi-Agent Confidence Predict Task Difficulty, or Only React to It? "
+    "A Pre-registered Test on Perturb-seq"
+)
+
+
+def _state_dois(doc: Any) -> set[str]:
+    """The archive DOIs one publish state file records, in the shape submit_to_venues.py writes:
+    the Zenodo version (and concept) DOI, and, once Figshare is published, its new public
+    version, `<figshare DOI>.v<public_baseline[0] + 1>` (the file keeps only the base DOI).
+    Only the paper's own Zenodo and Figshare records count; any other DOI in the file does not."""
+    out: set[str] = set()
+    if not isinstance(doc, dict):
+        return out
+    z = doc.get("zenodo")
+    if isinstance(z, dict):
+        for k in ("doi", "concept_doi"):
+            d = str(z.get(k) or "").strip().lower()
+            if d.startswith("10.5281/zenodo."):
+                out.add(d)
+    f = doc.get("figshare")
+    base = FIGSHARE_DOI.lower()
+    if isinstance(f, dict) and str(f.get("doi") or "").strip().lower().startswith(base):
+        out.add(base)
+        pb = f.get("public_baseline")
+        if f.get("published") is True and isinstance(pb, list) and pb and type(pb[0]) is int:
+            out.add(f"{base}.v{pb[0] + 1}")
+    return out
+
+
+def paper_dois(project: Path) -> set[str]:
+    """CR8: the Perturb-seq paper's DOI set (lower case): PAPER_DOIS plus the archive DOIs of
+    every publish.state.vNNN.json after 0.6.3 (v064 on). Exact members only; no suffix is implied."""
+    dois = {d.lower() for d in PAPER_DOIS}
+    for f in sorted(project.glob("publish.state.v*.json")):
+        m = LATER_STATE_RE.match(f.name)
+        if m and int(m.group(1)) > 63:
+            dois |= _state_dois(json.loads(f.read_text()))
+    return dois
+
+
+def _norm(text: Any) -> str:
+    return " ".join(str(text).split())
+
+
+def paper_title(project: Path) -> str:
+    """CR11: the paper's title, the `title` in CITATION.cff (whitespace folded); PAPER_TITLE when
+    the project has none."""
+    cff = project / "CITATION.cff"
+    if cff.is_file():
+        doc = yaml.safe_load(cff.read_text())
+        if isinstance(doc, dict) and filled(doc.get("title")):
+            return _norm(doc["title"])
+    return PAPER_TITLE
+
+
+def names_the_paper_title(project: Path, title: Any) -> bool:
+    return _norm(title).startswith(paper_title(project))
+
+
+def check_manuscript_subject(ctx: Ctx, doc: Any, where: str, required: bool = True) -> list[str]:
+    """T6.2 / CR11: a `manuscript` block names the paper when it gives a `doi`, a `title` or both,
+    and each one given matches: the `doi` is in CR8 and the `title` starts with the paper's title.
+    A block with neither fails. With `required=False` a file may have no `manuscript` key at all;
+    a key that is present, even empty, is a block and is checked."""
+    present = isinstance(doc, dict) and "manuscript" in doc
+    if not present:
+        return [] if not required else [f"{where}: manuscript block missing"]
+    m = doc["manuscript"]
+    if m is None:
+        m = {}  # `manuscript:` with no value: a block with neither a doi nor a title
+    if not isinstance(m, dict):
+        return [f"{where}: manuscript block missing"]
+    errs: list[str] = []
+    has_doi, has_title = filled(m.get("doi")), filled(m.get("title"))
+    if not (has_doi or has_title):
+        errs.append(f"{where}: manuscript block gives neither a doi nor a title (R6)")
+    if has_doi:
+        doi = str(m["doi"]).strip()
+        if doi.lower() not in paper_dois(ctx.project):
+            errs.append(f"{where}: manuscript doi {doi} is not a Perturb-seq DOI (R6)")
+    if has_title and not names_the_paper_title(ctx.project, m["title"]):
+        errs.append(
+            f"{where}: manuscript title {_norm(m['title'])!r} is not the Perturb-seq paper (R6)"
+        )
+    return errs
+
+
+def check_review(ctx: Ctx) -> list[str]:
+    doc, errs = load_yaml(ctx.pr_dir / "review_report.yaml")
+    if errs:
+        return errs
+    if not isinstance(doc, dict):
+        return ["review_report.yaml: top level must be a mapping"]
+    W = "review_report.yaml"
+    errs += check_manuscript_subject(ctx, doc, W)
+    raw_sections = doc.get("sections")
+    names: list[str] = []
+    none_found: set[str] = set()
+    if not isinstance(raw_sections, list):
+        errs.append(f"{W}: sections must be a list of the five sections (T1.1)")
+        raw_sections = []
+    for s in raw_sections:
+        if isinstance(s, dict):  # {name, none_found: true}
+            names.append(str(s.get("name")))
+            if s.get("none_found") is True:
+                none_found.add(str(s.get("name")))
+        else:
+            names.append(str(s))
+    for s in SECTIONS:
+        if s not in names:
+            errs.append(f"{W}: section {s} missing (T1.1)")
+    top = doc.get("none_found")
+    if top is not None:
+        if isinstance(top, list) and all(x in SECTIONS for x in top):
+            none_found |= set(top)
+        else:
+            errs.append(f"{W}: none_found must be a list of section names (T1.1)")
+    findings = doc.get("findings") or []
+    if not isinstance(findings, list):
+        errs.append(f"{W}: findings must be a list")
+        findings = []
+    rows = approval_rows(ctx.approvals)
+
+    changes_doc = None
+    cl = ctx.pr_dir / "change_list.yaml"
+    if cl.is_file():
+        changes_doc, cerrs = load_yaml(cl)
+        errs += cerrs
+    changes = (changes_doc or {}).get("changes") or [] if isinstance(changes_doc, dict) else []
+    change_ids = {str(c.get("id")) for c in changes if isinstance(c, dict)}
+    change_finding = {str(c.get("id")): c.get("finding") for c in changes if isinstance(c, dict)}
+
+    seen: dict[str, dict] = {}
+    for i, f in enumerate(findings):
+        if not isinstance(f, dict):
+            errs.append(f"{W}: findings[{i}] is not a mapping")
+            continue
+        fid = str(f.get("id"))
+        where = f"{W}: {fid}"
+        if not FINDING_ID_RE.match(fid):
+            errs.append(f"{where}: id must be F followed by two or more digits")
+        if fid in seen:
+            errs.append(f"{where}: duplicate id")
+        seen[fid] = f
+        if f.get("section") not in SECTIONS:
+            errs.append(
+                f"{where}: section {f.get('section')!r} is not one of {', '.join(SECTIONS)}"
+            )
+        for field in ("location", "finding", "proposed_fix"):
+            if not filled(f.get(field)):
+                errs.append(f"{where}: {field} is empty (T1.2)")
+        if f.get("severity") not in SEVERITIES:
+            errs.append(
+                f"{where}: severity {f.get('severity')!r} is not blocking, major or minor (T1.2)"
+            )
+        status = f.get("status")
+        if status not in STATUSES:
+            errs.append(f"{where}: status {status!r} is not one of {', '.join(STATUSES)}")
+        if status == "fixed":
+            ids = f.get("change_ids")
+            if not filled(ids):
+                errs.append(f"{where}: fixed needs change_ids")
+            elif changes_doc is not None:
+                if not isinstance(ids, list):
+                    errs.append(f"{where}: change_ids must be a list")
+                    ids = []
+                for c in ids:
+                    if str(c) not in change_ids:
+                        errs.append(f"{where}: change {c} not in change_list.yaml")
+                    elif change_finding.get(str(c)) != fid:
+                        errs.append(
+                            f"{where}: change {c} is for finding {change_finding.get(str(c))!r}, not {fid}"
+                        )
+        if status == "not_changed":
+            if not filled(f.get("reason")):
+                errs.append(f"{where}: not_changed needs a reason")
+            if f.get("severity") == "blocking":
+                if "stopped" in f:
+                    errs += check_stopped(f["stopped"], where, ("K2",))
+                elif not is_row(f.get("accepted_row"), rows):
+                    errs.append(
+                        f"{where}: blocking not_changed needs an accepted_row in "
+                        f"{ctx.rel(ctx.approvals)} (K2) or a stopped item"
+                    )
+        if status == "out_of_scope" and not TICKET_RE.match(str(f.get("ticket", ""))):
+            errs.append(f"{where}: out_of_scope needs a ticket (T1.3)")
+        locked = f.get("needs_new_experiment_or_locked_change") is True
+        locked_wording = status == "not_changed" and f.get("reason") == "locked generator output"
+        if locked and status != "out_of_scope" and not locked_wording:
+            errs.append(
+                f"{where}: a fix that needs a new experiment or a locked change is out_of_scope "
+                "with a ticket, or not_changed as locked generator output (T1.3)"
+            )
+    for s in SECTIONS:
+        has = any(f.get("section") == s for f in seen.values())
+        if s not in none_found and not has:
+            errs.append(f"{W}: section {s} has no finding and no none_found (T1.1)")
+        if s in none_found and has:
+            errs.append(f"{W}: section {s} is none_found but has findings (T1.1)")
+    for c in changes:
+        if isinstance(c, dict) and c.get("finding") in seen:
+            if seen[c["finding"]].get("status") == "out_of_scope":
+                errs.append(
+                    f"change_list.yaml: {c.get('id')} points at out_of_scope finding {c['finding']} (T1.3)"
+                )
+        elif isinstance(c, dict):
+            errs.append(
+                f"change_list.yaml: {c.get('id')} names unknown finding {c.get('finding')!r}"
+            )
+
+    def k2_field(path: tuple) -> bool:  # a blocking not_changed finding (K2 acceptance)
+        if len(path) != 2 or path[0] != "findings" or type(path[1]) is not int:
+            return False
+        f = findings[path[1]] if path[1] < len(findings) else None
+        return (
+            isinstance(f, dict)
+            and f.get("severity") == "blocking"
+            and f.get("status") == "not_changed"
+        )
+
+    errs += stray_stopped(doc, k2_field, W)
+    return errs
+
+
+# ---------------------------------------------------------------- citation log (R8: T8.1 to T8.3)
+
+FIRST_MONTH = "2026-12"
+MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+
+
+def _month_add(month: str, n: int) -> str:
+    y, m = map(int, month.split("-"))
+    y, m = divmod(y * 12 + (m - 1) + n, 12)
+    return f"{y:04d}-{m + 1:02d}"
+
+
+def month_last_day(month: str) -> dt.date:
+    return dt.date.fromisoformat(_month_add(month, 1) + "-01") - dt.timedelta(days=1)
+
+
+def check_citations(ctx: Ctx) -> list[str]:
+    doc, errs = load_yaml(ctx.pr_dir / "citations.yaml")
+    if errs:
+        return errs
+    W = "citations.yaml"
+    if not isinstance(doc, dict):
+        return [f"{W}: top level must be a mapping"]
+    known = paper_dois(ctx.project)
+    tracked = doc.get("tracked") or []
+    keys = set()
+    for t in tracked if isinstance(tracked, list) else []:
+        if not isinstance(t, dict) or not filled(t.get("key")) or not filled(t.get("dois")):
+            errs.append(f"{W}: each tracked paper needs a key, a title and dois")
+            continue
+        keys.add(t["key"])
+        dois = {str(d).strip().lower() for d in t["dois"]}
+        for d in sorted(known - dois):
+            errs.append(f"{W}: tracked {t['key']} lacks the paper's DOI {d} (T8.1)")
+    if not keys:
+        errs.append(f"{W}: tracked must list the Perturb-seq paper (T8.1)")
+
+    # CR4: the delivery month of T8.2 is the calendar month (UTC) in which check.py runs.
+    delivery = ctx.today.strftime("%Y-%m")
+    seen: set[tuple[str, str]] = set()
+    months_by_paper: dict[str, set[str]] = {k: set() for k in keys}
+    for i, e in enumerate(doc.get("entries") or []):
+        if not isinstance(e, dict):
+            errs.append(f"{W}: entries[{i}] is not a mapping")
+            continue
+        month, paper = str(e.get("month", "")), e.get("paper")
+        where = f"{W}: {paper} {month}"
+        if not MONTH_RE.match(month) or month < FIRST_MONTH:
+            errs.append(f"{where}: month must be YYYY-MM from {FIRST_MONTH}")
+            continue
+        if paper not in keys:
+            errs.append(f"{where}: paper is not a tracked key")
+            continue
+        if (paper, month) in seen:
+            errs.append(f"{where}: second entry for the month")
+        seen.add((paper, month))
+        months_by_paper[paper].add(month)
+        made = parse_datetime(e.get("made_at"))
+        if made is None:
+            errs.append(f"{where}: made_at must be a UTC ISO 8601 time")
+        elif e.get("partial") is True:
+            if month != delivery:
+                errs.append(
+                    f"{where}: partial is allowed only in the delivery month ({delivery}) (T8.2)"
+                )
+        elif made.astimezone(dt.timezone.utc).date() < month_last_day(month):
+            errs.append(f"{where}: made_at {made.date()} is before the month's last day (T8.2)")
+        sources = e.get("sources") or []
+        if not sources:
+            errs.append(f"{where}: no sources")
+        for s in sources:
+            if not isinstance(s, dict):
+                errs.append(f"{where}: a source is not a mapping")
+                continue
+            name = s.get("source")
+            sw = f"{where}: {name}"
+            if "stopped" in s:
+                errs.append(
+                    f"{sw}: a stopped item is not accepted for K5; leave the source not read (T0.1)"
+                )
+                continue
+            count = s.get("count")
+            ok_count = count == NOT_READ or (
+                isinstance(count, int) and not isinstance(count, bool) and count >= 0
+            )
+            if not ok_count:
+                errs.append(f"{sw}: count must be a non-negative integer or 'not read' (T8.2)")
+            if https_host(s.get("verify_url")) is None:
+                errs.append(f"{sw}: verify_url must be an https URL (T8.2)")
+            if name == "google_scholar" and count != NOT_READ:
+                cap = s.get("capture_file")
+                path = ctx.pr_dir / cap if isinstance(cap, str) and cap else None
+                if path is None or not path.is_file():
+                    errs.append(f"{sw}: a count needs a capture_file that exists (T8.3)")
+                elif not path.resolve().is_relative_to(ctx.pr_dir):
+                    errs.append(
+                        f"{sw}: capture_file {cap!r} is outside {ctx.rel(ctx.pr_dir)} (T8.3)"
+                    )
+
+    # One entry per tracked paper for each month from FIRST_MONTH through the delivery month,
+    # the month check.py runs in (T8.2, CR4).
+    for paper, months in months_by_paper.items():
+        end = max([delivery, *months])
+        m = FIRST_MONTH
+        while m <= end:
+            if m not in months:
+                errs.append(f"{W}: {paper} has no entry for {m} (T8.2)")
+            m = _month_add(m, 1)
+    # K5 has no No-answer rule: no stopped anywhere here (a source's own is reported above).
+    errs += stray_stopped(doc, lambda p: len(p) == 4 and p[0] == "entries" and p[2] == "sources", W)
+    return errs
+
+
+# ---------------------------------------------------------------- Caltech left out (R6: T6.1, T6.2)
+
+CALTECH_ROW = 6
+
+
+def check_caltech(ctx: Ctx) -> list[str]:
+    errs: list[str] = []
+    row = approval_rows(ctx.approvals).get(CALTECH_ROW)
+    if row is None:
+        errs.append(
+            f"caltech: approvals row {CALTECH_ROW} (the Caltech paper is left out) not found (T6.1)"
+        )
+    else:
+        if parse_date(row[1] if len(row) > 1 else None) is None:
+            errs.append(f"caltech: approvals row {CALTECH_ROW} has no date (T6.1)")
+        if not re.search(
+            r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|\b[0-9a-f]{8}\b", " ".join(row)
+        ):
+            errs.append(f"caltech: approvals row {CALTECH_ROW} names no card id (T6.1)")
+    errs += _caltech_citations(ctx)
+    subject_files = [
+        ("review_report.yaml", True),
+        ("change_list.yaml", False),
+        ("preprint.yaml", False),  # its own doi and url are the preprint's, not checked (CR11)
+        *(
+            (str(f.relative_to(ctx.pr_dir)), False)
+            for f in sorted(ctx.pr_dir.glob("package/*/receipt.yaml"))
+        ),
+    ]
+    for name, required in subject_files:
+        f = ctx.pr_dir / name
+        if not f.is_file():
+            continue
+        doc, yerrs = load_yaml(f)
+        if yerrs:  # load_yaml names only the file's base name; a package receipt needs its slug
+            errs += [
+                f"caltech: {name}: not valid YAML" if "/" in name else f"caltech: {e}"
+                for e in yerrs
+            ]
+        else:
+            errs += [f"caltech: {e}" for e in check_manuscript_subject(ctx, doc, name, required)]
+    return errs
+
+
+def _caltech_citations(ctx: Ctx) -> list[str]:
+    """CR11: citations.yaml tracks exactly one paper, the Perturb-seq paper (its title, CR8 DOIs),
+    and every entry is that paper's."""
+    cit = ctx.pr_dir / "citations.yaml"
+    if not cit.is_file():
+        return []
+    W = "caltech: citations.yaml"
+    doc, yerrs = load_yaml(cit)
+    if yerrs:
+        return [f"caltech: {e}" for e in yerrs]
+    if not isinstance(doc, dict):
+        return [f"{W}: top level must be a mapping (T6.2)"]
+    errs: list[str] = []
+    tracked = doc.get("tracked")
+    tracked = tracked if isinstance(tracked, list) else []
+    if len(tracked) != 1:
+        names = ", ".join(str(t.get("key")) for t in tracked if isinstance(t, dict)) or "none"
+        errs.append(
+            f"{W} tracks {len(tracked)} papers ({names}); exactly one, the Perturb-seq paper (T6.2)"
+        )
+    known = paper_dois(ctx.project)
+    for t in tracked:
+        if not isinstance(t, dict):
+            errs.append(f"{W}: a tracked paper is not a mapping (T6.2)")
+            continue
+        if not names_the_paper_title(ctx.project, t.get("title") or ""):
+            errs.append(
+                f"{W}: tracked {t.get('key')} title {_norm(t.get('title') or '')!r} is not the Perturb-seq paper (T6.2)"
+            )
+        dois = t.get("dois")
+        if dois is not None and not isinstance(dois, list):
+            errs.append(f"{W}: tracked {t.get('key')} dois must be a list (T6.2)")
+            dois = []
+        for d in dois or []:
+            if str(d).strip().lower() not in known:
+                errs.append(f"{W} tracks DOI {d}, not a Perturb-seq DOI (T6.2)")
+    entries = doc.get("entries")
+    if entries is not None and not isinstance(entries, list):
+        errs.append(f"{W}: entries must be a list (T6.2)")
+        entries = []
+    if len(tracked) == 1 and isinstance(tracked[0], dict):
+        key = tracked[0].get("key")
+        if not filled(key):
+            errs.append(f"{W}: the tracked paper has no key, so no entry can be its (T6.2)")
+        for i, e in enumerate(entries or []):
+            paper = e.get("paper") if isinstance(e, dict) else None
+            if paper != key:
+                errs.append(
+                    f"{W}: entries[{i}] is for {paper!r}, not the tracked paper {key!r} (T6.2)"
+                )
+    return errs
+
+
+# ---------------------------------------------------------------- dispatch
+
+
+@dataclass
+class Deliverable:
+    name: str
+    files: tuple[str, ...]  # PR-dir-relative files that make the deliverable present
+    run: Callable[[Ctx], list[str]]
+
+
+def deliverables() -> dict[str, Deliverable]:
+    return {
+        "lock": Deliverable("lock", (), check_lock),
+        "venues": Deliverable("venues", ("venues.yaml",), check_venues),
+        "review": Deliverable("review", ("review_report.yaml",), check_review),
+        "citations": Deliverable("citations", ("citations.yaml",), check_citations),
+        "caltech": Deliverable("caltech", (), check_caltech),
+    }
+
+
+def main(argv: list[str] | None = None, out: Callable[[str], None] = print) -> int:
+    table = deliverables()
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("deliverable", choices=[*table, "all"])
+    ap.add_argument("--root", type=Path, help="repository root (default: git top level)")
+    ap.add_argument("--pr-dir", type=Path, help="peer-review directory")
+    ap.add_argument("--approvals", type=Path, help="approvals.md of the workstream")
+    ap.add_argument("--today", type=dt.date.fromisoformat, help="date the check runs as")
+    args = ap.parse_args(argv)
+
+    if args.root is None:
+        top = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=False
+        ).stdout.strip()
+        args.root = Path(top or ".")
+    root = args.root.resolve()
+    project = root / PROJECT_REL
+    ctx = Ctx(
+        root=root,
+        project=project,
+        pr_dir=(args.pr_dir or project / PR_REL).resolve(),
+        approvals=(args.approvals or root / APPROVALS_REL).resolve(),
+        today=args.today or dt.datetime.now(dt.timezone.utc).date(),
+    )
+
+    def run(d: Deliverable) -> list[str]:
+        """A deliverable's violations; malformed input that a rule did not anticipate is one
+        violation line, never a traceback."""
+        try:
+            return d.run(ctx)
+        except Exception as exc:  # noqa: BLE001
+            return [f"{d.name}: malformed input ({exc.__class__.__name__}: {exc})"]
+
+    errs: list[str] = []
+    if args.deliverable == "all":
+        for d in table.values():
+            if all((ctx.pr_dir / f).exists() for f in d.files) or not d.files:
+                errs += run(d)
+    else:
+        d = table[args.deliverable]
+        missing = [f for f in d.files if not (ctx.pr_dir / f).exists()]
+        errs = [f"{d.name}: {ctx.rel(ctx.pr_dir / f)} missing" for f in missing] or run(d)
+    for e in errs:
+        out(e)
+    return 1 if errs else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
