@@ -58,8 +58,8 @@
 \maketitle
 
 \begin{abstract}
-A multi-agent system in which language-model agents propose, critique and vote over
-several rounds spends, as operated here, the same test-time compute on every task.
+A multi-agent group-generation system, in which language-model agents propose,
+critique and vote over several rounds, spends, as operated here, the same test-time compute on every task.
 \textsc{CATTS}~\citep{lee2026catts} gates a single agent's test-time compute on its own
 vote distribution; we ask the multi-agent question, whether the stated confidences of a
 group of role-specialised agents predict how hard a task is. The testbed is a five-agent
@@ -67,8 +67,10 @@ orchestrator, inspired by \textsc{CellForge}~\citep{chen2025cellforge} and run w
 \textsc{MassGen}~\citep{massgen2025github}, that predicts gene-expression responses for
 $41$ held-out perturbations (tasks) from two Perturb-seq screens of the K562 cell line,
 \textsc{Adamson 2016}~\citep{adamson2016perturbseq} and \textsc{Norman
-2019}~\citep{norman2019perturbseq}, with three runs of three rounds per task. We
-pre-register five hypotheses: that a sweep of trained models reaches low error on each
+2019}~\citep{norman2019perturbseq}, with three runs of three rounds per task. The
+agents come from a pinned roster of Anthropic Claude models (Haiku 4.5 for the four
+roles that propose, Sonnet 5.5 for the role that validates) whose served model is
+recorded and asserted per call. We pre-register five hypotheses: that a sweep of trained models reaches low error on each
 screen, taking the best configuration for each task (a best-case bound, selected on the
 data it is scored on); that the agent choosing the prediction model states varied
 choices; that a confidence metric of the run's record, or their composite, the Task
