@@ -292,13 +292,14 @@ def test_t8_4_tracked_list_kept(collect_repo):
 
 
 def test_t8_4_sources_option_limits_sources(collect_repo):
-    """Interface: --sources a,b reads only the named sources; failing, each is `not read`, exit 0."""
+    """Interface / CR9: --sources a,b limits the open sources read to the named ones; google_scholar is
+    written in every entry (`not read` with no K5 capture). Both failing: three sources, all `not read`, exit 0."""
     proc = collect(collect_repo, "--month", "2026-12", "--sources", "openalex,crossref")
     assert proc.returncode == 0, proc.stdout + proc.stderr
     entries = [e for e in (load(collect_repo).get("entries") or []) if str(e.get("month")) == "2026-12"]
     assert len(entries) == 1, entries
-    names = {str(s.get("source")).lower() for s in entries[0]["sources"]}
-    assert names and names <= {"openalex", "crossref"}, names
+    names = sorted(str(s.get("source")).lower() for s in entries[0]["sources"])
+    assert names == ["crossref", "google_scholar", "openalex"], names
     for src in entries[0]["sources"]:
         assert src.get("count") == "not read", src
 
