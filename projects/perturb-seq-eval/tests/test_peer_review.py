@@ -603,10 +603,16 @@ def test_review_manuscript_must_be_the_perturb_seq_paper(repo):
 
 # ---------------------------------------------------------------- 1.4 citation log (T8.1 to T8.4)
 
+# CR8: the paper's DOI set, written out from AND.md (not read from check.py): the Zenodo concept
+# DOI, the nine Zenodo version DOIs v1 to v9, and Figshare 32086920 with .v1 to .v9.
 PAPER_DOIS = [
-    "10.5281/zenodo.19716140", "10.5281/zenodo.19716141", "10.5281/zenodo.19748260",
-    "10.5281/zenodo.23422745", "10.5281/zenodo.24430429", "10.5281/zenodo.24518637",
-    "10.5281/zenodo.24519260", "10.6084/m9.figshare.32086920",
+    "10.5281/zenodo.19716140",
+    *(
+        f"10.5281/zenodo.{n}"
+        for n in (19716141, 19721470, 19748260, 20060974, 20074427, 23422745, 24430429, 24518637, 24519260)
+    ),
+    "10.6084/m9.figshare.32086920",
+    *(f"10.6084/m9.figshare.32086920.v{i}" for i in range(1, 10)),
 ]  # fmt: skip
 TRACKED = [
     {
@@ -1337,3 +1343,126 @@ def test_findings_not_a_list_with_a_stopped_is_reported_not_a_crash(repo):
     assert code == 1
     assert any("findings must be a list" in ln for ln in lines), lines
     assert not any("malformed input" in ln for ln in lines), lines
+
+
+# ---------------------------------------------------------------- CR8: one DOI set for T6.2 and T8.1
+
+
+def test_cr8_the_set_has_twenty_dois():
+    assert len(PAPER_DOIS) == len(set(PAPER_DOIS)) == 20
+
+
+@pytest.mark.parametrize("doi", PAPER_DOIS)
+def test_cr8_caltech_accepts_every_paper_doi(repo, doi):
+    d = citations_doc()
+    d["tracked"][0]["dois"] = [doi]
+    write_yaml(pr(repo) / "citations.yaml", d)
+    write_yaml(pr(repo) / "review_report.yaml", report(manuscript={"doi": doi}))
+    code, lines = run(repo, "caltech")
+    assert code == 0, lines
+
+
+@pytest.mark.parametrize(
+    "doi",
+    [
+        "10.6084/m9.figshare.32086920.v10",  # a Figshare version not in the set
+        "10.6084/m9.figshare.32086920.v0",
+        "10.5281/zenodo.24519260.v1",  # a version suffix on a Zenodo DOI
+        "10.5281/zenodo.24519261",
+        "10.1101/2026.01.01.000001",
+    ],
+)
+def test_cr8_caltech_fails_on_any_other_doi(repo, doi):
+    d = citations_doc()
+    d["tracked"][0]["dois"].append(doi)
+    write_yaml(pr(repo) / "citations.yaml", d)
+    code, lines = run(repo, "caltech")
+    assert code == 1 and any(doi in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize("doi", PAPER_DOIS)
+def test_cr8_citations_fails_when_tracked_lacks_any_doi(repo, doi):
+    d = citations_doc([entry("2026-12", "2026-12-17T10:00:00Z", partial=True)])
+    d["tracked"][0]["dois"].remove(doi)
+    code, lines = run_cit(repo, d)
+    assert code == 1 and any(doi in ln and "T8.1" in ln for ln in lines), lines
+
+
+def test_cr8_caltech_and_citations_read_one_set(repo):
+    """Both checks take the set from check.paper_dois, so they cannot disagree."""
+    assert check.paper_dois(repo / PROJ) == set(PAPER_DOIS)
+
+
+def test_cr8_a_later_version_from_publish_state_v064_joins_the_set(repo):
+    """CR8: when 0.6.4 is archived, the DOIs in publish.state.v064.json join the set."""
+    (repo / PROJ / "publish.state.v064.json").write_text(
+        '{"zenodo": {"doi": "10.5281/zenodo.99999999"}, "figshare": {"doi": "10.6084/m9.figshare.32086920.v10"}}'
+    )
+    d = citations_doc([entry("2026-12", "2026-12-17T10:00:00Z", partial=True)])
+    d["tracked"][0]["dois"] += ["10.5281/zenodo.99999999", "10.6084/m9.figshare.32086920.v10"]
+    write_yaml(pr(repo) / "citations.yaml", d)
+    assert run(repo, "caltech")[0] == 0
+    assert run(repo, "citations")[0] == 0
+
+
+def test_cr8_the_shipped_citations_yaml_tracks_exactly_the_set():
+    doc = yaml.safe_load((ROOT / "paper" / "peer_review" / "citations.yaml").read_text())
+    (paper,) = doc["tracked"]
+    assert sorted(map(str, paper["dois"])) == sorted(PAPER_DOIS)
+
+
+# ---------------------------------------------------------------- CR9: collect --sources
+
+
+def test_cr9_sources_limits_the_open_sources_and_always_writes_google_scholar(monkeypatch, cit_file):
+    _fake_sources(
+        monkeypatch,
+        openalex=lambda doi, session: (1, "https://api.openalex.org/x"),
+        datacite=lambda doi, session: (1, "https://api.datacite.org/x"),
+    )
+    code = citations.main(
+        ["collect", "--month", "2026-12", "--file", str(cit_file), "--sources", "openalex",
+         "--now", "2026-12-31T23:00:00Z"],
+        out=lambda s: None,
+    )
+    assert code == 0
+    e = yaml.safe_load(cit_file.read_text())["entries"][0]
+    assert [s["source"] for s in e["sources"]] == ["openalex", "google_scholar"]
+    assert e["sources"][1]["count"] == "not read"
+
+
+def test_cr9_two_failing_named_sources_write_three_not_read_and_exit_0(monkeypatch, cit_file):
+    def boom(doi, session):
+        raise RuntimeError("down")
+
+    _fake_sources(monkeypatch, openalex=boom, crossref=boom, datacite=boom)
+    code = citations.main(
+        ["collect", "--month", "2026-12", "--file", str(cit_file), "--sources", "openalex,crossref",
+         "--now", "2026-12-31T23:00:00Z"],
+        out=lambda s: None,
+    )
+    assert code == 0
+    e = yaml.safe_load(cit_file.read_text())["entries"][0]
+    assert {s["source"]: s["count"] for s in e["sources"]} == {
+        "openalex": "not read",
+        "crossref": "not read",
+        "google_scholar": "not read",
+    }
+
+
+def test_cr9_google_scholar_takes_the_k5_capture_when_given(monkeypatch, cit_file):
+    _fake_sources(monkeypatch, openalex=lambda doi, session: (0, "https://api.openalex.org/x"))
+    code = citations.main(
+        ["collect", "--month", "2026-12", "--file", str(cit_file), "--sources", "openalex",
+         "--scholar-count", "4", "--scholar-capture", "evidence/scholar/2026-12.html",
+         "--now", "2026-12-31T23:00:00Z"],
+        out=lambda s: None,
+    )
+    assert code == 0
+    gs = yaml.safe_load(cit_file.read_text())["entries"][0]["sources"][-1]
+    assert gs == {
+        "source": "google_scholar",
+        "count": 4,
+        "verify_url": gs["verify_url"],
+        "capture_file": "evidence/scholar/2026-12.html",
+    }
