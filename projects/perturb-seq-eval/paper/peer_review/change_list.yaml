@@ -75,3 +75,12 @@ changes:
   commit: 5cc1469c4db3f6427fab8e93aef3a0babeac1760
   before: arXiv preprints for R1/Snell/Wu; journal entries without volume/pages; 'and others' author lists
   after: Nature 645:633-638 and ICLR 2025 versions; volume/number/pages and full author lists from Crossref
+- id: CH09
+  finding: F22
+  location: paper.tex Related work TTC paragraph and SPRT sentence; Metrics, What ACE measures; references.bib
+  files:
+  - paper/paper.tex
+  - paper/references.bib
+  commit: 8a3ba4672b954600ab074948ecb5b424e83f1b87
+  before: self-refine, MCTS, Wald's SPRT and Theil index uncited
+  after: cited madaan2023selfrefine, hao2023rap, wald1945sequential, theil1967economics

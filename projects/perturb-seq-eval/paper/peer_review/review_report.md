@@ -155,7 +155,7 @@
 - **Finding:** Several entries cite the preprint or omit fields: DeepSeek-R1 appeared in Nature 645:633-638 (2025); Snell and Wu at ICLR 2025 (Wu's title also differs from arXiv:2408.00724); the five journal entries lack volume/pages Crossref provides (scFoundation Nat Methods 21(8):1481-1491; scPRINT Nat Commun 16; scPerturb Nat Methods 21(3):531-540; CPA Mol Syst Biol 19(6); GEARS Nat Biotechnol 42(6):927-935); several use 'and others'.
 - **Proposed fix:** Cite the published versions and add volume/number/pages from Crossref.
 
-### F22 (minor, open)
+### F22 (minor, fixed)
 
 - **Location:** paper.tex l.215 (self-refine, MCTS), l.240 (Wald's SPRT), paper.tex l.308-312 (Theil index)
 - **Finding:** Named methods are used with no citation: 'self-refine' (Madaan et al. 2023), 'Monte Carlo tree search', Wald's sequential probability ratio test (Wald 1945), and the Theil index used to interpret ACE (Theil 1967).

@@ -461,7 +461,9 @@ findings:
     Wald''s sequential probability ratio test (Wald 1945), and the Theil index used to interpret ACE (Theil 1967).'
   proposed_fix: Add citations for Self-Refine and an MCTS-for-LLM reference at l.215, Wald 1945 at l.240, and Theil
     1967 at l.312.
-  status: open
+  status: fixed
+  change_ids:
+  - CH09
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: 'Confirmed the terms appear uncited: ''self-refine'' and ''Monte Carlo tree search'' at paper.tex
