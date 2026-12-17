@@ -220,8 +220,8 @@ beyond K562.
 organised by whether the extra compute is spent \emph{in parallel} (best-of-$N$
 with a verifier~\citep{cobbe2021verifiers,lightman2024prm}, self-consistency
 voting~\citep{wang2023selfconsistency}), \emph{sequentially} (iterative
-revision, self-refine), \emph{hybrid} (tree search, Monte Carlo tree search,
-\citep{yao2023tot}), or \emph{internal} to the model
+revision, self-refine~\citep{madaan2023selfrefine}), \emph{hybrid} (tree
+search~\citep{yao2023tot}, Monte Carlo tree search~\citep{hao2023rap}), or \emph{internal} to the model
 (\citep{deepseek2025r1,muennighoff2025s1}); see \citet{zhang2025ttssurvey} for
 a taxonomy and \citet{wu2024smalltllm,liu2025rethinkingtts} for scaling-law
 analyses. \citet{snell2024scaling} is the primary reference for the
@@ -263,7 +263,7 @@ the quantities tested here are computed over the stated confidences of the
 five role-specialised agents of one run, within and across rounds
 (\S\ref{sec:tdi-real}).
 The compute governor of \citet{morandi2026sprt}, built on Wald's sequential
-probability ratio test, consumes an LLM judge's
+probability ratio test~\citep{wald1945sequential}, consumes an LLM judge's
 consensus score on the agents' positions after each round (their \S III),
 with the agent count held fixed in its real-LLM evaluation (their
 \S VII-C14), and its author separates that across-agent signal from
@@ -340,7 +340,7 @@ uncertainty. For the simplex projection, with $\mu$ the mean confidence,
   \mathrm{ACE}_{\mathrm{norm}} = 1 - \frac{T}{\log N},\qquad
   T = \frac{1}{N}\sum_{i=1}^{N} \frac{c_i}{\mu}\log\frac{c_i}{\mu},
 \end{equation}
-where $T$ is the Theil index of the confidences: ACE is an \emph{evenness} index.
+where $T$ is the Theil index~\citep{theil1967economics} of the confidences: ACE is an \emph{evenness} index.
 In the simplex form, it is unchanged when every confidence is multiplied by the same factor, so five
 agents who all state a low confidence and five who all state a high one give the
 same value, and it \emph{falls}
