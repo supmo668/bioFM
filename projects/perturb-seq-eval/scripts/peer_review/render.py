@@ -29,8 +29,6 @@ def not_read(v: dict) -> list[str]:
     proof = v.get("proof")
     if isinstance(proof, dict):
         out += [f"proof.{k}" for k, x in proof.items() if x == NOT_READ]
-    elif proof == NOT_READ:
-        out.append("proof")
     return out
 
 
