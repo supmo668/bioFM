@@ -87,6 +87,7 @@ STUB_UV = """#!/bin/sh
 env > "{log}/uv.$$.env"
 echo "$@" >> "{log}/uv.args"
 [ -e "{log}/uv.fail" ] && exit 1
+[ "$1" = pip ] && [ -e "{log}/uv.pip.fail" ] && exit 1
 if [ "$1" = venv ]; then
   for a in "$@"; do last="$a"; done
   mkdir -p "$last/bin" && printf '#!/bin/sh\\nexit 0\\n' > "$last/bin/python" && chmod +x "$last/bin/python"
@@ -186,10 +187,12 @@ def test_the_line_runs_the_sealed_runner_with_only_its_own_environment(rig):
     assert not list(rig["tmpdir"].glob(SCRATCH_GLOB))
 
 
-@pytest.mark.parametrize("failure", ["no-tmpdir", "uv-fails", "fetch-fails"])
+@pytest.mark.parametrize("failure", ["no-tmpdir", "uv-fails", "pip-fails", "fetch-fails"])
 def test_the_line_never_runs_the_runner_when_a_step_fails(rig, failure):
     if failure == "uv-fails":
         (rig["log"] / "uv.fail").touch()
+    if failure == "pip-fails":
+        (rig["log"] / "uv.pip.fail").touch()
     if failure == "fetch-fails":
         _git(rig["origin"], "update-ref", "-d", f"refs/heads/{SEALED_BRANCH}")
 
@@ -203,4 +206,10 @@ def test_the_line_never_runs_the_runner_when_a_step_fails(rig, failure):
         assert "TMPDIR: parameter null or not set" in done.stdout, done.stdout
         assert "mktemp" not in done.stdout, done.stdout
         assert not (rig["log"] / "uv.args").exists()
+    if failure == "pip-fails":
+        # uv venv succeeded, only the install failed (CONA-170 T2).
+        calls = (rig["log"] / "uv.args").read_text().splitlines()
+        assert (
+            len(calls) == 2 and calls[0].startswith("venv ") and calls[1].startswith("pip install ")
+        )
     assert not list(rig["tmpdir"].glob(SCRATCH_GLOB))
