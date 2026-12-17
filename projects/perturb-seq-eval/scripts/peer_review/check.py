@@ -487,6 +487,154 @@ def check_review(ctx: Ctx) -> list[str]:
     return errs
 
 
+# ---------------------------------------------------------------- citation log (R8: T8.1 to T8.3)
+
+FIRST_MONTH = "2026-12"
+MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+
+
+def _month_add(month: str, n: int) -> str:
+    y, m = map(int, month.split("-"))
+    y, m = divmod(y * 12 + (m - 1) + n, 12)
+    return f"{y:04d}-{m + 1:02d}"
+
+
+def month_last_day(month: str) -> dt.date:
+    return dt.date.fromisoformat(_month_add(month, 1) + "-01") - dt.timedelta(days=1)
+
+
+def is_paper_doi(doi: str, known: set[str]) -> bool:
+    """A Perturb-seq DOI: a known one, or a known one with a Figshare `.vN` version suffix."""
+    d = doi.strip().lower()
+    return d in known or re.sub(r"\.v\d+$", "", d) in known
+
+
+def check_citations(ctx: Ctx) -> list[str]:
+    doc, errs = load_yaml(ctx.pr_dir / "citations.yaml")
+    if errs:
+        return errs
+    W = "citations.yaml"
+    if not isinstance(doc, dict):
+        return [f"{W}: top level must be a mapping"]
+    known = {d.lower() for d in paper_dois(ctx)}
+    tracked = doc.get("tracked") or []
+    keys = set()
+    for t in tracked if isinstance(tracked, list) else []:
+        if not isinstance(t, dict) or not filled(t.get("key")) or not filled(t.get("dois")):
+            errs.append(f"{W}: each tracked paper needs a key, a title and dois")
+            continue
+        keys.add(t["key"])
+        dois = {str(d).strip().lower() for d in t["dois"]}
+        for d in sorted(known - dois):
+            errs.append(f"{W}: tracked {t['key']} lacks the paper's DOI {d} (T8.1)")
+    if not keys:
+        errs.append(f"{W}: tracked must list the Perturb-seq paper (T8.1)")
+
+    delivery = doc.get("delivery_month")
+    if delivery is not None and not MONTH_RE.match(str(delivery)):
+        errs.append(f"{W}: delivery_month must be YYYY-MM")
+        delivery = None
+    seen: set[tuple[str, str]] = set()
+    months_by_paper: dict[str, set[str]] = {k: set() for k in keys}
+    for i, e in enumerate(doc.get("entries") or []):
+        if not isinstance(e, dict):
+            errs.append(f"{W}: entries[{i}] is not a mapping")
+            continue
+        month, paper = str(e.get("month", "")), e.get("paper")
+        where = f"{W}: {paper} {month}"
+        if not MONTH_RE.match(month) or month < FIRST_MONTH:
+            errs.append(f"{where}: month must be YYYY-MM from {FIRST_MONTH}")
+            continue
+        if paper not in keys:
+            errs.append(f"{where}: paper is not a tracked key")
+            continue
+        if (paper, month) in seen:
+            errs.append(f"{where}: second entry for the month")
+        seen.add((paper, month))
+        months_by_paper[paper].add(month)
+        made = parse_datetime(e.get("made_at"))
+        if made is None:
+            errs.append(f"{where}: made_at must be a UTC ISO 8601 time")
+        elif e.get("partial") is True:
+            if month != delivery:
+                errs.append(f"{where}: partial is allowed only in the delivery month ({delivery}) (T8.2)")
+        elif made.date() < month_last_day(month):
+            errs.append(f"{where}: made_at {made.date()} is before the month's last day (T8.2)")
+        sources = e.get("sources") or []
+        if not sources:
+            errs.append(f"{where}: no sources")
+        for s in sources:
+            if not isinstance(s, dict):
+                errs.append(f"{where}: a source is not a mapping")
+                continue
+            name = s.get("source")
+            sw = f"{where}: {name}"
+            if "stopped" in s:
+                errs.append(f"{sw}: a stopped item is not accepted for K5; leave the source not read (T0.1)")
+                continue
+            count = s.get("count")
+            ok_count = count == NOT_READ or (isinstance(count, int) and not isinstance(count, bool) and count >= 0)
+            if not ok_count:
+                errs.append(f"{sw}: count must be a non-negative integer or 'not read' (T8.2)")
+            if https_host(s.get("verify_url")) is None:
+                errs.append(f"{sw}: verify_url must be an https URL (T8.2)")
+            if name == "google_scholar" and count != NOT_READ:
+                cap = s.get("capture_file")
+                if not (isinstance(cap, str) and cap and (ctx.pr_dir / cap).is_file()):
+                    errs.append(f"{sw}: a count needs a capture_file that exists (T8.3)")
+
+    # One entry per tracked paper for each month from FIRST_MONTH through the last completed
+    # month, the delivery month, or the latest entry, whichever is latest (T8.2).
+    last_done = _month_add(ctx.today.strftime("%Y-%m"), -1)
+    for paper, months in months_by_paper.items():
+        end = max([last_done, *(m for m in [delivery] if m), *months])
+        m = FIRST_MONTH
+        while m <= end:
+            if m not in months:
+                errs.append(f"{W}: {paper} has no entry for {m} (T8.2)")
+            m = _month_add(m, 1)
+    return errs
+
+
+# ---------------------------------------------------------------- Caltech left out (R6: T6.1, T6.2)
+
+CALTECH_ROW = 6
+
+
+def check_caltech(ctx: Ctx) -> list[str]:
+    errs: list[str] = []
+    row = approval_rows(ctx.approvals).get(CALTECH_ROW)
+    if row is None:
+        errs.append(f"caltech: approvals row {CALTECH_ROW} (the Caltech paper is left out) not found (T6.1)")
+    else:
+        if parse_date(row[1] if len(row) > 1 else None) is None:
+            errs.append(f"caltech: approvals row {CALTECH_ROW} has no date (T6.1)")
+        if not re.search(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|\b[0-9a-f]{8}\b", " ".join(row)):
+            errs.append(f"caltech: approvals row {CALTECH_ROW} names no card id (T6.1)")
+    known = {d.lower() for d in paper_dois(ctx)}
+    cit = ctx.pr_dir / "citations.yaml"
+    if cit.is_file():
+        doc, yerrs = load_yaml(cit)
+        errs += yerrs
+        tracked = (doc or {}).get("tracked") or [] if isinstance(doc, dict) else []
+        if len(tracked) > 1:
+            names = ", ".join(str(t.get("key")) for t in tracked if isinstance(t, dict))
+            errs.append(f"caltech: citations.yaml tracks {len(tracked)} papers ({names}); only the Perturb-seq paper (T6.2)")
+        for t in tracked:
+            for d in (t.get("dois") or []) if isinstance(t, dict) else []:
+                if not is_paper_doi(str(d), known):
+                    errs.append(f"caltech: citations.yaml tracks DOI {d}, not a Perturb-seq DOI (T6.2)")
+    for name in ("review_report.yaml", "change_list.yaml"):
+        f = ctx.pr_dir / name
+        if not f.is_file():
+            continue
+        doc, yerrs = load_yaml(f)
+        errs += yerrs
+        if name == "review_report.yaml" or (isinstance(doc, dict) and "manuscript" in doc):
+            errs += [f"caltech: {e}" for e in check_manuscript_subject(ctx, doc, name)]
+    return errs
+
+
 # ---------------------------------------------------------------- dispatch
 
 
@@ -502,6 +650,8 @@ def deliverables() -> dict[str, Deliverable]:
         "lock": Deliverable("lock", (), check_lock),
         "venues": Deliverable("venues", ("venues.yaml",), check_venues),
         "review": Deliverable("review", ("review_report.yaml",), check_review),
+        "citations": Deliverable("citations", ("citations.yaml",), check_citations),
+        "caltech": Deliverable("caltech", (), check_caltech),
     }
 
 
