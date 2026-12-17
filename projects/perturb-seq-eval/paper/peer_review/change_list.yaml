@@ -84,3 +84,11 @@ changes:
   commit: 8a3ba4672b954600ab074948ecb5b424e83f1b87
   before: self-refine, MCTS, Wald's SPRT and Theil index uncited
   after: cited madaan2023selfrefine, hao2023rap, wald1945sequential, theil1967economics
+- id: CH10
+  finding: F21
+  location: references.bib deepseek2025r1 author list
+  files:
+  - paper/references.bib
+  commit: 08e8983c67dc21f70552f24f308d4060b64c5ec4
+  before: all 194 Crossref authors
+  after: first ten authors and others (Guo et al.)
