@@ -164,12 +164,13 @@ claimed signal here is available before compute is spent.
 \paragraph{Contributions.} We make four contributions, all within the
 empirical frame of predicting the response to a perturbation in Perturb-seq
 data~\citep{norman2019perturbseq,%
-adamson2016perturbseq}, but applicable to any system built on rounds of proposal,
-critique and voting:
+adamson2016perturbseq}. The metrics are defined for any system built on rounds of
+proposal, critique and voting; only the confidence-derived ones are evaluated here:
 
 \begin{enumerate}[leftmargin=*]
-  \item We test whether the distribution of confidences and critiques in a
-        \emph{multi-agent group} is an explicit signal of task difficulty. We
+  \item We ask whether the distribution of confidences and critiques in a
+        \emph{multi-agent group} is an explicit signal of task difficulty, and
+        test the part of that question that concerns confidences. We
         formalise four observables of such a run, each computed from the trace
         (\S\ref{sec:metrics}): Agent Confidence Entropy (ACE), Critique Severity
         Dispersion (CSD), the change across rounds in the mean confidence
@@ -181,7 +182,10 @@ critique and voting:
         by \textsc{CATTS}~\citep{lee2026catts}, whose statistics are computed
         over $N$ candidate actions sampled from one base model at a single
         step (their \S3.1) under the stated assumption of ``a fixed base
-        agent'' (their \S2); we claim nothing about that case.
+        agent'' (their \S2); we claim nothing about that case. CSD, WFR and
+        the four-term TDI need a critique matrix and a per-round winner, which
+        this testbed does not record; they are defined here and not evaluated
+        (\S\ref{sec:limits}).
   \item We specify a \emph{preflight probe}: a single shallow round whose
         four-dimensional signature is the feature vector of a recommender
         over the orchestration hyperparameters $\varphi$: the number of agents
@@ -677,6 +681,15 @@ choices to a model is recoverable after the fact (Appendix~\ref{app:corrections}
 evaluated. Integrating pretrained \textsc{scGPT}~\citep{cui2024scgpt},
 \textsc{Geneformer}~\citep{theodoris2023geneformer}, or
 \textsc{scFoundation} is the most consequential follow-up.\end{sloppypar}
+
+\paragraph{Only the confidence features are tested.} The metrics of
+\S\ref{sec:metrics} are defined for any system built on rounds of proposal, critique
+and voting. This testbed supplies no critique-severity matrix and no per-round winner,
+so CSD, WFR and the four-term TDI of equation~(\ref{eq:tdi}) cannot be computed and
+were never evaluated (\S\ref{sec:tdi-real}). Every result here concerns the
+confidence-derived features and their two-term composite. That the index applies to a
+group whose agents critique and vote on one another is a specification, not an
+evaluated result.
 
 \paragraph{Oracle, not held-out, error.} The attainable-error hypotheses select the
 best of \resNDistinctConfigs{} distinct configurations (\resNTrainerRecordsPerTask{}
