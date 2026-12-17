@@ -512,10 +512,14 @@ def names_the_paper_title(project: Path, title: Any) -> bool:
 def check_manuscript_subject(ctx: Ctx, doc: Any, where: str, required: bool = True) -> list[str]:
     """T6.2 / CR11: a `manuscript` block names the paper when it gives a `doi`, a `title` or both,
     and each one given matches: the `doi` is in CR8 and the `title` starts with the paper's title.
-    A block with neither fails. With `required=False` a file may have no block at all."""
-    m = doc.get("manuscript") if isinstance(doc, dict) else None
-    if m is None and not required:
-        return []
+    A block with neither fails. With `required=False` a file may have no `manuscript` key at all;
+    a key that is present, even empty, is a block and is checked."""
+    present = isinstance(doc, dict) and "manuscript" in doc
+    if not present:
+        return [] if not required else [f"{where}: manuscript block missing"]
+    m = doc["manuscript"]
+    if m is None:
+        m = {}  # `manuscript:` with no value: a block with neither a doi nor a title
     if not isinstance(m, dict):
         return [f"{where}: manuscript block missing"]
     errs: list[str] = []
