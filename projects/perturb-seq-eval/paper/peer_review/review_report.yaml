@@ -303,7 +303,9 @@ findings:
     of Single-Cell Data'' (the Seurat v3 paper), a different paper. Norman et al. was published in Science 365(6455):786-793
     (2019), doi 10.1126/science.aax4438. The bib''s title and authors are right; the venue and DOI are wrong.'
   proposed_fix: Replace with journal=Science, volume=365, number=6455, pages=786--793, year=2019, doi=10.1126/science.aax4438.
-  status: open
+  status: fixed
+  change_ids:
+  - CH01
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: 'Crossref: 10.1016/j.cell.2019.05.031 => ''Comprehensive Integration of Single-Cell Data'', Cell

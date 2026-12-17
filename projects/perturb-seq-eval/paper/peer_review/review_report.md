@@ -107,7 +107,7 @@
 
 ## references
 
-### F14 (major, open)
+### F14 (major, fixed)
 
 - **Location:** paper/references.bib key norman2019perturbseq (cited paper.tex l.81, l.158, l.252; experimental_setup.tex l.16)
 - **Finding:** The entry for one of the two primary datasets has the wrong journal, volume, pages and DOI: it gives Cell 179(7):1541-1554, doi 10.1016/j.cell.2019.05.031, which resolves to Stuart et al. 'Comprehensive Integration of Single-Cell Data' (the Seurat v3 paper), a different paper. Norman et al. was published in Science 365(6455):786-793 (2019), doi 10.1126/science.aax4438. The bib's title and authors are right; the venue and DOI are wrong.

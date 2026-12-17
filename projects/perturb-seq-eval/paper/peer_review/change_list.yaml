@@ -1,0 +1,14 @@
+# R2 change list (C2 of workstreams/perturb-seq-peer-review/AND.md). One entry per edit, each tied to a finding of
+# review_report.yaml. `files` are project-relative; `commit` is the fix commit in v0.6.3..HEAD, which touches only
+# these files (T2.3). Checked by scripts/peer_review/check.py changes.
+base: v0.6.3
+changes:
+- id: CH01
+  finding: F14
+  location: references.bib norman2019perturbseq; CITATION.cff references (Norman et al.)
+  files:
+  - CITATION.cff
+  - paper/references.bib
+  commit: 1750e7923f43b16b261d0ca76e1d14fc83b00519
+  before: Cell 179(7):1541--1554, doi 10.1016/j.cell.2019.05.031
+  after: Science 365(6455):786--793, doi 10.1126/science.aax4438
