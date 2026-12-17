@@ -812,3 +812,22 @@ def test_collect_google_scholar_is_not_read_without_a_capture(monkeypatch, cit_f
                    out=lambda s: None)
     by = {s["source"]: s for s in yaml.safe_load(cit_file.read_text())["entries"][0]["sources"]}
     assert by["google_scholar"]["count"] == "not read"
+
+
+# ---------------------------------------------------------------- Markdown pages (D2)
+
+render = _load("scripts/peer_review/render.py", "peer_review_render")
+
+
+def test_render_venues_lists_every_venue_and_its_unread_fields(repo):
+    md = render.render_venues(venues_doc(repo))
+    assert "Venue v4" in md and "Venue X" in md
+    assert "| first_decision_time |" in md  # v0's unread field is shown, not hidden
+
+
+def test_render_review_counts_by_section_and_shows_none_found():
+    d = report()
+    d["findings"] = d["findings"][:4]
+    md = render.render_review(d)
+    assert "| statistics | 0 | 0 | 1 |" in md
+    assert "No finding (none_found)." in md
