@@ -279,7 +279,7 @@
 - **Proposed fix:** Regenerate with plain wording, state plainly whether Sonnet used extended thinking, and remove the 'CTO #491' header comment.
 - **Reason not changed:** locked generator output
 
-### F41 (minor, open)
+### F41 (minor, fixed)
 
 - **Location:** whole manuscript: the archived 0.6.3 paper.pdf (Zenodo 24519260, md5 8264667ba840276071f631a962643e42) has 25 pages; the main text runs from page 1 to page 22, where the Conclusion ends and the References begin; the appendix (Corrections relative to v0.5.0) starts on page 24
 - **Finding:** TMLR's FAQ: "manuscripts whose main body exceeds 12 pages are subject to longer timescales", and reviewers get 4 weeks instead of 2 "For submissions over 12 pages". The 0.6.3 main text is about 22 pages (article class, 10pt, A4, 1in margins), so the decision would take longer. The count will change in TMLR's stylefile, which the submissions page calls mandatory; it has not been measured there.

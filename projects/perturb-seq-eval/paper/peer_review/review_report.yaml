@@ -846,7 +846,9 @@ findings:
     Observability Layer section and the specification of the unevaluated preflight probe and recommender to the
     appendix, and cut the version-control narrative F31 names. Re-measure in the R4 build. If it stays above 12
     pages, the longer review time is accepted, not a defect.'
-  status: open
+  status: fixed
+  change_ids:
+  - CH43
   needs_new_experiment_or_locked_change: false
   venue_criteria: [SR1]
 - id: F42

@@ -401,3 +401,12 @@ changes:
   before: no statement of language-model use
   after: 'first-page footnote: Claude models via Claude Code wrote and revised most code and text under the author''s direction;
     the author decided hypotheses, criteria and amendments and is responsible for ideas, claims and results'
+- id: CH43
+  finding: F41
+  location: paper.tex sec:probe and sec:impl moved to the appendix; pointer paragraph in sec:metrics
+  files:
+  - paper/paper.tex
+  commit: 23123db05c015b2d21de27163a5b123b18807131
+  before: main body pages 1 to 24 (article class), probe/recommender and implementation in the body
+  after: main body pages 1 to 22; probe/recommender (sec:probe) and implementation (sec:impl) in the appendix; re-measure
+    in the TMLR stylefile at R4
