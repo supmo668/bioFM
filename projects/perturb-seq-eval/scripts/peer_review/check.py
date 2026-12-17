@@ -873,6 +873,8 @@ def _caltech_citations(ctx: Ctx) -> list[str]:
         entries = []
     if len(tracked) == 1 and isinstance(tracked[0], dict):
         key = tracked[0].get("key")
+        if not filled(key):
+            errs.append(f"{W}: the tracked paper has no key, so no entry can be its (T6.2)")
         for i, e in enumerate(entries or []):
             paper = e.get("paper") if isinstance(e, dict) else None
             if paper != key:
