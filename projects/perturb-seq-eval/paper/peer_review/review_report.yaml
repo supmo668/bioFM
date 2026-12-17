@@ -675,7 +675,9 @@ findings:
     not a remedy' and 'residual same-family judge bias is acknowledged' are contentless hedges.
   proposed_fix: Use plain wording (fixed list of model versions, retried on the other model, we check the API served
     the requested model, budget thresholds of $12/$28) and replace the hedges with a plain same-family-bias statement.
-  status: open
+  status: fixed
+  change_ids:
+  - CH33
   needs_new_experiment_or_locked_change: false
   verdict: confirmed
   verifier_note: Jargon confirmed in experimental_setup.tex l.166-201 ('roster', 'fails over', 'liveness table',

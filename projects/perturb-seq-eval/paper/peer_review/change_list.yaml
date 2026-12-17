@@ -299,3 +299,16 @@ changes:
   commit: fe9f9ea94ccaf63b1c651f754a40e236770970b3
   before: shorter abstract without the roster sentence; deposit descriptions rendered from the 0.6.3 abstract
   after: roster sentence and 'group-generation' kept in the abstract; both descriptions re-rendered by render_publish_description.py
+- id: CH33
+  finding: F32
+  location: experimental_setup.tex LLM condition and Compute; results.tex run record (prices, spend); paper.tex Limitations
+    single-family paragraph
+  files:
+  - paper/paper.tex
+  - paper/sections/experimental_setup.tex
+  - paper/sections/results.tex
+  commit: d6fce2902933b110ab9a765543525b122d7b4b25
+  before: pinned roster, fails over, tier, asserted, liveness table, spend lines, carried in, stop-and-report/kill line; 'reported,
+    not a remedy'; 'bias is acknowledged'
+  after: fixed list of model versions (roster), retried on the other model (failover), served model checked, budget thresholds,
+    spent earlier; plain same-family-bias statement

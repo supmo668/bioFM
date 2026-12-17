@@ -224,7 +224,7 @@
 - **Finding:** Long passages are version-control/operations narrative (merge revisions, PR numbers, files changed after the run, 'replay is a finalisable status', analyser 'licence', Python/BLAS ulp differences, internal tracker paths, secret-store bookkeeping, commit hashes as evidence) that an ML-venue reader cannot follow and that bury the reproducibility statement.
 - **Proposed fix:** Keep one S9 paragraph (repo URL+tag, run id, one command, the re-run reproduces every value) and move merge diff, ulp note, secret-store amendment, commit hashes and internal paths to a REPRODUCIBILITY.md.
 
-### F32 (minor, open)
+### F32 (minor, fixed)
 
 - **Location:** experimental_setup.tex l.166-201, l.214-225; results.tex l.452-456; paper.tex l.92-95, l.662-669
 - **Finding:** Operations jargon is used without definition ('roster', 'pinned', 'fails over', 'served model ... asserted', 'tier', 'liveness table', 'spend lines', 'stop-and-report line', 'kill line', 'carried in'), and 'which is reported, not a remedy' and 'residual same-family judge bias is acknowledged' are contentless hedges.
