@@ -176,21 +176,24 @@ def read_source(name: str, fn: Callable, dois: list[str], session) -> dict:
     return result
 
 
-def append_entries(path: Path, text: str, new: list[dict]) -> str:
-    """The file's text with `new` appended to its `entries` list, keeping every comment (the
-    header, the per-DOI notes). Falls back to a full dump only if the text cannot be appended."""
-    block = yaml.safe_dump(new, sort_keys=False, allow_unicode=True, width=110)
+def write_entries(text: str, want: list[dict]) -> str:
+    """The file's text with its `entries` list set to `want`, keeping every comment above it
+    (the header, the per-DOI notes): `entries:` is the file's last key, and only that section
+    is rewritten. Falls back to a full dump only if the result does not read back as `want`."""
     old = yaml.safe_load(text) or {}
-    want = (old.get("entries") or []) + new
-    m = re.search(r"(?m)^entries:[ \t]*\[\][ \t]*(#.*)?$", text)
+    block = yaml.safe_dump(want, sort_keys=False, allow_unicode=True, width=110) if want else "[]\n"
+    m = re.search(r"(?m)^entries:.*$", text)
+    candidate = ""
     if m:
-        candidate = text[: m.start()] + "entries:\n" + block + text[m.end() :].lstrip("\n")
-    elif re.search(r"(?m)^entries:[ \t]*(#.*)?$", text):
-        candidate = text.rstrip("\n") + "\n" + block
-    else:
-        candidate = ""
+        candidate = text[: m.start()] + "entries:" + ("\n" + block if want else " []\n")
     try:
-        if candidate and (yaml.safe_load(candidate) or {}).get("entries") == want:
+        got = yaml.safe_load(candidate) if candidate else None
+        if (
+            isinstance(got, dict)
+            and got.get("entries", []) == want
+            and {k: v for k, v in got.items() if k != "entries"}
+            == {k: v for k, v in old.items() if k != "entries"}
+        ):
             return candidate
     except yaml.YAMLError:
         pass
@@ -223,11 +226,16 @@ def collect(args, out: Callable[[str], None]) -> int:
     ).isoformat().replace("+00:00", "Z")
     session = requests.Session()
     session.headers["User-Agent"] = USER_AGENT
-    new = []
+    new: list[dict] = []
+    replaced: list[dict] = []
     for paper in doc.get("tracked") or []:
-        if any(e.get("month") == args.month and e.get("paper") == paper["key"] for e in entries):
+        same = [
+            e for e in entries if e.get("month") == args.month and e.get("paper") == paper["key"]
+        ]
+        if any(e.get("partial") is not True for e in same):
             out(f"{paper['key']} {args.month}: an entry exists; not collected again")
             return 1
+        replaced += same  # a partial entry (the delivery month's) is replaced by the new one
         dois = [str(d) for d in paper.get("dois") or []]
         if not dois:
             out(f"{paper['key']}: no DOIs tracked; every source is not read")
@@ -266,7 +274,10 @@ def collect(args, out: Callable[[str], None]) -> int:
     if args.dry_run:
         out("dry run: nothing written")
         return 0
-    path.write_text(append_entries(path, text, new))
+    kept = [e for e in entries if not any(e is r for r in replaced)]
+    path.write_text(write_entries(text, kept + new))
+    if replaced:
+        out(f"replaced {len(replaced)} partial entr{'y' if len(replaced) == 1 else 'ies'}")
     out(f"wrote {len(new)} entr{'y' if len(new) == 1 else 'ies'} to {path}")
     return 0
 
