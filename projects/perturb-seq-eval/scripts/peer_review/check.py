@@ -860,12 +860,20 @@ def _caltech_citations(ctx: Ctx) -> list[str]:
             errs.append(
                 f"{W}: tracked {t.get('key')} title {_norm(t.get('title') or '')!r} is not the Perturb-seq paper (T6.2)"
             )
-        for d in t.get("dois") or []:
+        dois = t.get("dois")
+        if dois is not None and not isinstance(dois, list):
+            errs.append(f"{W}: tracked {t.get('key')} dois must be a list (T6.2)")
+            dois = []
+        for d in dois or []:
             if str(d).strip().lower() not in known:
                 errs.append(f"{W} tracks DOI {d}, not a Perturb-seq DOI (T6.2)")
+    entries = doc.get("entries")
+    if entries is not None and not isinstance(entries, list):
+        errs.append(f"{W}: entries must be a list (T6.2)")
+        entries = []
     if len(tracked) == 1 and isinstance(tracked[0], dict):
         key = tracked[0].get("key")
-        for i, e in enumerate(doc.get("entries") or []):
+        for i, e in enumerate(entries or []):
             paper = e.get("paper") if isinstance(e, dict) else None
             if paper != key:
                 errs.append(

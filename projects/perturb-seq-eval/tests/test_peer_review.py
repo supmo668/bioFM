@@ -1807,7 +1807,9 @@ def test_cr11_citations_dois_or_entries_not_a_list_is_one_error_and_the_rest_sti
         assert sum("dois" in ln for ln in lines) == 1, lines
         assert any("package/icml/receipt.yaml" in ln for ln in lines), lines
     for entries in (3, "x", {"a": 1}):
-        write_yaml(pr(repo) / "citations.yaml", citations_doc(entries=None, **{"entries": entries}))
+        d = citations_doc()
+        d["entries"] = entries
+        write_yaml(pr(repo) / "citations.yaml", d)
         code, lines = _caltech_lines(repo)
         assert code == 1, lines
         assert sum("entries" in ln for ln in lines) == 1, (entries, lines)
