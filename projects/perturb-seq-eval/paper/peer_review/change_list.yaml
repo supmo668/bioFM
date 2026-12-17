@@ -343,3 +343,15 @@ changes:
   commit: 55499d6161758161ea3908657d0f40dedd15daa9
   before: from the second round on; first round / last round
   after: rounds are zero-based (0, 1, 2), stated once; from round 1 (the second of three) on; round 0 / round 2
+- id: CH37
+  finding: F36
+  location: experimental_setup.tex subsec:lifecycle (rule-based adjustment), par:feedback; paper.tex sec:setup; Limitations
+    feedback paragraph
+  files:
+  - paper/paper.tex
+  - paper/sections/experimental_setup.tex
+  commit: c06e4b6da8260163d090f9cabd71b97cbd6d9f43
+  before: Validator's rotation rule undefined; the Literature genes; latent difficulty d_t; Agentic hyperparameter tuning
+    (unused)
+  after: rotation rule defined from validator_gate.py; genes the Literature role expects up/down-regulated; d_t dropped; problem
+    tied to sec:probe

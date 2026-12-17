@@ -248,7 +248,7 @@
 - **Finding:** Rounds are numbered from 0 in the body (r=0..R-1; 'From round 1 on') but the abstract says 'From the second round on' and other passages use 'first/last round', inviting off-by-one misreadings in an argument that turns on which round first saw the error.
 - **Proposed fix:** Use zero-based labels everywhere, say so once in S3, and write the abstract as 'From round 1 (the second of three) on'.
 
-### F36 (minor, open)
+### F36 (minor, fixed)
 
 - **Location:** experimental_setup.tex l.131, l.117, l.133-134; paper.tex l.273, l.278
 - **Finding:** Some terms are undefined or unused: 'the Validator's rotation rule' (l.131) is never explained; 'the Literature genes' is shorthand; the latent difficulty d_t (l.273) and the named problem 'Agentic hyperparameter tuning' (l.278) are introduced in S3 and never used again.
