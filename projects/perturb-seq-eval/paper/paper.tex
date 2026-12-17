@@ -747,7 +747,11 @@ the criterion value, and the transfer interval contains both zero and its criter
 (\S\ref{sec:results}). Tasks within a screen share control cells, a training pool,
 the models and the prompts, while the bootstrap and the null treat them as
 exchangeable. LLM sampling is not seeded, and the study is a single sweep with
-three within-sweep seeds per task and no replicate sweep. The tally of supported
+three within-sweep seeds per task and no replicate sweep. Per task, each feature and the error
+are medians over the three seeds, and the bootstrap resamples tasks only, so every
+interval reflects variability between tasks and not the run-to-run variance of the
+language-model sampling. With unseeded sampling and one sweep, that variance is unknown
+for every $\rho$; replicate sweeps would be needed to bound it. The tally of supported
 hypotheses counts two feasibility checks and one check of a design lever alongside
 the two hypotheses that bear on the title question.
 
