@@ -2,7 +2,7 @@
 
 Source task: CONA-158 (design), parent CONA-146. Requirements: `PVR.md` (R1 to R8), approved 2026-12-15 (approvals row 7).
 Research: `research/research-brief.md` (not repeated here). Status: approved blueprint (approvals row 12, at `7c8ac433`);
-the contract readings CR1 to CR16 were added after it.
+the contract readings CR1 to CR21 were added after it.
 
 The work is a paper, not a service. The "system" is a set of files under version control, a small checker that makes
 every deliverable testable, the existing build and deposit pipeline of `projects/perturb-seq-eval`, and the cards the
@@ -90,7 +90,7 @@ All new files are under `projects/perturb-seq-eval/` unless noted. `PR/` below m
 | C1 | `PR/review_report.yaml` + `PR/review_report.md` | R1 findings and their R2 status | R1, R2 | manuscript 0.6.3 (tag `v0.6.3`) |
 | C2 | `PR/change_list.yaml` | R2 changes, one per edit, each tied to a finding | R2, R4 | C1 |
 | C3 | `PR/venues.yaml` + `PR/venues.md` | R3 shortlist, exclusions, the chosen venue and its card | R3, R4, R5, R7 | research q1 |
-| C4 | `PR/package/<venue-slug>/` | R4 package: manuscript in venue format, `cover_letter.md`, `statements.yaml`, `form_guide.md`, `checklist.yaml`, `receipt.yaml` | R4 | C2, C3, C7 |
+| C4 | `PR/package/<venue-slug>/` | R4 package: manuscript in venue format (`manuscript.pdf`, CR17), `cover_letter.md`, `statements.yaml`, `form_guide.md`, `checklist.yaml`, `receipt.yaml` | R4 | C2, C3, C7 |
 | C5 | `PR/evidence/<venue-slug>/index.yaml` + captured files | R5 dated proof and venue correspondence | R5 | C3 |
 | C6 | `PR/preprint.yaml` | R7 server, reason, link, date, cross-links | R7 | C3, the archived version |
 | C7 | `paper.tex` `\ifanon` switch and `scripts/paper/build_anon.py` | builds `build/anon/paper.pdf` for a double-blind venue | R4 | D4 |
@@ -172,7 +172,7 @@ editorial_board: <capture>}}`, where a capture is `{url, captured_at, file, sha2
 desk-rejected or whose fee was declined, with the date and reason; R3's last line).
 
 `evidence/<slug>/index.yaml`: `items: [{kind: policy|board|receipt|editor|review|decision|other, source_url,
-captured_at, file, sha256, wayback_url?}]`. `file` exists and its sha256 matches.
+captured_at, date?, file, sha256, wayback_url?}]`. `file` exists and its sha256 matches.
 
 `preprint.yaml`: `{server, reason, standing_row, archive_version, status: proposed|posted|not_posted|stopped, url?,
 doi?, date?, zenodo_related_identifiers_file?, preprint_page_capture?, not_posted_reason?}`. The two evidence files are
@@ -193,7 +193,7 @@ month.
 State lives only in these files and the approvals log. The deposit state is the pipeline's own state file.
 
 **Contract readings** (CTO rulings: CR1 to CR5 on CONA-169, 2026-12-17; the others on the task and the date each names). CR1
-to CR10 and CR12 to CR16 clarify the schema above and add no requirement. CR11 adds two: `citations.yaml` tracks
+to CR10 and CR12 to CR21 clarify the schema above and add no requirement. CR11 adds two: `citations.yaml` tracks
 exactly one paper, and a `manuscript` block that gives both a DOI and a title must match on both.
 
 - CR1. A capture's `file` (a venue's `proof` in C3, an item in `evidence/<slug>/index.yaml` in C5) and a source's
@@ -265,6 +265,33 @@ exactly one paper, and a `manuscript` block that gives both a DOI and a title mu
   `PR/change_list.yaml` exists, `changes` and `all` fail on every blocking or major finding still `open`; while it
   does not exist, `all` does not check T2.1 (and `changes` fails on the missing file). A change list that does not
   load, or is not a mapping, fails on that error and T2.1 is not reported until it is fixed.
+- CR17. T4.1 and C4, the name of the manuscript PDF (CTO ruling on CONA-207, 2026-12-18). The package's manuscript
+  PDF is `PR/package/<venue-slug>/manuscript.pdf`. C7's `build/anon/paper.pdf` is the build output it is copied
+  from.
+- CR18. T2.3, what a merge commit touches (CTO ruling on CONA-207, amended on CONA-209, 2026-12-18). A merge commit
+  touches the files where its tree differs from the clean merge of its two parents.
+  - A clean merge of commits that are each listed passes with no entry of its own.
+  - An edit made during the merge, or a conflict resolved to new text, on a manuscript-source file needs a change
+    entry that names that file.
+  - An unlisted commit on the merged branch still fails.
+  - A conflict resolved by keeping one parent's hunks, with no new text, touches nothing.
+  - A merge whose result takes an older parent's version of a file (one at or before the merge base) touches that
+    file.
+  - For a merge with more than two parents, or where git cannot compute the clean merge (`git merge-tree
+    --write-tree` is not available), the merge touches the files whose combined diff (`--cc`) has a hunk taken from
+    no parent.
+- CR19. T4.1, the five statement keys (CTO ruling on CONA-207, amended on CONA-209, 2026-12-18). They are the
+  snake_case names of the five statements: `data_and_code_availability`, `prior_versions`, `preregistration`,
+  `language_model_assistance` and `competing_interests`. These are the keys `check.py` reads and the keys in
+  `package/tmlr/statements.yaml`. A statement whose `text` is empty counts as empty. A statement is a plain string,
+  or a mapping whose `text` is the statement. `prior_versions` must give at least one of the paper's DOIs. Other keys
+  in `statements.yaml` (`funding`, `licence`, `authorship`) are not checked.
+- CR20. T5.1, "one" (CTO ruling on CONA-207, 2026-12-18). "One `policy` and one `board` item" means at least one of
+  each.
+- CR21. T5.2, date order (CTO ruling on CONA-207, amended on CONA-209, 2026-12-18). An item's date is its `date`
+  field when it has one; otherwise it is the calendar day of its `captured_at` (CR14 applies). A `receipt`,
+  `editor`, `review` or `decision` item must have a `date`. Dates are compared by calendar day and must not
+  decrease: two items on the same day pass in either order. An item with no date is left out of the order check.
 
 ## Failure handling
 
@@ -321,7 +348,7 @@ Each check below is a C9 rule or a test in C10, and the sealed suite tests the s
 - T3.6 A venue is in `shortlist` only with `prior_publication: allows` and a `prior_publication_source` URL; `forbids` or `not read` puts it in `excluded` with that reason.
 
 ### R4: package (C4, C7)
-- T4.1 The package directory has the manuscript PDF in the venue's format, `cover_letter.md`, `statements.yaml` (data and code availability, prior versions with their DOIs, pre-registration, language-model assistance, competing interests: all five keys non-empty) and `form_guide.md`.
+- T4.1 The package directory has the manuscript PDF in the venue's format (`manuscript.pdf`, CR17), `cover_letter.md`, `statements.yaml` (data and code availability, prior versions with their DOIs, pre-registration, language-model assistance, competing interests: all five keys non-empty) and `form_guide.md`.
 - T4.2 `checklist.yaml` lists each author-guideline item with its source URL and `met: true`; any `false` fails.
 - T4.3 For a double-blind venue, the anonymised PDF's text and metadata contain none of: the author's name, ORCID, affiliation, GitHub handle, repository URL, or any of the paper's Zenodo or Figshare DOIs.
 - T4.4 After K3: `receipt.yaml` holds the manuscript number, the date, the `manuscript_version` and an evidence item in C5.
