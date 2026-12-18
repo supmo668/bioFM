@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import importlib.util
+import re
 import subprocess
 import sys
 import zipfile
@@ -124,7 +125,18 @@ def select(paths: list[str]) -> tuple[list[str], dict[str, str]]:
     return kept, left
 
 
-def readme(kept: list[str], left: dict[str, str]) -> str:
+def licence(project: Path) -> str | None:
+    """The licence pyproject.toml declares (`license = "X"` or `license = { text = "X" }`), the
+    one the paper names. Read with a pattern: tomllib is not in Python 3.10, which the project
+    supports."""
+    f = project / "pyproject.toml"
+    if not f.is_file():
+        return None
+    m = re.search(r'^license\s*=\s*(?:\{\s*text\s*=\s*)?"([^"]+)"', f.read_text(), re.MULTILINE)
+    return m.group(1).strip() if m and m.group(1).strip() else None
+
+
+def readme(kept: list[str], left: dict[str, str], lic: str | None = None) -> str:
     lines = [
         "Anonymised supplementary material",
         "",
@@ -132,6 +144,8 @@ def readme(kept: list[str], left: dict[str, str]) -> str:
         "`pip install -e .` from this directory (pyproject.toml), then see the scripts under",
         "scripts/; the pre-registration is paper/PREREGISTRATION.md and the run files are under",
         "artifacts/ and configs/runs/.",
+        "",
+        f"Licence: {lic} (pyproject.toml)." if lic else "Licence: not declared in pyproject.toml.",
         "",
         "Left out, by rule (some tests read files that are left out and do not run from here):",
     ]
@@ -180,7 +194,7 @@ def main(argv: list[str] | None = None) -> int:
 
     out.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(out, "w") as z:
-        z.writestr(_zinfo("README.txt"), readme(kept, left))
+        z.writestr(_zinfo("README.txt"), readme(kept, left, licence(project)))
         for p in kept:
             z.writestr(_zinfo(p), (project / p).read_bytes(), compresslevel=9)
 
