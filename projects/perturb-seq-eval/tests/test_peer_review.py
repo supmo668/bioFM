@@ -2932,7 +2932,8 @@ def test_t41_a_missing_package_file_fails(repo, name):
     d = make_package(repo)
     (d / name).unlink()
     code, lines = run(repo, "package")
-    assert code == 1 and any(name in ln and "T4.1" in ln for ln in lines), lines
+    rule = "T4.2" if name == "checklist.yaml" else "T4.1"
+    assert code == 1 and any(name in ln and rule in ln for ln in lines), lines
 
 
 @pytest.mark.parametrize("key", STATEMENT_KEYS)

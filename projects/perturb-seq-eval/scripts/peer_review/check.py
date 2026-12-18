@@ -3,7 +3,7 @@
 
     check.py <deliverable> [--root DIR] [--pr-dir DIR] [--approvals FILE] [--today YYYY-MM-DD]
 
-Deliverables: lock, venues, review, changes, citations, caltech, anon, all.
+Deliverables: lock, venues, review, changes, citations, caltech, anon, package, evidence, all.
 Exit 0 when the deliverable meets its contract; exit 1 with one line per violation on stdout.
 A named deliverable whose file is missing fails; `all` skips deliverables whose file is absent and
 always runs the lock check and the commit rule of `changes` (T2.3).
@@ -1189,6 +1189,172 @@ def anon_present(ctx: Ctx) -> bool:
     return pdf is not None and pdf.is_file()
 
 
+# ---------------------------------------------------------------- package (R4: T4.1, T4.2)
+
+STATEMENT_KEYS = (
+    "data_and_code_availability",
+    "prior_versions",
+    "preregistration",
+    "language_model_assistance",
+    "competing_interests",
+)
+PACKAGE_TEXT_FILES = ("cover_letter.md", "form_guide.md")
+DOI_RE = re.compile(r"10\.\d{4,9}/[^\s\"'<>()\]\[,;]+", re.I)
+
+
+def chosen_dir(ctx: Ctx, sub: str) -> Path | None:
+    slug = chosen_slug(ctx)
+    return ctx.pr_dir / sub / slug if slug else None
+
+
+def _statement_text(value: Any) -> str:
+    """A statement is text, or a mapping whose `text` is the statement (other keys, such as the
+    author's confirmation, describe it)."""
+    if isinstance(value, dict):
+        value = value.get("text")
+    return str(value).strip() if filled(value) else ""
+
+
+def check_package(ctx: Ctx) -> list[str]:
+    """T4.1: the chosen venue's package holds the manuscript PDF, the cover letter, the form
+    guide and the five statements; T4.2: every checklist item has an https source and is met."""
+    d = chosen_dir(ctx, "package")
+    if d is None:
+        return ["package: venues.yaml names no chosen venue, so there is no package (T4.1)"]
+    W = ctx.rel(d)
+    errs: list[str] = []
+    if not (d / MANUSCRIPT_PDF).is_file():
+        errs.append(f"package: {W}/{MANUSCRIPT_PDF} missing, the manuscript in the venue's format (T4.1)")
+    for name in PACKAGE_TEXT_FILES:
+        f = d / name
+        if not f.is_file():
+            errs.append(f"package: {W}/{name} missing (T4.1)")
+        elif not f.read_text(encoding="utf-8", errors="replace").strip():
+            errs.append(f"package: {W}/{name} is empty (T4.1)")
+
+    if not (d / "statements.yaml").is_file():
+        errs.append(f"package: {W}/statements.yaml missing (T4.1)")
+    else:
+        doc, lerrs = load_yaml(d / "statements.yaml")
+        if lerrs or not isinstance(doc, dict):
+            errs += lerrs or [f"package: {W}/statements.yaml top level must be a mapping (T4.1)"]
+        else:
+            for key in STATEMENT_KEYS:
+                if not _statement_text(doc.get(key)):
+                    errs.append(f"package: {W}/statements.yaml {key} is missing or empty (T4.1)")
+            prior = _statement_text(doc.get("prior_versions"))
+            dois = paper_dois(ctx.project)
+            if prior and not any(m.rstrip(".").lower() in dois for m in DOI_RE.findall(prior)):
+                errs.append(
+                    f"package: {W}/statements.yaml prior_versions gives no DOI of the paper (T4.1)"
+                )
+
+    if not (d / "checklist.yaml").is_file():
+        errs.append(f"package: {W}/checklist.yaml missing (T4.2)")
+        return errs
+    doc, lerrs = load_yaml(d / "checklist.yaml")
+    if lerrs:
+        return errs + lerrs
+    items = doc.get("items") if isinstance(doc, dict) else None
+    if not isinstance(items, list) or not items:
+        return errs + [f"package: {W}/checklist.yaml lists no author-guideline item (T4.2)"]
+    for i, it in enumerate(items):
+        if not isinstance(it, dict):
+            errs.append(f"package: {W}/checklist.yaml items[{i}] is not a mapping (T4.2)")
+            continue
+        name = it.get("item") if filled(it.get("item")) else f"items[{i}]"
+        if https_host(it.get("source_url")) is None:
+            errs.append(f"package: checklist item {name!r} needs an https:// source_url (T4.2)")
+        if it.get("met") is not True:
+            errs.append(f"package: checklist item {name!r} is not met (met: {it.get('met')!r}) (T4.2)")
+    return errs
+
+
+def package_present(ctx: Ctx) -> bool:
+    d = chosen_dir(ctx, "package")
+    return d is not None and d.is_dir()
+
+
+# ---------------------------------------------------------------- evidence (R5: T5.1, T5.2)
+
+EVIDENCE_KINDS = ("policy", "board", "receipt", "editor", "review", "decision", "other")
+CAPTURED_KINDS = ("policy", "board")  # T5.1: a capture of a venue page
+MESSAGE_KINDS = ("receipt", "editor", "review", "decision")  # T5.2: a venue message, dated
+
+
+def _venue_domains(ctx: Ctx, slug: str) -> list[str] | None:
+    doc, errs = load_yaml(ctx.pr_dir / "venues.yaml")
+    for v in (doc.get("shortlist") or []) if not errs and isinstance(doc, dict) else []:
+        if isinstance(v, dict) and v.get("slug") == slug and isinstance(v.get("domains"), list):
+            return [str(x).lower() for x in v["domains"]]
+    return None
+
+
+def _item_date(it: dict) -> dt.date | None:
+    if "date" in it:
+        return parse_date(it.get("date"))
+    t = parse_datetime(it.get("captured_at"))
+    return t.date() if t else None
+
+
+def check_evidence(ctx: Ctx) -> list[str]:
+    """T5.1: the chosen venue's index holds a policy and a board item, each a capture (URL,
+    capture time, file whose sha256 matches); T5.2: each venue message is an item with its kind
+    and date, and items are in date order."""
+    d = chosen_dir(ctx, "evidence")
+    if d is None:
+        return ["evidence: venues.yaml names no chosen venue, so there is no evidence index (T5.1)"]
+    W = f"{ctx.rel(d)}/index.yaml"
+    if not (d / "index.yaml").is_file():
+        return [f"evidence: {W} missing (T5.1)"]
+    doc, errs = load_yaml(d / "index.yaml")
+    if errs:
+        return errs
+    items = doc.get("items") if isinstance(doc, dict) else None
+    if not isinstance(items, list):
+        return [f"evidence: {W} items must be a list (T5.1)"]
+    domains = _venue_domains(ctx, d.name)
+    kinds: set[str] = set()
+    last: dt.date | None = None
+    for i, it in enumerate(items):
+        where = f"evidence: {W} items[{i}]"
+        if not isinstance(it, dict):
+            errs.append(f"{where} is not a mapping (T5.1)")
+            continue
+        kind = it.get("kind")
+        if kind not in EVIDENCE_KINDS:
+            errs.append(f"{where} kind {kind!r} is not one of {', '.join(EVIDENCE_KINDS)} (T5.2)")
+            continue
+        kinds.add(kind)
+        where = f"{where} ({kind})"
+        if kind in CAPTURED_KINDS:
+            cap = {**it, "url": it.get("source_url")}
+            errs += [f"{e} (T5.1)" for e in check_capture(ctx, cap, where, domains)]
+        else:
+            if kind in MESSAGE_KINDS and parse_date(it.get("date")) is None:
+                errs.append(f"{where} needs its date (T5.2)")
+            rel = it.get("file")
+            path = ctx.pr_dir / rel if isinstance(rel, str) and rel else None
+            if path is None or not path.is_file() or not path.resolve().is_relative_to(ctx.pr_dir):
+                errs.append(f"{where}: file {rel!r} not found under {ctx.rel(ctx.pr_dir)} (T5.2)")
+            elif hashlib.sha256(path.read_bytes()).hexdigest() != str(it.get("sha256", "")).lower():
+                errs.append(f"{where}: sha256 of {rel} does not match (T5.2)")
+        when = _item_date(it)
+        if when is not None:
+            if last is not None and when < last:
+                errs.append(f"{where} dated {when} comes after an item dated {last}: items must be in date order (T5.2)")
+            last = max(last, when) if last else when
+    for kind in CAPTURED_KINDS:
+        if kind not in kinds:
+            errs.append(f"evidence: {W} holds no {kind} item (T5.1)")
+    return errs
+
+
+def evidence_present(ctx: Ctx) -> bool:
+    d = chosen_dir(ctx, "evidence")
+    return d is not None and (d / "index.yaml").is_file()
+
+
 # ---------------------------------------------------------------- dispatch
 
 
@@ -1210,6 +1376,8 @@ def deliverables() -> dict[str, Deliverable]:
         "citations": Deliverable("citations", ("citations.yaml",), check_citations),
         "caltech": Deliverable("caltech", (), check_caltech),
         "anon": Deliverable("anon", (), check_anon, present=anon_present),
+        "package": Deliverable("package", (), check_package, present=package_present),
+        "evidence": Deliverable("evidence", (), check_evidence, present=evidence_present),
     }
 
 
