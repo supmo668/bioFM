@@ -248,123 +248,410 @@ Sealed-referee TDD requires that the challenge suite be written from **this sect
 sight of the implementation. So this section is normative and complete; a change to it is a change
 to the referee's target and is reviewed as such.
 
+> **Revised 2026-12-18 (AM-1).** The first draft of this section was reviewed by a test-author
+> against exactly this requirement and found under-specified in twelve places — no surrogate type at
+> all, `NullBar` referenced but never defined, exceptions named but not homed, `RunnerHealth` /
+> `GpuJob` / `GpuResult` referenced but never defined, no ledger row format, no `ddof` on a standard
+> deviation, and no statement of what `score()` does when an arm is `UNAVAILABLE` (the state this
+> branch will normally be in). Those are exactly the points where a sealed author would have had to
+> guess, and a guess defeats the seal: the suite would test the author's invention rather than the
+> contract. All twelve are closed below.
+
+**Every exception type, and where it lives.** Named here because "raises `LeakageError`" is not
+testable until the suite knows what to import.
+
+| Exception | Module | Raised when |
+|---|---|---|
+| `ProvenanceError` | `provenance` | a declaration is incomplete or self-contradictory |
+| `CorpusError` | `corpus.ingest` | unknown source, schema drift, unparsable SMILES |
+| `UnitError` | `corpus.units` | the target column is not on the assumed scale |
+| `ScaffoldError` | `corpus.scaffold` | a molecule cannot be parsed or scaffolded |
+| `SplitError` | `corpus.split` | the split cannot be computed as requested |
+| `LeakageError` | `corpus.split` | train and held-out share information |
+| `SeedError` | `eval.harness` | fewer than `MIN_SEEDS` seeds |
+| `SyntheticDataError` | `eval.harness` | a synthetic block reached scoring or reporting |
+| `ArmUnavailableError` | `eval.harness` | a delta was asked for across an unavailable arm |
+| `NullBarError` | `eval.nullbar` | the pre-registered bar is missing or its hash changed |
+| `InsufficiencyError` | `runners.insufficiency` | a malformed finding row in the ledger |
+| `SpendRefused` | `runners.spend` | the spend guard refused or could not run |
+| `RunnerError` | `runners.base` | a GPU job failed on the runner |
+| `TracingError` | `obs.weave` | tracing was required and could not be established |
+| `CheckpointError` | `obs.checkpoint` | a checkpoint could not be read or written |
+| `ReportError` | `report` | the report is missing a mandatory section |
+
 ```python
-# provenance.py
+# ── provenance.py ────────────────────────────────────────────────────────────
 class Kind(StrEnum): CITED = "cited"; DERIVED = "derived"; ASSUMED = "assumed"
 
 @dataclass(frozen=True)
 class Provenance:
     kind: Kind
-    source: str                 # DOI / URL / dataset name; required for cited|derived
-    quote: str | None = None    # verbatim; required for cited|derived, forbidden for assumed
-    width: str | None = None    # stated uncertainty; required for assumed
-    retrieved: date | None = None
-    def validate(self) -> None: ...   # raises ProvenanceError
+    source: str                 # required for every kind
+    quote: str | None = None    # required for cited|derived, FORBIDDEN for assumed
+    width: str | None = None    # required for assumed, FORBIDDEN for cited|derived
+    retrieved: date | None = None   # required for cited|derived
+    def validate(self) -> None: ...      # raises ProvenanceError; runs in __post_init__
+    @property
+    def is_sourced(self) -> bool: ...
 
-# corpus/ingest.py
+def cited(source: str, quote: str, retrieved: date) -> Provenance: ...
+def derived(source: str, quote: str, retrieved: date) -> Provenance: ...
+def assumed(source: str, width: str) -> Provenance: ...
+
+# ── corpus/ingest.py ─────────────────────────────────────────────────────────
+TASK_PERMEABILITY = "permeability"
+TASK_EFFLUX = "efflux"
+SOURCES: dict[str, SourceSpec]        # exactly {"Caco2_Wang", "pgp_broccatelli"}
+
 @dataclass(frozen=True)
 class CompoundRecord:
-    compound_id: str            # TDC Drug_ID
-    smiles: str                 # TDC Drug
-    source: str                 # "Caco2_Wang" | "pgp_broccatelli"
-    target: float               # Y, as the source gives it (NO transform applied) (M-1)
-    task: str                   # "permeability" | "efflux"
-    provenance: Provenance      # cited -> the TDC source
-    scaffold: str | None = None # filled by corpus.scaffold
+    compound_id: str        # rdkit canonical SMILES -- the identity, and the only join key
+    smiles: str             # canonical SMILES (equal to compound_id)
+    source_id: str          # raw TDC Drug_ID. NOT unique. Provenance only, never a key.
+    source: str             # "Caco2_Wang" | "pgp_broccatelli"
+    target: float           # Y, exactly as the source gives it. No transform.
+    task: str               # TASK_PERMEABILITY | TASK_EFFLUX
+    provenance: Provenance
+    scaffold: str | None = None
+    def with_scaffold(self, scaffold: str) -> CompoundRecord: ...
 
-def load_corpus(sources: Sequence[str], cache_dir: Path) -> list[CompoundRecord]: ...
+def load_corpus(sources, cache_dir: Path, *, retrieved: date | None = None
+                ) -> list[CompoundRecord]: ...
+def canonical_id(smiles: str) -> str: ...        # raises CorpusError
 
-# corpus/split.py
+# ── corpus/units.py ──────────────────────────────────────────────────────────
+LOG_PAPP_MIN = -10.0
+LOG_PAPP_MAX = -2.0
+def assert_log_papp_units(values) -> None: ...   # raises UnitError
+def assert_binary_labels(values) -> None: ...    # raises UnitError
+def assert_corpus_units(records) -> None: ...    # dispatches per task
+
+# ── corpus/scaffold.py ───────────────────────────────────────────────────────
+ACYCLIC = "<acyclic>"
+def scaffold_for_smiles(smiles: str) -> str: ...     # raises ScaffoldError
+def assign_scaffolds(records) -> list[CompoundRecord]: ...
+
+# ── corpus/split.py ──────────────────────────────────────────────────────────
 @dataclass(frozen=True)
 class Split:
-    train: tuple[str, ...]; val: tuple[str, ...]; held_out: tuple[str, ...]  # compound_ids
+    train: tuple[str, ...]; val: tuple[str, ...]; held_out: tuple[str, ...]
+    # __post_init__ raises LeakageError if an id appears in two folds
+    @property
+    def sizes(self) -> dict[str, int]: ...
     def assert_scaffold_disjoint(self, records) -> None: ...   # raises LeakageError
 
-def scaffold_split(records, *, held_out_frac: float, val_frac: float, seed: int) -> Split: ...
+def group_by_scaffold(records) -> Mapping[str, list[str]]: ...   # DISTINCT ids
+def scaffold_split(records, *, held_out_frac=0.2, val_frac=0.1, seed=0) -> Split: ...
 
-# features/base.py
+# ── features/base.py ─────────────────────────────────────────────────────────
 class ArmStatus(StrEnum): OK = "ok"; UNAVAILABLE = "unavailable"
+
+ARM_FALLBACK = "fallback"
+ARM_LBM = "lbm"
 
 @dataclass(frozen=True)
 class FeatureBlock:
-    arm: str                       # "fallback" | "lbm"
-    compound_ids: tuple[str, ...]
-    matrix: NDArray               # (n_compounds, n_features)
-    feature_names: tuple[str, ...]
+    arm: str                       # ARM_FALLBACK | ARM_LBM
+    compound_ids: tuple[str, ...]  # row order of `matrix`
+    matrix: NDArray                # (n_compounds, n_features); shape[0] == len(compound_ids)
+    feature_names: tuple[str, ...] # len == matrix.shape[1]
     status: ArmStatus = ArmStatus.OK
-    synthetic: bool = False        # test fixtures only; blocks scoring (§A3)
-    reason: str | None = None      # why UNAVAILABLE
+    synthetic: bool = False        # test fixtures only; blocks scoring AND reporting
+    reason: str | None = None      # required when status is UNAVAILABLE
+    @classmethod
+    def unavailable(cls, arm: str, reason: str) -> FeatureBlock: ...   # empty matrix
+    def row_for(self, compound_id: str) -> NDArray: ...
 
 class FeatureArm(Protocol):
     name: str
     def featurize(self, records: Sequence[CompoundRecord]) -> FeatureBlock: ...
 
-# runners/base.py
+# ── features/fallback.py ─────────────────────────────────────────────────────
+DESCRIPTORS: tuple[str, ...]          # the fixed, named descriptor list
+class FallbackArm:                    # implements FeatureArm; name == ARM_FALLBACK
+    def featurize(self, records) -> FeatureBlock: ...   # CPU only, no network, no GPU
+
+# ── features/lbm.py ──────────────────────────────────────────────────────────
+class BoltzArm:                       # implements FeatureArm; name == ARM_LBM
+    def __init__(self, policy: RunnerPolicy, panel: Panel, cache: FeatureCache) -> None: ...
+    def featurize(self, records) -> FeatureBlock: ...
+    # With no usable runner: returns FeatureBlock.unavailable(ARM_LBM, reason).
+    # NEVER fabricates values and never sets synthetic=True.
+
+# ── features/cache.py ────────────────────────────────────────────────────────
+class FeatureCache:
+    def __init__(self, root: Path) -> None: ...
+    def get(self, compound_id: str) -> NDArray | None: ...   # key is the COMPOUND
+    def put(self, compound_id: str, row: NDArray) -> None: ...
+    def __contains__(self, compound_id: str) -> bool: ...
+
+# ── features/panel.py ────────────────────────────────────────────────────────
+@dataclass(frozen=True)
+class PanelMember:
+    gene: str                      # e.g. "ABCB1" -- a symbol, never a sequence
+    accession: str                 # resolved at fetch time
+    sequence: str                  # fetched; never written into a tracked file
+    provenance: Provenance         # cited, with accession + retrieval date
+@dataclass(frozen=True)
+class Panel:
+    members: tuple[PanelMember, ...]
+def load_panel(config: Path, *, fetch=None) -> Panel: ...   # raises CorpusError on fetch failure
+
+# ── runners/base.py ──────────────────────────────────────────────────────────
 class GpuLeg(StrEnum):
     SANITY_PROBE = "sanity_probe"; CORPUS_PASS = "corpus_pass"; FINE_TUNE = "fine_tune"
 
-class Runner(Protocol):
-    name: str
-    def probe(self) -> RunnerHealth: ...                  # liveness, VRAM, no side effects
-    def run(self, job: GpuJob) -> GpuResult: ...
+class RunnerState(StrEnum):
+    READY = "ready"              # usable now
+    TERMINATED = "terminated"    # sandbox retired -> a CREDENTIAL problem, NOT a finding
+    DOWN = "down"                # 5xx / timeout    -> candidate availability finding (c)
+    UNAUTHORISED = "unauthorised"  # 401/403         -> a credential problem, NOT a finding
 
-# runners/insufficiency.py
+@dataclass(frozen=True)
+class RunnerHealth:
+    state: RunnerState
+    detail: str                  # human-readable, e.g. "HTTP 410 sandbox terminated"
+    vram_gb: float | None = None
+    @property
+    def usable(self) -> bool: ...                 # state is READY
+    @property
+    def justifies_finding(self) -> bool: ...      # state is DOWN only
+
+@dataclass(frozen=True)
+class GpuJob:
+    leg: GpuLeg
+    payload: Mapping[str, Any]   # what to run; opaque to the policy
+    compound_ids: tuple[str, ...] = ()
+
+@dataclass(frozen=True)
+class GpuResult:
+    leg: GpuLeg
+    rows: Mapping[str, tuple[float, ...]]   # compound_id -> feature row
+    seconds: float                          # measured wall clock
+    usd: float = 0.0                        # measured spend; 0.0 on molab
+    peak_vram_gb: float | None = None
+
+class Runner(Protocol):
+    name: str                    # "molab" | "vertex"
+    def probe(self) -> RunnerHealth: ...    # no side effects, no spend
+    def run(self, job: GpuJob) -> GpuResult: ...   # raises RunnerError
+
+# ── runners/insufficiency.py ─────────────────────────────────────────────────
 class FindingKind(StrEnum): FIT = "fit"; FINISH = "finish"; AVAILABILITY = "availability"
 
 @dataclass(frozen=True)
 class InsufficiencyFinding:
     leg: GpuLeg; kind: FindingKind; evidence: str; measured_at: datetime
 
-def parse_findings(ledger: Path) -> list[InsufficiencyFinding]: ...
+#: Findings live in ledger.md under the heading `## Insufficiency findings`, one
+#: markdown table row each, in this exact column order. A row whose leg or kind is
+#: not a member of its enum, or whose timestamp is not ISO-8601, is MALFORMED and
+#: raises InsufficiencyError -- it is never skipped, because a skipped row reads as
+#: "no finding", which silently changes which runner is selected.
+#: | leg | kind | measured_at | evidence |
+FINDINGS_HEADING = "## Insufficiency findings"
+
+def parse_findings(ledger: Path) -> list[InsufficiencyFinding]: ...  # raises InsufficiencyError
 def append_finding(ledger: Path, f: InsufficiencyFinding) -> None: ...
 
-# runners/policy.py
-class RunnerPolicy:
-    def __init__(self, ledger: Path, spend_guard: SpendGuard) -> None: ...
-    def select(self, leg: GpuLeg) -> Runner: ...   # molab unless a finding for `leg` exists
+# ── runners/spend.py ─────────────────────────────────────────────────────────
+DEFAULT_CAP_USD = 300.0
+class SpendRefused(RuntimeError): ...
 
-# surrogate/scaler.py   (M6 — fitting on held-out must not type-check)
+class SpendGuard:
+    def __init__(self, repo_root: Path, *, cap_usd: float = DEFAULT_CAP_USD) -> None: ...
+    # Resolves the tool as repo_root / "tools" / "spend"; an absent tool is a
+    # refusal, never a pass -- "the guard isn't installed" must not mean "spend freely".
+    def check(self, *, usd: float) -> None: ...   # raises SpendRefused on non-zero exit
+
+# ── runners/policy.py ────────────────────────────────────────────────────────
+class RunnerPolicy:
+    def __init__(self, ledger: Path, spend_guard: SpendGuard,
+                 *, molab: Runner | None = None, vertex_factory=None) -> None: ...
+    def select(self, leg: GpuLeg) -> Runner: ...
+    # molab for every leg unless parse_findings(ledger) holds a finding whose
+    # `leg` equals this leg. `select` is given no cost and no runner health, so
+    # neither cost nor a transient probe can escalate a leg.
+
+# ── runners/molab.py, runners/vertex.py ──────────────────────────────────────
+class MolabRunner:                       # implements Runner; name == "molab"
+    def __init__(self, url: str, token: str) -> None: ...
+    # probe(): HTTP 410 -> TERMINATED, 401/403 -> UNAUTHORISED, 5xx/timeout -> DOWN,
+    #          200 -> READY. The 410/5xx distinction is load-bearing: see A&D §A2.4.
+class VertexRunner:                      # implements Runner; name == "vertex"
+    def __init__(self, finding: InsufficiencyFinding, spend_guard: SpendGuard, ...) -> None: ...
+    # Constructing without a finding raises ValueError. There is no other constructor.
+
+# ── surrogate/scaler.py ──────────────────────────────────────────────────────
 class Scaler:
     def fit(self, train: NDArray) -> FittedScaler: ...
 class FittedScaler:
-    def transform(self, x: NDArray) -> NDArray: ...   # no .fit on this type
+    def transform(self, x: NDArray) -> NDArray: ...
+    # Deliberately has NO fit method: fitting on held-out is not an error to
+    # catch at runtime, it is a call that cannot be written (ml-lens M6).
 
-# eval/harness.py
+# ── surrogate/model.py ───────────────────────────────────────────────────────
+class Head(StrEnum): PERMEABILITY = "permeability"; EFFLUX = "efflux"
+
+@dataclass(frozen=True)
+class SurrogatePrediction:
+    log_papp: float              # predicted log10(Papp / cm.s-1)
+    efflux_propensity: float     # predicted P(efflux) in [0, 1]
+
+class TransportSurrogate:
+    """Maps features to the two transport endpoints. The sandbox steps over this."""
+    def __init__(self, *, model: str = "gbt", seed: int = 0) -> None: ...   # "gbt" | "linear"
+    def fit(self, block: FeatureBlock, records, split: Split) -> TrainedSurrogate: ...
+    # Fits on split.train ONLY. Scaler is fit inside this call on train rows.
+
+class TrainedSurrogate:
+    scaler: FittedScaler
+    def predict(self, block: FeatureBlock, compound_ids) -> list[SurrogatePrediction]: ...
+    def select_on(self, block, records, split: Split) -> float: ...
+    # Reads split.val. Raises LeakageError if asked to select on split.held_out.
+
+# ── sandbox/barrier.py ───────────────────────────────────────────────────────
+@dataclass(frozen=True)
+class BarrierParams:
+    area_cm2: float
+    volume_apical_ml: float
+    volume_basolateral_ml: float
+    provenance: Mapping[str, Provenance]   # one entry per numeric field, by field name
+    # __post_init__ raises ProvenanceError if any numeric field lacks an entry.
+def load_barrier(path: Path) -> BarrierParams: ...
+
+# ── sandbox/transport.py ─────────────────────────────────────────────────────
+@dataclass(frozen=True)
+class TransportTrace:
+    times_s: tuple[float, ...]
+    c_apical: tuple[float, ...]
+    c_basolateral: tuple[float, ...]
+    barrier: BarrierParams          # carried so conservation is well defined
+    @property
+    def total_amount(self) -> tuple[float, ...]:
+        """c_apical*V_a + c_basolateral*V_b at each step, in umol."""
+    def assert_mass_conserved(self, *, rtol: float = 1e-6) -> None: ...
+    # Conserved quantity is AMOUNT, not concentration: with unequal compartment
+    # volumes concentration is not conserved and asserting on it is simply wrong.
+
+def simulate(papp_cm_s: float, efflux_propensity: float, barrier: BarrierParams,
+             *, dose_uM: float, duration_s: float, dt_s: float) -> TransportTrace: ...
+
+# ── eval/nullbar.py ──────────────────────────────────────────────────────────
+@dataclass(frozen=True)
+class NullBar:
+    sd_multiple: float                 # 2.0 -- |delta| must exceed this x pooled SD
+    registered_sha256: str             # hash of the config at stamping time
+    metrics: Mapping[str, str]         # metric -> "lower_is_better" | "higher_is_better"
+    def verdict(self, value: float, spread: float, metric: str) -> str: ...
+        # "positive" | "null" | "negative"
+
+def load_null_bar(path: Path) -> NullBar: ...
+    # raises NullBarError if the file is absent, unstamped, or its content hash
+    # no longer matches registered_sha256 -- i.e. if the bar moved after stamping.
+
+# ── eval/harness.py ──────────────────────────────────────────────────────────
 @dataclass(frozen=True)
 class ArmScore:
     arm: str; metric: str; per_seed: tuple[float, ...]
     @property
     def mean(self) -> float: ...
     @property
-    def spread(self) -> float: ...     # SD across seeds
+    def spread(self) -> float: ...
+        # SAMPLE standard deviation, ddof=1. With >=5 seeds the distinction from
+        # ddof=0 is small but it is not nothing, and an unstated ddof is a number
+        # nobody can reproduce.
 
 @dataclass(frozen=True)
 class Delta:
     metric: str; lbm: ArmScore; fallback: ArmScore
-    value: float; spread: float; null_bar: NullBar; verdict: str  # "positive"|"null"|"negative"
+    value: float; spread: float; null_bar: NullBar
+    verdict: str                      # "positive" | "null" | "negative"
+
+@dataclass(frozen=True)
+class EvalReport:
+    """What a run produces. Models the normal state of this branch: one arm scored,
+    the other honestly unavailable."""
+    arms: Mapping[str, ArmScore]
+    deltas: tuple[Delta, ...]
+    unavailable: Mapping[str, str]    # arm -> reason, from FeatureBlock.reason
+    seeds: tuple[int, ...]
 
 class EvalHarness:
     MIN_SEEDS: int = 5
-    def score(self, blocks, records, split, *, seeds: Sequence[int]) -> Delta: ...
-        # raises SeedError  if len(seeds) < MIN_SEEDS            (M8)
-        # raises SyntheticDataError if any block.synthetic        (§A3)
-        # raises LeakageError on scaffold overlap                 (M7)
+    def __init__(self, null_bar: NullBar) -> None: ...
 
-# sandbox/transport.py
+    def score_arm(self, block: FeatureBlock, records, split: Split, *,
+                  seeds: Sequence[int], metric: str) -> ArmScore: ...
+    def delta(self, lbm: ArmScore, fallback: ArmScore) -> Delta: ...
+    def score(self, blocks: Mapping[str, FeatureBlock], records, split: Split, *,
+              seeds: Sequence[int]) -> EvalReport: ...
+
+    # Refusals, all of them from `eval.harness`:
+    #   SeedError           len(seeds) < MIN_SEEDS, in score_arm and score alike
+    #   SyntheticDataError  any block.synthetic -- a test fixture may never be scored
+    #   LeakageError        split.assert_scaffold_disjoint fails at SCORE time
+    #   ArmUnavailableError delta() called with an arm whose block was UNAVAILABLE
+    #
+    # score() does NOT raise on an UNAVAILABLE arm: it scores the arms that are OK,
+    # emits no delta for the pair, and records the reason in EvalReport.unavailable.
+    # That is the honest, publishable state (A&D §A3, K-1) -- the run completes and
+    # says what is missing, rather than failing or inventing the missing arm.
+
+# ── report.py ────────────────────────────────────────────────────────────────
+LIMITATION_HEADING = "## Limitations"
+REQUIRED_SECTIONS: tuple[str, ...]    # includes LIMITATION_HEADING
+
+def render_report(result: EvalReport, *, blocks: Mapping[str, FeatureBlock],
+                  corpus_size: int, split: Split) -> str: ...
+    # raises SyntheticDataError if any block is synthetic
+    # raises ReportError       if a required section would be absent
+    # The intestinal->lung gap is stated under LIMITATION_HEADING; a null verdict
+    # is rendered as a method-validation contribution, never as an absence.
+
+# ── obs/checkpoint.py, obs/weave.py, obs/stage.py ────────────────────────────
+CODE_VERSION: str
+def digest(payload) -> str: ...                     # raises CheckpointError
 @dataclass(frozen=True)
-class BarrierParams:
-    area_cm2: float; volume_apical_ml: float; volume_basolateral_ml: float
-    provenance: Mapping[str, Provenance]      # one per numeric field
+class CheckpointKey:
+    stage: str; code_version: str; config_digest: str; input_digest: str
+    @property
+    def value(self) -> str: ...
+    @classmethod
+    def build(cls, stage: str, *, config=None, inputs=None) -> CheckpointKey: ...
+class CheckpointStore:
+    def __init__(self, root: Path | str) -> None: ...
+    @property
+    def enabled(self) -> bool: ...        # CHIPSIM_CHECKPOINTS=off disables
+    def has(self, key) -> bool: ...
+    def get(self, key): ...               # raises CheckpointError on a corrupt file
+    def put(self, key, result) -> None: ...
 
+DEFAULT_ENTITY = "wildcard-ml"
+DEFAULT_PROJECT = "chipsim-transport-poc"
 @dataclass(frozen=True)
-class TransportTrace:
-    times_s: tuple[float, ...]
-    c_apical: tuple[float, ...]; c_basolateral: tuple[float, ...]
-    def assert_mass_conserved(self, tol: float) -> None: ...
+class TracingConfig:
+    enabled: bool = True; entity: str = DEFAULT_ENTITY; project: str = DEFAULT_PROJECT
+    @property
+    def target(self) -> str: ...          # f"{entity}/{project}"
+    @classmethod
+    def from_env(cls) -> TracingConfig: ...   # CHIPSIM_TRACING=off disables
+def init_tracing(config: TracingConfig | None = None) -> str | None: ...  # raises TracingError
 
-def simulate(papp_cm_s: float, efflux_propensity: float, barrier: BarrierParams,
-             *, dose_uM: float, duration_s: float, dt_s: float) -> TransportTrace: ...
+class StageContext:
+    def __init__(self, store: CheckpointStore, *, trace: bool = True) -> None: ...
+def stage(name: str, *, serialise=None, deserialise=None): ...
+    # Decorated callables accept an optional `ctx: StageContext` keyword. Giving
+    # serialise without deserialise (or vice versa) raises ValueError, because a
+    # cache hit would then return a different type than a cache miss.
 ```
+
+**A note on a PVR wording defect, recorded rather than silently corrected.** R1's acceptance line
+and the Inputs table name the efflux set `Pgp` / `ADME(name='Pgp')`. Measured (M-2), that call
+raises `ValueError: ('pgp', 'does not match to available values')`; the loader name is
+`pgp_broccatelli`. The *dataset* the PVR intends is unambiguous and unchanged, so this is a naming
+error in an approved document rather than a scope question — the build uses the name that works and
+this paragraph is the record. It needs no re-approval; it does need to not be quietly dropped.
 
 ### §3 · Corpus and split (R1)
 
@@ -526,4 +813,66 @@ refreshing `/dev/molab` (M-4) and is where the trial budget (20, trip-wire 40) i
 
 ## Amendments
 
-*(none yet — a correction to this document is a new entry here, never a silent edit)*
+### AM-1 · §2 was not actually sufficient to write a sealed suite from (2026-12-18)
+
+**What happened.** §2 declared itself "normative and complete", and the T0 test-author read it
+against exactly that claim. It was not complete. Twelve things a sealed author would have had to
+invent:
+
+1. no surrogate interface at all, so the drug-in → transport-outcome path could not be exercised
+   from the contract — only `simulate()`'s floats;
+2. `TransportTrace.assert_mass_conserved` had no access to the compartment volumes, leaving the
+   conserved quantity undefined for unequal volumes;
+3. `EvalHarness.__init__` unspecified while §6.3 requires it to read a stamped null bar;
+4. `NullBar` referenced by `Delta` but never defined;
+5. `blocks` neither sequence nor mapping, and no statement of what `score()` does when an arm is
+   `UNAVAILABLE` — **the state this branch is normally in**;
+6. `ArmScore.spread` as "SD across seeds" with no `ddof`;
+7. exceptions named but not homed to modules;
+8. `RunnerHealth`, `GpuJob`, `GpuResult` referenced but never defined, so §7's
+   "`probe()` distinguishes terminated from down" had no vocabulary to assert against;
+9. no ledger finding-row format, so "a malformed row raises" had no definition of malformed;
+10. `SpendGuard`'s constructor and how it resolves `tools/spend` unspecified;
+11. the concrete arm/report/stage class names unnamed;
+12. `render_report`'s inputs unspecified, though §A3 requires it to refuse a synthetic block.
+
+**Why it is recorded rather than quietly fixed.** §2 is the referee's target. A sealed author who
+guesses writes a suite that tests the guess, and the seal's whole value — an independent challenge —
+is gone while still looking intact. The gaps were found by the author *refusing to guess*, which is
+the process working. All twelve are closed in the revised §2 above.
+
+**Design decisions this forced** (they are decisions, not transcriptions):
+
+- Conservation is asserted on **amount** (`c_a·V_a + c_b·V_b`), not concentration. With unequal
+  compartment volumes concentration is not conserved, so the obvious assertion is simply wrong.
+- `score()` **does not raise** on an unavailable arm. It scores what is available, emits no delta
+  for that pair, and records the reason in `EvalReport.unavailable`. Raising would make the molab
+  outage (M-4) fail the pipeline; inventing the arm would be fabrication. Completing and saying what
+  is missing is the only honest third option, and it is the publishable one (R6).
+- A malformed ledger finding row **raises** rather than being skipped. A skipped row reads as "no
+  finding", which silently changes which runner is selected — the one failure mode §A2 exists to
+  prevent.
+- An **absent** `tools/spend` is a refusal, not a pass. "The guard isn't installed" must never mean
+  "spend freely".
+- `RunnerState` separates `TERMINATED` and `UNAUTHORISED` from `DOWN`, and only `DOWN` sets
+  `justifies_finding`. This is §A2.4 made mechanical: a credential problem cannot become an
+  availability finding by accident.
+
+### AM-2 · Identity is the canonical SMILES, not TDC's `Drug_ID` (2026-12-18)
+
+Found at T5 by the split's own leakage guard, not by review. `Drug_ID` is non-unique within a set
+(`Caco2_Wang`: 910 rows, 831 distinct ids; `'2'` appears 5 times) and inconsistent across sets (57
+shared ids but only 41 shared molecules, so ~16 ids name a different molecule in each set). Keying
+on it would merge unrelated compounds and split identical ones across folds. `CompoundRecord` now
+carries `compound_id` (rdkit canonical SMILES, the only join key) and `source_id` (the raw
+`Drug_ID`, provenance only). This also answers the PVR's open question "906/910": 910 rows over 906
+distinct molecules.
+
+### AM-3 · T0 cannot be authored from the Worktree Agent's seat (2026-12-18)
+
+The `test-seal` hook refuses a sealed-tree write from a subagent whose parent is `worktree-agent`:
+*"only test-author authors it"*. Per `REFERENCE-SEALED-TDD.md`, a subagent counts as test-author
+only when its parent is the CTO, a coordinator, or test-author — **an implementer cannot delegate
+its own referee.** That is the seal working, not a defect, and it was not routed around: no suite
+content was written anywhere. T0 needs the CTO to spawn `airdlc:test-author`, or its own issue
+assigned to the Test Author agent. Recorded on HACA-648.
