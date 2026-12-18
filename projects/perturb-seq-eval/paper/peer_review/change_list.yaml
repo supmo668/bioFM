@@ -420,3 +420,21 @@ changes:
   after: a TeX comment that the sentence "The hypotheses, criteria and amendments were decided by the author, who is responsible
     for the ideas, claims and results" awaits the author's confirmation (card on CONA-146); the sentence is unchanged and
     nothing changes in the built PDF
+- id: CH45
+  finding: F42
+  location: paper.tex preamble (\ifanon switch) and author block
+  files:
+  - paper/paper.tex
+  commit: 14d6121c1a8c4f8cc2a22697d372fee6e4d7fcb1
+  before: \anonfalse fixed in the source; the author block (name, affiliation, e-mail, ORCID) in every build
+  after: \anontrue when scripts/paper/build_anon.py defines \paperanon; the anonymised build's author block reads "Anonymous
+    authors"; the named build defines nothing and is unchanged
+- id: CH46
+  finding: F41
+  location: paper.tex preamble (page layout) and bibliography style
+  files:
+  - paper/paper.tex
+  commit: 7b4806ef5eeeee778cef12d16cbf1c424b1aa0c3
+  before: article layout (geometry, 1in margins) and plainnat in every build
+  after: a venue build (build_anon.py) loads the venue's stylefile (TMLR, vendored unedited in paper/styles/tmlr) and its
+    bibliography style, where F41's main-body length is re-measured; the named build is unchanged
