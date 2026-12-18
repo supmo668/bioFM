@@ -44,8 +44,10 @@ items:
   met: true
   how: >-
     The anonymised paper points to the anonymised supplementary material for code, run files and pre-registration.
-    scripts/paper/build_supplement.py builds it as a ZIP of 9.1 MB (9097959 bytes) from the project's tracked files;
-    check.py supplement finds no author term, paper DOI or .git directory in it. It is rebuilt by command and is a
+    scripts/paper/build_supplement.py builds it as a ZIP of 9.1 MB (9099619 bytes) from the project's tracked files;
+    check.py supplement (T4.6) finds no author term, repository name, paper DOI, home path, commit hash of the
+    repository or .git directory in it; the shipped copy has the repository's commit hashes, name and home paths
+    replaced. It is rebuilt by command and is a
     CI artifact, not committed; its sha256, size and the files left out (with reasons) are in supplementary.yaml.
 - item: All authors have complete and active OpenReview profiles (affiliations, conflicts, publication history)
   source_url: https://jmlr.org/tmlr/author-guide.html

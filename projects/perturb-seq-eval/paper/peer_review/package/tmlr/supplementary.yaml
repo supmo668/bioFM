@@ -1,22 +1,25 @@
 # Build record of the anonymised supplementary ZIP (TMLR author guide: PDF or ZIP, up to 100 MB, anonymised;
 # CONA-206). The ZIP is not committed: it is rebuilt from the repository by the command below and uploaded by the CI
 # job as an artifact (peer-review-anon-tmlr). Its members are sorted and time-stamped 1980-01-01, so the same files
-# give the same bytes: the agent's local build of a8c54e660bec570e1b276bf0d8abbaef295e70fb gave the same sha256 as the CI run.
+# give the same bytes: 9099619
+# In the text files and file names it ships, the repository's commit hashes are replaced by anoncommit<N>, its name by
+# anonrepo and local home-directory paths by /anon/ (README.txt in the ZIP says so).
 # The run URL names the repository: this file is a record for the author, not part of the submission.
 command: python scripts/paper/build_supplement.py --out build/supplement/supplementary.zip
 check_command: python scripts/peer_review/check.py supplement --zip build/supplement/supplementary.zip
-run_url: https://github.com/supmo668/bioFM/actions/runs/50373785844
-commit: a8c54e660bec570e1b276bf0d8abbaef295e70fb
-sha256: 6273b8dc1e15b5f5aafd5df4d2e79fe0be7760bf89946bee853e41229fb439ec
-bytes: 9097959
+run_url: https://github.com/supmo668/bioFM/actions/runs/50377934798
+commit: 092be61f771bfdb6d317c089c3c972d010a1021c
+sha256: 935b1b2b924aa30b9d6f362fbb313150fd3a53eb8af18bad101414929e3d5d1b
+bytes: 9099619
 files: 226
 contents: >-
   projects/perturb-seq-eval as tracked in git, with a generated README.txt: src/ (the code), scripts/ (run, analysis
   and figure scripts), configs/runs/ and artifacts/ (the run files), tests/, examples/, massgen_skill_draft/ (the
   draft MassGen skill the paper names), pyproject.toml, poetry.lock, requirements.txt, LIVE_RUN.md, and
   paper/PREREGISTRATION.md (the pre-registration).
-# check.py supplement: no author name, affiliation, e-mail, ORCID, GitHub handle, repository URL, paper DOI or .git
-# directory in any member's name or content (gzip members and nested ZIPs read), and at most 100 MB.
+# check.py supplement (T4.6): no author name, affiliation, e-mail, ORCID, GitHub handle, repository URL or name, paper
+# DOI, home-directory path, commit hash of the repository or .git directory in any member's name, comment or content
+# (read by content: nested ZIPs, compressed members, PDF streams; a member it cannot read fails), and at most 100 MB.
 check: clean
 left_out:
 - path: CITATION.cff

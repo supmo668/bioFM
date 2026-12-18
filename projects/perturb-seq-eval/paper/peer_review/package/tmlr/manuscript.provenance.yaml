@@ -17,10 +17,12 @@ pages_total: 30
 # affiliation, e-mail, ORCID, GitHub handle, repository URL or paper DOI.
 t4_3: clean
 # TMLR's measure (FAQ: "up to 12 pages (main content, before references)"): the References begin 76% of the way
-# down page 22, so the main content fills 21.76 pages and reaches into page 22.
+# down page 22, so the main content fills 21.76 pages and reaches into page 22. Measured with build_anon.py as of
+# CONA-206's quality gate (text area from the median body page) on this run's pdftotext -bbox-layout output; run
+# 50377934798 rebuilt the same sources and measured the same.
 main_body:
   references_page: 22
-  fraction_of_references_page: 0.758
+  fraction_of_references_page: 0.759
   pages: 21.76
   tmlr_pages: 22
   within_12: false
