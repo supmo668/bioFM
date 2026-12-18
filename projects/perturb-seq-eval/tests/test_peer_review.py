@@ -2823,6 +2823,12 @@ _UTF16_AFF = _utf16_octal("Fictional Institute of Testing")
         (b"<< /Title <" + b"by ada@fictional.example!".hex().encode()[:-1] + b">>>", False),
         # raw UTF-16BE bytes in a literal, with balanced unescaped parentheses
         (b"<< /Keywords (\xfe\xff\x00(" + _UTF16_NAME + b"\x00)) >>", False),
+        # the name after a nested balanced pair, so the literal is read past its inner `)`
+        (b"<< /Keywords (\xfe\xff\x00(\x00x\x00)\x00 " + _UTF16_NAME + b") >>", False),
+        # UTF-16LE with its byte-order mark, as octal escapes
+        (b"<< /Author (" + b"".join(b"\\%03o" % b for b in b"\xff\xfe" + "Ada-Lou Example".encode("utf-16-le")) + b") >>", False),
+        # UTF-8 with its byte-order mark, in a hex string
+        (b"<< /Author <efbbbf" + "Ada-Lou Example".encode().hex().encode() + b"> >>", False),
         # a backslash-newline continuation inside a UTF-16 literal, in a FlateDecode stream
         (b"<< /Subject (" + _UTF16_AFF[:40] + b"\\\n" + _UTF16_AFF[40:] + b") >>", True),
         # a hex string in a content stream
@@ -2881,6 +2887,15 @@ def test_t43_stream_pass_passes_hex_and_utf16_strings_without_a_term(repo, tmp_p
     )
     code, lines = run_anon_pdf(repo, tmp_path, monkeypatch, obj)
     assert (code, lines) == (0, []), lines
+
+
+def test_t43_stream_pass_finds_nothing_in_the_committed_manuscript():
+    """CONA-212 QG TEST-3: the hex, UTF-16 and escape decoders add no false positive on the
+    committed TMLR manuscript (pdftotext is not needed for the stream pass)."""
+    pdf = ROOT / "paper" / "peer_review" / "package" / "tmlr" / "manuscript.pdf"
+    text, bad = check.pdf_streams_text(pdf.read_bytes())
+    assert bad == []
+    assert check.anon_violations(text, "manuscript", check.anon_terms(ROOT)) == []
 
 
 def test_t43_missing_pdftotext_fails_closed_and_names_it(repo, tmp_path, monkeypatch):
