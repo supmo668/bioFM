@@ -2668,3 +2668,210 @@ def test_t23_a_merge_resolution_outside_the_manuscript_source_needs_no_change(re
     )
     code, lines = run_changes(repo, report(), change_doc())
     assert code == 0, lines
+
+
+# ---------------------------------------------------------------- 4.1 anonymised build (T4.3, C7)
+
+ANON_CFF = """cff-version: 1.2.0
+title: "Does Multi-Agent Confidence Predict Task Difficulty, or Only React to It?"
+authors:
+  - family-names: "Example"
+    given-names: "Ada-Lou"
+    affiliation: "Fictional Institute of Testing"
+    email: "ada@fictional.example"
+    orcid: "https://orcid.org/0000-0002-1825-0097"
+repository-code: "https://github.com/ada-handle/some-repo"
+"""
+CLEAN_TEXT = "Anonymous authors\nPaper under double-blind review\nAbstract\nWe test a claim.\n\fReferences\n"
+
+
+def _fake_tools(tmp_path: Path, monkeypatch, text: str, meta: str = "Title: x\nAuthor:\n") -> Path:
+    """A PATH holding fake `pdftotext` and `pdfinfo` that print the given text and metadata."""
+    bindir = tmp_path / "fakebin"
+    bindir.mkdir(exist_ok=True)
+    (tmp_path / "fake.txt").write_text(text)
+    (tmp_path / "fake.meta").write_text(meta)
+    for tool, src in (("pdftotext", "fake.txt"), ("pdfinfo", "fake.meta")):
+        exe = bindir / tool
+        exe.write_text(f"#!/bin/sh\ncat '{tmp_path / src}'\n")
+        exe.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}/usr/bin{os.pathsep}/bin")
+    return bindir
+
+
+def run_anon(repo: Path, tmp_path: Path, monkeypatch, text: str, meta: str = "Author:\n"):
+    (repo / PROJ / "CITATION.cff").write_text(ANON_CFF)
+    pdf = tmp_path / "anon.pdf"
+    pdf.write_bytes(b"%PDF-1.5 fake")
+    _fake_tools(tmp_path, monkeypatch, text, meta)
+    lines: list[str] = []
+    code = check.main(["anon", "--root", str(repo), "--pdf", str(pdf)], out=lines.append)
+    return code, lines
+
+
+def test_t43_a_clean_anonymised_text_passes(repo, tmp_path, monkeypatch):
+    code, lines = run_anon(repo, tmp_path, monkeypatch, CLEAN_TEXT)
+    assert (code, lines) == (0, []), lines
+
+
+@pytest.mark.parametrize(
+    "leak",
+    [
+        "Ada-Lou Example",
+        "Ada-\nLou\nExample",  # broken over lines by pdftotext
+        "ADA-LOU EXAMPLE",
+        "Example, Ada-Lou",
+        "Fictional Institute of\nTesting",
+        "ada@fictional.example",
+        "0000-0002-1825-0097",
+        "github.com/ada-handle",
+        "https://github.com/ada-handle/some-repo",
+        "ada-handle",
+        "doi:10.5281/zenodo.19716140",
+        "https://doi.org/10.5281/zenodo.24519260",
+        "10.6084/m9.fig-\nshare.32086920",
+    ],
+)
+def test_t43_a_pdf_text_naming_the_author_or_a_paper_doi_fails(repo, tmp_path, monkeypatch, leak):
+    code, lines = run_anon(repo, tmp_path, monkeypatch, CLEAN_TEXT + f"Code at {leak} here\n")
+    assert code == 1 and any("T4.3" in ln for ln in lines), lines
+
+
+def test_t43_metadata_naming_the_author_fails(repo, tmp_path, monkeypatch):
+    code, lines = run_anon(repo, tmp_path, monkeypatch, CLEAN_TEXT, "Author: Ada-Lou Example\n")
+    assert code == 1 and any("metadata" in ln and "T4.3" in ln for ln in lines), lines
+
+
+def test_t43_a_word_that_merely_contains_a_short_family_name_passes(repo, tmp_path, monkeypatch):
+    """Only the full name is a term: the family name alone would match ordinary words."""
+    code, lines = run_anon(repo, tmp_path, monkeypatch, CLEAN_TEXT + "An example, and Lou Reed.\n")
+    assert (code, lines) == (0, []), lines
+
+
+def test_t43_missing_pdftotext_fails_closed_and_names_it(repo, tmp_path, monkeypatch):
+    (repo / PROJ / "CITATION.cff").write_text(ANON_CFF)
+    pdf = tmp_path / "anon.pdf"
+    pdf.write_bytes(b"%PDF-1.5 fake")
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    monkeypatch.setenv("PATH", str(empty))
+    lines: list[str] = []
+    code = check.main(["anon", "--root", str(repo), "--pdf", str(pdf)], out=lines.append)
+    assert code == 1 and any("pdftotext" in ln and "not found" in ln for ln in lines), lines
+
+
+def test_t43_named_without_the_manuscript_pdf_fails(repo, tmp_path, monkeypatch):
+    (repo / PROJ / "CITATION.cff").write_text(ANON_CFF)
+    write_yaml(pr(repo) / "venues.yaml", {"chosen": {"slug": "tmlr"}})
+    _fake_tools(tmp_path, monkeypatch, CLEAN_TEXT)
+    code, lines = run(repo, "anon")
+    assert code == 1 and any("package/tmlr/manuscript.pdf" in ln for ln in lines), lines
+
+
+def test_t43_reads_the_chosen_venues_package_manuscript_by_default(repo, tmp_path, monkeypatch):
+    (repo / PROJ / "CITATION.cff").write_text(ANON_CFF)
+    write_yaml(pr(repo) / "venues.yaml", {"chosen": {"slug": "tmlr"}})
+    pdf = pr(repo) / "package" / "tmlr" / "manuscript.pdf"
+    pdf.parent.mkdir(parents=True)
+    pdf.write_bytes(b"%PDF-1.5 fake")
+    _fake_tools(tmp_path, monkeypatch, CLEAN_TEXT + "by Ada-Lou Example\n")
+    code, lines = run(repo, "anon")
+    assert code == 1 and any("manuscript.pdf" in ln and "T4.3" in ln for ln in lines), lines
+
+
+def test_t43_all_skips_anon_while_no_package_manuscript_exists(repo, monkeypatch, tmp_path):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    monkeypatch.setenv("PATH", f"{empty}{os.pathsep}/usr/bin{os.pathsep}/bin")
+    code, lines = run(repo, "all")
+    assert not any("T4.3" in ln or "pdftotext" in ln for ln in lines), lines
+
+
+def test_t43_real_terms_come_from_citation_cff():
+    """The real terms are read from CITATION.cff (no name is typed into the checker)."""
+    terms = check.anon_terms(ROOT)
+    cff = yaml.safe_load((ROOT / "CITATION.cff").read_text())
+    a = cff["authors"][0]
+    assert f"{a['given-names']} {a['family-names']}" in terms
+    assert cff["repository-code"] in terms
+    assert "10.5281/zenodo.19716140" in terms and "10.6084/m9.figshare.32086920" in terms
+
+
+class _Lazy:
+    """The build script, loaded on first use so a missing script fails its tests, not the file."""
+
+    def __getattr__(self, name):
+        mod = _load("scripts/paper/build_anon.py", "build_anon")
+        return getattr(mod, name)
+
+
+build_anon = _Lazy()
+
+
+def test_c7_wrapper_sets_the_switch_and_the_venue_style():
+    tex = build_anon.wrapper_tex("tmlr")
+    assert r"\def\paperanon{}" in tex
+    assert r"\usepackage{tmlr}" in tex and r"\bibliographystyle{tmlr}" not in tex
+    assert r"\def\venuebst{tmlr}" in tex
+    assert tex.rstrip().endswith(r"\input{paper}")
+
+
+def test_c7_paper_tex_reads_the_switch_and_drops_the_author_block():
+    src = (ROOT / "paper" / "paper.tex").read_text()
+    assert r"\ifdefined\paperanon\anontrue\else\anonfalse\fi" in src
+    author = src[src.index(r"\ifanon", src.index(r"\anonfalse\fi") + 1) :]
+    anon_branch = author[: author.index(r"\else")]
+    assert r"\author{" in anon_branch and "ORCID" not in anon_branch and "@" not in anon_branch
+    assert r"\ifdefined\venuepreamble\venuepreamble\else" in src
+    assert r"\ifdefined\venuebst\bibliographystyle{\venuebst}\else" in src
+
+
+@pytest.mark.parametrize(
+    "text, pages",
+    [
+        ("Title\nIntro\n\fMore\n\fConclusion ends\nReferences\nA. B. 2020.\n\fAppendix\n", 3),
+        ("Title\n\fReferences\n", 2),
+        ("Title\nSee the References below.\n\fConclusion\n\f References \n", 3),
+        ("No bibliography here\n\fAt all\n", None),
+    ],
+)
+def test_c7_main_body_pages_is_the_page_where_the_references_begin(text, pages):
+    assert build_anon.main_body_pages(text) == pages
+
+
+def test_c7_missing_tectonic_or_pdftotext_stops_and_names_each(tmp_path, monkeypatch, capsys):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    monkeypatch.setenv("PATH", str(empty))
+    code = build_anon.main(["--out", str(tmp_path / "out")])
+    err = capsys.readouterr().out
+    assert code == 2
+    for tool in ("tectonic", "pdftotext", "pdfinfo"):
+        assert tool in err
+    assert not (tmp_path / "out").exists()
+
+
+def test_c7_end_to_end_with_stand_in_tools(tmp_path, monkeypatch, capsys):
+    """With stand-ins for tectonic and the poppler tools, the build writes build/anon/paper.pdf,
+    its text, runs T4.3 on it and reports the main-body page count."""
+    bindir = _fake_tools(tmp_path, monkeypatch, "Anonymous\n\fBody\n\fReferences\n")
+    tec = bindir / "tectonic"
+    tec.write_text('#!/bin/sh\nfor a; do last="$a"; done\nprintf "%%PDF-1.5" > "${last%.tex}.pdf"\n')
+    tec.chmod(0o755)
+    out = tmp_path / "out"
+    code = build_anon.main(["--out", str(out)])
+    msg = capsys.readouterr().out
+    assert code == 0, msg
+    assert (out / "paper.pdf").read_bytes().startswith(b"%PDF")
+    assert (out / "src" / "paper_anon.tex").is_file() and (out / "src" / "tmlr.sty").is_file()
+    assert "main body: 3 pages" in msg
+
+
+def test_c7_tmlr_stylefile_is_vendored_unedited():
+    d = ROOT / "paper" / "styles" / "tmlr"
+    src = yaml.safe_load((d / "SOURCE.yaml").read_text())
+    assert src["url"].startswith("https://github.com/JmlrOrg/tmlr-style-file/")
+    assert re.fullmatch(r"[0-9a-f]{40}", src["commit"])
+    for name, digest in src["files"].items():
+        assert hashlib.sha256((d / name).read_bytes()).hexdigest() == digest, name
+    assert {"tmlr.sty", "tmlr.bst", "fancyhdr.sty"} <= set(src["files"])
