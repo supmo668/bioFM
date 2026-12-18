@@ -24,8 +24,8 @@ name: perturb-seq-peer-review-sealed
 # Daily schedule (CONA-214): two changes start no push or pull_request run here, an update to the
 # sealed branch test/perturb-seq-peer-review-sealed (the referee line fetches it) and the date-bound
 # citations tests turning from skip to run once their date passes. The daily run on main catches either
-# within a day. GitHub runs schedules on the default branch only, and pauses them after 60 days with
-# no repository activity.
+# within a day. GitHub runs schedules on the default branch only. In a public repository it disables
+# them after 60 days with no repository activity, and they stay off until someone re-enables the workflow.
 
 on:
   push:
