@@ -3525,3 +3525,202 @@ def test_qg_t8_a_listed_merge_whose_resolution_edits_an_unnamed_file_fails(repo)
     code, lines = run_changes(repo, rep, doc)
     assert code == 1, lines
     assert any(merge[:8] in ln and "intro.tex" in ln and "T2.3" in ln for ln in lines), lines
+
+
+# ---------------------------------------------------------------- 4.x anonymised supplementary ZIP (CONA-206)
+
+import gzip as _gzip  # noqa: E402
+import io as _io  # noqa: E402
+import zipfile as _zipfile  # noqa: E402
+
+
+def _zip(path: Path, members: dict[str, bytes]) -> Path:
+    with _zipfile.ZipFile(path, "w") as z:
+        for name, data in members.items():
+            z.writestr(name, data)
+    return path
+
+
+def run_supplement(repo: Path, zpath: Path) -> tuple[int, list[str]]:
+    (repo / PROJ / "CITATION.cff").write_text(ANON_CFF)
+    lines: list[str] = []
+    code = check.main(["supplement", "--root", str(repo), "--zip", str(zpath)], out=lines.append)
+    return code, lines
+
+
+CLEAN_MEMBERS = {
+    "supplementary/README.txt": b"Anonymised supplementary material.\n",
+    "supplementary/src/a.py": b"print('hello')\n",
+    "supplementary/paper/PREREGISTRATION.md": b"# Pre-registration\n",
+}
+
+
+def test_supp_a_clean_zip_passes(repo, tmp_path):
+    code, lines = run_supplement(repo, _zip(tmp_path / "s.zip", CLEAN_MEMBERS))
+    assert code == 0, lines
+
+
+@pytest.mark.parametrize(
+    "planted, label",
+    [
+        (b"# by Ada-Lou Example\n", "the author's name"),
+        (b"contact: ada@fictional.example\n", "the e-mail"),
+        (b"orcid 0000-0002-1825-0097\n", "the ORCID"),
+        (b"see github.com/ada-handle for more\n", "the GitHub handle"),
+        (b"url = 'https://github.com/ada-handle/some-repo'\n", "the repository URL"),
+        (b"doi: 10.5281/zenodo.19716140\n", "a paper DOI"),
+        (b"https://doi.org/10.6084/m9.figshare.32086920\n", "a paper DOI"),
+    ],
+)
+def test_supp_a_planted_author_term_fails_with_its_label(repo, tmp_path, planted, label):
+    members = {**CLEAN_MEMBERS, "supplementary/src/b.py": planted}
+    code, lines = run_supplement(repo, _zip(tmp_path / "s.zip", members))
+    assert code == 1
+    assert any("src/b.py" in ln and label in ln for ln in lines), lines
+
+
+def test_supp_a_git_directory_fails(repo, tmp_path):
+    members = {**CLEAN_MEMBERS, "supplementary/.git/config": b"[core]\n"}
+    code, lines = run_supplement(repo, _zip(tmp_path / "s.zip", members))
+    assert code == 1 and any(".git" in ln for ln in lines), lines
+
+
+def test_supp_a_term_in_a_member_name_fails(repo, tmp_path):
+    members = {**CLEAN_MEMBERS, "supplementary/ada-handle/notes.txt": b"x\n"}
+    code, lines = run_supplement(repo, _zip(tmp_path / "s.zip", members))
+    assert code == 1 and any("name" in ln and "GitHub handle" in ln for ln in lines), lines
+
+
+def test_supp_a_term_inside_a_gzip_member_or_a_nested_zip_fails(repo, tmp_path):
+    inner = _io.BytesIO()
+    with _zipfile.ZipFile(inner, "w") as z:
+        z.writestr("deep.txt", "ada@fictional.example")
+    members = {
+        **CLEAN_MEMBERS,
+        "supplementary/artifacts/log.txt.gz": _gzip.compress(b"Ada-Lou Example ran this\n"),
+        "supplementary/artifacts/bundle.zip": inner.getvalue(),
+    }
+    code, lines = run_supplement(repo, _zip(tmp_path / "s.zip", members))
+    assert code == 1
+    assert any("log.txt.gz" in ln and "the author's name" in ln for ln in lines), lines
+    assert any("bundle.zip" in ln and "the e-mail" in ln for ln in lines), lines
+
+
+def test_supp_a_zip_over_100_mb_fails(repo, tmp_path, monkeypatch):
+    monkeypatch.setattr(check, "SUPPLEMENT_MAX_BYTES", 10)
+    code, lines = run_supplement(repo, _zip(tmp_path / "s.zip", CLEAN_MEMBERS))
+    assert code == 1 and any("100 MB" in ln or "limit" in ln for ln in lines), lines
+
+
+def test_supp_a_missing_zip_or_unreadable_zip_fails_closed(repo, tmp_path):
+    code, lines = run_supplement(repo, tmp_path / "absent.zip")
+    assert code == 1 and any("missing" in ln for ln in lines), lines
+    bad = tmp_path / "bad.zip"
+    bad.write_bytes(b"not a zip")
+    code, lines = run_supplement(repo, bad)
+    assert code == 1 and any("not a readable ZIP" in ln for ln in lines), lines
+
+
+def test_supp_check_fails_closed_without_author_terms(repo, tmp_path):
+    z = _zip(tmp_path / "s.zip", CLEAN_MEMBERS)
+    (repo / PROJ / "CITATION.cff").write_text("cff-version: 1.2.0\n")
+    lines: list[str] = []
+    code = check.main(["supplement", "--root", str(repo), "--zip", str(z)], out=lines.append)
+    assert code == 1 and any("names no author" in ln for ln in lines), lines
+
+
+class _LazySupp:
+    mod = None
+
+    def __getattr__(self, name):
+        if _LazySupp.mod is None:
+            _LazySupp.mod = _load("scripts/paper/build_supplement.py", "build_supplement")
+        return getattr(_LazySupp.mod, name)
+
+
+build_supplement = _LazySupp()
+
+
+def test_supp_select_keeps_code_runs_and_preregistration_and_gives_a_reason_for_each_left_out():
+    paths = [
+        "src/perturb_eval/a.py",
+        "scripts/local/run.py",
+        "configs/runs/r.json",
+        "artifacts/v0.6.0/results.json",
+        "tests/test_core.py",
+        "pyproject.toml",
+        "paper/PREREGISTRATION.md",
+        "paper/paper.tex",
+        "paper/peer_review/package/tmlr/manuscript.pdf",
+        "CITATION.cff",
+        "README.md",
+        "CHANGELOG.md",
+        "publish.yml",
+        "publish.state.v063.json",
+        "docs/DESIGN.md",
+        "scripts/peer_review/check.py",
+        "scripts/publish/build_deposit.py",
+        "tests/test_peer_review.py",
+        "tests/test_publish_deposit.py",
+        "data/Adamson2016_pilot.h5ad",
+    ]
+    kept, left = build_supplement.select(paths)
+    assert kept == [
+        "src/perturb_eval/a.py",
+        "scripts/local/run.py",
+        "configs/runs/r.json",
+        "artifacts/v0.6.0/results.json",
+        "tests/test_core.py",
+        "pyproject.toml",
+        "paper/PREREGISTRATION.md",
+    ]
+    assert set(left) == set(paths) - set(kept)
+    assert all(isinstance(r, str) and len(r) > 20 for r in left.values()), left
+
+
+def _fake_project(tmp_path: Path) -> Path:
+    root = tmp_path / "repo"
+    proj = root / PROJ
+    files = {
+        "CITATION.cff": ANON_CFF,
+        "README.md": "By Ada-Lou Example\n",
+        "src/perturb_eval/a.py": "x = 1\n",
+        "artifacts/v0.6.0/results.json": "{}\n",
+        "paper/PREREGISTRATION.md": "# Pre-registration\n",
+        "paper/paper.tex": "\\author{Ada-Lou Example}\n",
+    }
+    for rel, text in files.items():
+        f = proj / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text)
+    _git(root, "init", "-q")
+    _git(root, "add", "-A")
+    return proj
+
+
+def test_supp_build_writes_an_anonymous_reproducible_zip(tmp_path, capsys):
+    proj = _fake_project(tmp_path)
+    out = tmp_path / "out" / "s.zip"
+    assert build_supplement.main(["--project", str(proj), "--out", str(out)]) == 0
+    msg = capsys.readouterr().out
+    with _zipfile.ZipFile(out) as z:
+        names = z.namelist()
+    assert "supplementary/src/perturb_eval/a.py" in names
+    assert "supplementary/paper/PREREGISTRATION.md" in names
+    assert "supplementary/README.txt" in names
+    assert not any("paper.tex" in n or "CITATION" in n or n.endswith("README.md") for n in names)
+    assert "sha256" in msg and "left out" in msg and "CITATION.cff" in msg
+    first = hashlib.sha256(out.read_bytes()).hexdigest()
+    assert build_supplement.main(["--project", str(proj), "--out", str(out)]) == 0
+    assert hashlib.sha256(out.read_bytes()).hexdigest() == first  # same files, same bytes
+
+
+def test_supp_build_refuses_a_zip_that_names_the_author(tmp_path, capsys):
+    proj = _fake_project(tmp_path)
+    (proj / "src" / "perturb_eval" / "b.py").write_text("# Ada-Lou Example\n")
+    _git(proj.parents[1], "add", "-A")
+    out = tmp_path / "out" / "s.zip"
+    assert build_supplement.main(["--project", str(proj), "--out", str(out)]) == 1
+    msg = capsys.readouterr().out
+    assert "b.py" in msg and "the author's name" in msg
+    assert not out.exists()
