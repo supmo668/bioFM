@@ -53,8 +53,11 @@ jobs:
     timeout-minutes: 30
     steps:
       # The PR head, not the merge commit: the artifact must be the bytes of the commit it names.
+      # Full history: check.py supplement looks for every commit hash of the repository in the
+      # ZIP, and fails on a shallow clone rather than miss one.
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
@@ -68,8 +71,10 @@ jobs:
       - name: Install poppler (pdftotext, pdfinfo)
         run: sudo apt-get update -q && sudo apt-get install -y -q poppler-utils
 
+      # Third-party action pinned to the commit of its v3 tag (v3.1.5), not the movable tag: the
+      # PDF this job builds is what the author uploads.
       - name: Install tectonic
-        uses: wtfjoke/setup-tectonic@v3
+        uses: wtfjoke/setup-tectonic@8a63d072f8390efdff59da7fa08aa49e3c1f5e1b # v3.1.5
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
@@ -125,9 +130,9 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # Uploaded on failure too, so a red step can be read from what was built.
+      # Only a green run uploads under the name the form guide points the author to.
       - name: Upload the PDF, the ZIP and the record
-        if: always()
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: peer-review-anon-tmlr
@@ -138,5 +143,18 @@ jobs:
             projects/perturb-seq-eval/build/anon/page_count.json
             projects/perturb-seq-eval/build/supplement/supplementary.zip
             projects/perturb-seq-eval/build/SHA256SUMS
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 90
+
+      # A red run keeps what it built for diagnosis, under a name that says it must not be
+      # submitted. (A ZIP that fails its check is deleted by build_supplement.py.)
+      - name: Upload what a red run built (not for submission)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: peer-review-anon-FAILED-not-for-submission
+          path: |
+            projects/perturb-seq-eval/build/anon/
+            projects/perturb-seq-eval/build/supplement/
+          if-no-files-found: warn
+          retention-days: 14
