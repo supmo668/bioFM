@@ -2250,6 +2250,15 @@ def test_t21_a_fixed_finding_with_no_change_fails(repo):
     assert code == 1 and any("F01" in ln and "change" in ln for ln in lines), lines
 
 
+def test_t21_is_not_checked_by_all_while_no_change_list_exists(repo):
+    """CR16: T2.1 binds once `change_list.yaml` exists; before that `all` does not check it."""
+    rep = report()
+    rep["findings"][1].update(severity="major", status="open")
+    write_yaml(pr(repo) / "review_report.yaml", rep)
+    _, lines = run(repo, "all")
+    assert not any("T2.1" in ln for ln in lines), lines
+
+
 def test_changes_named_without_a_change_list_fails(repo):
     write_yaml(pr(repo) / "review_report.yaml", report())
     code, lines = run(repo, "changes")
@@ -2305,6 +2314,44 @@ def test_t23_a_listed_commit_touching_an_unnamed_file_fails(repo):
     rep["findings"][0].update(status="fixed", change_ids=["CH01"])
     code, lines = run_changes(repo, rep, change_doc(change(1, "F01", sha, ["paper/paper.tex"])))
     assert code == 1 and any("references.bib" in ln and "T2.3" in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [
+        "paper/peer_review/notes.md",
+        "paper/SUBMISSION.md",
+        "paper/README.md",
+        "paper/arxiv.toml",
+        "paper/data/table.csv",
+    ],
+)
+def test_t23_a_listed_commit_may_also_touch_a_path_outside_the_rule(repo, rel):
+    """CR15: "touches only the files its entry names" counts manuscript-source paths only."""
+    sha = commit_files(repo, {"paper/paper.tex": "a\n", rel: "outside the rule\n"})
+    rep = report()
+    rep["findings"][0].update(status="fixed", change_ids=["CH01"])
+    code, lines = run_changes(repo, rep, change_doc(change(1, "F01", sha, ["paper/paper.tex"])))
+    assert code == 0, lines
+
+
+def test_t23_a_listed_commit_with_an_unnamed_manuscript_file_still_fails_beside_outside_paths(
+    repo,
+):
+    sha = commit_files(
+        repo,
+        {
+            "paper/paper.tex": "a\n",
+            "paper/SUBMISSION.md": "outside\n",
+            "paper/sections/intro.tex": "b\n",
+        },
+    )
+    rep = report()
+    rep["findings"][0].update(status="fixed", change_ids=["CH01"])
+    code, lines = run_changes(repo, rep, change_doc(change(1, "F01", sha, ["paper/paper.tex"])))
+    assert code == 1, lines
+    assert any("paper/sections/intro.tex" in ln and "T2.3" in ln for ln in lines), lines
+    assert not any("SUBMISSION.md" in ln for ln in lines), lines
 
 
 def test_t23_two_entries_of_one_finding_may_share_a_commit(repo):
