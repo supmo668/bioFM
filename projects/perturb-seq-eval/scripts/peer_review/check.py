@@ -21,17 +21,20 @@ from __future__ import annotations
 
 import argparse
 import ast
+import bz2
 import datetime as dt
 import gzip
 import hashlib
 import io
 import json
+import lzma
 import re
 import shutil
 import subprocess
 import sys
 import unicodedata
 import zipfile
+import zlib
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -1171,6 +1174,8 @@ def anon_terms(project: Path) -> dict[str, str]:
         if path:
             terms[f"{parts.hostname}/{path[0]}"] = "the GitHub handle"
             terms[path[0]] = "the GitHub handle"
+        if len(path) >= 2:
+            terms[path[-1].removesuffix(".git")] = "the repository name"
     return {t: label for t, label in terms.items() if _anon_norm(t)}
 
 
@@ -1240,7 +1245,43 @@ def check_anon(ctx: Ctx) -> list[str]:
             continue
         out = r.stdout.decode("utf-8", "replace")
         errs += anon_violations(out, f"{ctx.rel(pdf)} {what}", terms)
+    # Link targets, XMP and other objects pdftotext does not print: the PDF's own bytes with
+    # every FlateDecode stream inflated.
+    raw, bad = pdf_streams_text(pdf.read_bytes())
+    errs += [f"anon: {ctx.rel(pdf)} {b} (T4.3)" for b in bad]
+    errs += anon_violations(raw, f"{ctx.rel(pdf)} objects and streams", terms)
     return errs
+
+
+_PDF_STREAM_RE = re.compile(rb">>\s*stream\r?\n")
+
+
+def pdf_streams_text(data: bytes) -> tuple[str, list[str]]:
+    """A PDF's bytes as text with each FlateDecode stream replaced by its inflated content, and
+    one line per FlateDecode stream that does not inflate (read nothing from it: fail closed)."""
+    out: list[bytes] = []
+    bad: list[str] = []
+    pos = 0
+    for m in _PDF_STREAM_RE.finditer(data):
+        if m.start() < pos:
+            continue
+        end = data.find(b"endstream", m.end())
+        if end < 0:
+            bad.append("has a stream with no endstream; it could not be read")
+            break
+        head = data[max(0, data.rfind(b"obj", 0, m.start())) : m.start()]
+        body = data[m.end() : end]
+        out.append(data[pos : m.end()])
+        if b"/FlateDecode" in head:
+            try:
+                out.append(zlib.decompressobj().decompress(body, _SUPP_INFLATE_MAX + 1))
+            except zlib.error:
+                bad.append(f"has a FlateDecode stream at byte {m.end()} that could not be read")
+        else:
+            out.append(body)
+        pos = end
+    out.append(data[pos:])
+    return b"".join(out).decode("latin-1"), bad
 
 
 def anon_present(ctx: Ctx) -> bool:
@@ -1248,95 +1289,204 @@ def anon_present(ctx: Ctx) -> bool:
     return pdf is not None and pdf.is_file() and chosen_is_double_blind(ctx)
 
 
-# ---------------------------------------------------------------- supplementary ZIP (R4, CONA-206)
+# ---------------------------------------------------------------- supplementary ZIP (R4: T4.6)
 
 # TMLR's author guide: "up to 100MB of supplementary material ... in PDF or ZIP format ... must be
 # anonymized". Read as decimal megabytes, the stricter reading.
 SUPPLEMENT_MAX_BYTES = 100_000_000
 SUPPLEMENT_ZIP = Path("build") / "supplement" / "supplementary.zip"
-# A gzip member is read decompressed up to this size; a larger one is a violation, not skipped.
+# A compressed member is read inflated up to this size; a member larger than _SUPP_MEMBER_MAX is
+# not read. Either is a violation, never a skip.
 _SUPP_INFLATE_MAX = 1_000_000_000
+_SUPP_MEMBER_MAX = 200_000_000
+# A ZIP inside a ZIP is read this many levels down; deeper is a violation.
+_SUPP_MAX_DEPTH = 3
+HOME_RE = re.compile(r"(?:/home|/Users)/(?!anon\b)[A-Za-z0-9._-]+|[A-Za-z]:\\Users\\[^\\\s\"']+")
+_HEX_RE = re.compile(r"(?<![0-9A-Za-z])[0-9a-f]{7,40}(?![0-9A-Za-z])")
+
+
+def repo_commits(root: Path) -> tuple[set[str] | None, str | None]:
+    """Every commit of the repository (`git rev-list --all`), or None and the reason it could
+    not be read: a shallow clone hides commits, so it is a reason too."""
+    r = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "--is-shallow-repository"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if r.returncode:
+        return None, "the repository's commits could not be read (git rev-parse failed)"
+    if r.stdout.strip() == "true":
+        return None, "the clone is shallow, so its commit hashes cannot all be read"
+    r = subprocess.run(
+        ["git", "-C", str(root), "rev-list", "--all"], capture_output=True, text=True, check=False
+    )
+    if r.returncode:
+        return None, "the repository's commits could not be read (git rev-list failed)"
+    return set(r.stdout.split()), None
+
+
+def commit_tokens(text: str, commits: set[str]) -> list[str]:
+    """The hex strings in `text` (7 to 40 characters) that are a commit of the repository or the
+    start of one. A string of digits only counts from 12 characters, so dates and counts in run
+    files are not taken for hashes."""
+    by7: dict[str, list[str]] = {}
+    for c in commits:
+        by7.setdefault(c[:7], []).append(c)
+    found = []
+    for m in _HEX_RE.finditer(text):
+        t = m.group(0)
+        if t.isdigit() and len(t) < 12:
+            continue
+        if any(c.startswith(t) for c in by7.get(t[:7], ())):
+            found.append(t)
+    return found
+
+
+def supplement_text_violations(
+    text: str, what: str, terms: dict[str, str], commits: set[str]
+) -> list[str]:
+    """T4.6 on one text: the T4.3 terms, a home-directory path and a commit hash of the
+    repository."""
+    errs = [
+        e.replace("anon: ", "supplement: ", 1).replace("(T4.3)", "(T4.6)")
+        for e in anon_violations(text, what, terms)
+    ]
+    if HOME_RE.search(text):
+        errs.append(f"supplement: {what} holds a home-directory path (T4.6)")
+    if commit_tokens(text, commits):
+        errs.append(f"supplement: {what} holds a commit hash of the repository (T4.6)")
+    return errs
+
+
+def _supp_read(name: str, data: bytes, depth: int) -> tuple[list[tuple[str, bytes]], list[str]]:
+    """What a member holds, read by its content, not its name: [(name, text bytes)] and the
+    reasons a part could not be read (each one a violation). A ZIP is opened (up to
+    _SUPP_MAX_DEPTH levels), gzip, bzip2 and xz are inflated, a PDF has its FlateDecode streams
+    inflated, UTF-16 with a byte-order mark is decoded; other bytes that are not UTF-8 are not
+    read."""
+    if data[:4] == b"PK\x03\x04" or data[:4] == b"PK\x05\x06":
+        if depth >= _SUPP_MAX_DEPTH:
+            return [], [f"{name} is a ZIP nested deeper than {_SUPP_MAX_DEPTH} levels; not read"]
+        try:
+            with zipfile.ZipFile(io.BytesIO(data)) as z:
+                return _supp_zip(z, f"{name}!", depth + 1)
+        except (zipfile.BadZipFile, OSError, EOFError, RuntimeError) as exc:
+            return [], [f"{name} could not be read as a ZIP ({exc.__class__.__name__})"]
+    for magic, opener, kind in (
+        (b"\x1f\x8b", lambda b: gzip.GzipFile(fileobj=b), "gzip"),
+        (b"BZh", bz2.BZ2File, "bzip2"),
+        (b"\xfd7zXZ\x00", lzma.LZMAFile, "xz"),
+    ):
+        if data.startswith(magic):
+            try:
+                with opener(io.BytesIO(data)) as f:
+                    inner = f.read(_SUPP_INFLATE_MAX + 1)
+            except (OSError, EOFError, lzma.LZMAError) as exc:
+                return [], [f"{name} could not be read as {kind} ({exc.__class__.__name__})"]
+            if len(inner) > _SUPP_INFLATE_MAX:
+                return [], [f"{name} inflates past {_SUPP_INFLATE_MAX} bytes; not read"]
+            return _supp_read(f"{name}!", inner, depth)
+    if data.startswith(b"%PDF"):
+        text, bad = pdf_streams_text(data)
+        return [(name, text.encode("utf-8", "surrogatepass"))], [f"{name} {b}" for b in bad]
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        try:
+            return [(name, data.decode("utf-16").encode("utf-8"))], []
+        except UnicodeDecodeError:
+            return [], [f"{name} could not be read as UTF-16"]
+    try:
+        data.decode("utf-8")
+        text = b"\x00" not in data  # text files hold no NUL bytes; a tar or binary format does
+    except UnicodeDecodeError:
+        text = False
+    if not text:
+        return [], [f"{name} is not text and not a format the check reads; not read"]
+    return [(name, data)], []
+
+
+def _supp_zip(
+    z: zipfile.ZipFile, prefix: str, depth: int
+) -> tuple[list[tuple[str, bytes]], list[str]]:
+    texts: list[tuple[str, bytes]] = []
+    bad: list[str] = []
+    if z.comment:
+        texts.append((f"{prefix}(archive comment)", z.comment))
+    for info in z.infolist():
+        name = f"{prefix}{info.filename}"
+        texts.append((f"{name} (name)", info.filename.encode("utf-8")))
+        if ".git" in re.split(r"[/!]", info.filename):
+            bad.append(f"{name} is in a .git directory")
+        if info.comment:
+            texts.append((f"{name} (comment)", info.comment))
+        if info.is_dir():
+            continue
+        if info.file_size > _SUPP_MEMBER_MAX:
+            bad.append(f"{name} is larger than {_SUPP_MEMBER_MAX} bytes; not read")
+            continue
+        try:
+            data = z.read(info)
+        except (zipfile.BadZipFile, OSError, EOFError, RuntimeError, zlib.error) as exc:
+            bad.append(f"{name} could not be read ({exc.__class__.__name__})")
+            continue
+        t, b = _supp_read(name, data, depth)
+        texts += t
+        bad += b
+    return texts, bad
+
+
+def supplement_violations(
+    zpath: Path, where: str, terms: dict[str, str], commits: set[str]
+) -> list[str]:
+    """T4.6: the ZIP is at most SUPPLEMENT_MAX_BYTES; it holds no `.git` directory at any depth;
+    no member's name, comment or content holds a T4.3 term, the repository's name, a
+    home-directory path or a commit hash of the repository; and every member is read (a member
+    the check cannot read is a violation, never a pass)."""
+    errs: list[str] = []
+    size = zpath.stat().st_size
+    if size > SUPPLEMENT_MAX_BYTES:
+        errs.append(
+            f"supplement: {where} is {size} bytes, over TMLR's 100 MB limit "
+            f"({SUPPLEMENT_MAX_BYTES} bytes) (T4.6)"
+        )
+    try:
+        z = zipfile.ZipFile(zpath)
+    except (zipfile.BadZipFile, OSError) as exc:
+        return errs + [
+            f"supplement: {where} is not a readable ZIP ({exc.__class__.__name__}) (T4.6)"
+        ]
+    with z:
+        texts, bad = _supp_zip(z, "", 0)
+    errs += [f"supplement: {where} member {b} (T4.6)" for b in bad]
+    for name, data in texts:
+        text = data.decode("utf-8", "replace")
+        errs += supplement_text_violations(text, f"{where} member {name}", terms, commits)
+    return errs
 
 
 def supplement_zip(ctx: Ctx) -> Path:
     return ctx.zip if ctx.zip is not None else ctx.project / SUPPLEMENT_ZIP
 
 
-def _supp_member(
-    name: str, data: bytes, where: str, terms: dict[str, str], depth: int
-) -> list[str]:
-    """One member's violations: its content (a .gz member decompressed, a nested ZIP's members
-    read in turn) and its name."""
-    errs = [
-        e.replace(" holds ", f" member name {name} holds ", 1)
-        for e in anon_violations(name, where, terms)
-    ]
-    if name.lower().endswith(".zip") and depth < 3:
-        try:
-            with zipfile.ZipFile(io.BytesIO(data)) as inner:
-                for info in inner.infolist():
-                    errs += _supp_member(
-                        f"{name}!{info.filename}", inner.read(info), where, terms, depth + 1
-                    )
-                return errs
-        except zipfile.BadZipFile:
-            pass  # read as bytes below
-    if name.lower().endswith(".gz"):
-        try:
-            with gzip.GzipFile(fileobj=io.BytesIO(data)) as g:
-                data = g.read(_SUPP_INFLATE_MAX + 1)
-            if len(data) > _SUPP_INFLATE_MAX:
-                return errs + [f"supplement: {where} member {name} inflates past 1 GB; not read"]
-        except (OSError, EOFError):
-            pass  # not gzip after all: read the bytes as they are
-    text = data.decode("utf-8", "replace")
-    return errs + [
-        e.replace(" holds ", f" member {name} holds ", 1)
-        for e in anon_violations(text, where, terms)
-    ]
-
-
-def supplement_violations(zpath: Path, where: str, terms: dict[str, str]) -> list[str]:
-    """The ZIP is at most SUPPLEMENT_MAX_BYTES, holds no `.git` directory and none of the T4.3
-    terms (author name, e-mail, ORCID, affiliation, GitHub handle, repository URL, a paper DOI) in
-    a member's name or content."""
-    errs: list[str] = []
-    size = zpath.stat().st_size
-    if size > SUPPLEMENT_MAX_BYTES:
-        errs.append(
-            f"supplement: {where} is {size} bytes, over TMLR's 100 MB limit "
-            f"({SUPPLEMENT_MAX_BYTES} bytes)"
-        )
-    try:
-        z = zipfile.ZipFile(zpath)
-    except zipfile.BadZipFile:
-        return errs + [f"supplement: {where} is not a readable ZIP"]
-    with z:
-        for info in z.infolist():
-            name = info.filename
-            if ".git" in Path(name).parts:
-                errs.append(f"supplement: {where} holds a .git directory ({name})")
-            if info.is_dir():
-                continue
-            errs += _supp_member(name, z.read(info), where, terms, 0)
-    return [e.replace("anon: ", "supplement: ", 1) for e in errs]
-
-
 def check_supplement(ctx: Ctx) -> list[str]:
     zpath = supplement_zip(ctx)
     if not zpath.is_file():
-        return [
-            f"supplement: {ctx.rel(zpath)} missing; scripts/paper/build_supplement.py builds it"
-        ]
+        builder = "scripts/paper/build_supplement.py"
+        return [f"supplement: {ctx.rel(zpath)} missing; {builder} builds it (T4.6)"]
     terms = anon_terms(ctx.project)
     if "the author's name" not in terms.values():
         cff = ctx.rel(ctx.project / "CITATION.cff")
-        return [f"supplement: {cff} names no author; there is no name to look for"]
-    return supplement_violations(zpath, ctx.rel(zpath), terms)
+        return [f"supplement: {cff} names no author; there is no name to look for (T4.6)"]
+    commits, why = repo_commits(ctx.root)
+    if commits is None:
+        return [f"supplement: {why}; T4.6 cannot check for them"]
+    return supplement_violations(zpath, ctx.rel(zpath), terms, commits)
 
 
 def supplement_present(ctx: Ctx) -> bool:
-    return supplement_zip(ctx).is_file()
+    """`all` checks the ZIP it is given (`--zip`); a local build left in build/ is not read,
+    so `all` gives the same answer on every checkout."""
+    return ctx.zip is not None
 
 
 # ---------------------------------------------------------------- package (R4: T4.1, T4.2)
@@ -1349,6 +1499,8 @@ STATEMENT_KEYS = (
     "competing_interests",
 )
 PACKAGE_TEXT_FILES = ("cover_letter.md", "form_guide.md")
+# The build record of the package manuscript (CI run, commit, sha256; CONA-206).
+PROVENANCE = "manuscript.provenance.yaml"
 DOI_RE = re.compile(r"10\.\d{4,9}/[^\s\"'<>()\]\[,;]+", re.IGNORECASE)
 
 
@@ -1377,6 +1529,15 @@ def check_package(ctx: Ctx) -> list[str]:
         errs.append(
             f"package: {W}/{MANUSCRIPT_PDF} missing, the manuscript in the venue's format (T4.1)"
         )
+    elif (d / PROVENANCE).is_file():
+        rec, lerrs = load_yaml(d / PROVENANCE)
+        want = rec.get("sha256") if not lerrs and isinstance(rec, dict) else None
+        got = hashlib.sha256((d / MANUSCRIPT_PDF).read_bytes()).hexdigest()
+        if want != got:
+            errs.append(
+                f"package: {W}/{MANUSCRIPT_PDF} sha256 {got[:12]} is not the {PROVENANCE} "
+                f"sha256 ({str(want)[:12]}): the manuscript is not the build its record names (T4.1)"
+            )
     for name in PACKAGE_TEXT_FILES:
         f = d / name
         if not f.is_file():
