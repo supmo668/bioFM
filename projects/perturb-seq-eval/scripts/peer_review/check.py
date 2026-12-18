@@ -2,11 +2,15 @@
 """Peer-review deliverable checker (C9 of workstreams/perturb-seq-peer-review/AND.md).
 
     check.py <deliverable> [--root DIR] [--pr-dir DIR] [--approvals FILE] [--today YYYY-MM-DD]
+             [--pdf FILE]
 
 Deliverables: lock, venues, review, changes, citations, caltech, anon, package, evidence, all.
 Exit 0 when the deliverable meets its contract; exit 1 with one line per violation on stdout.
 A named deliverable whose file is missing fails; `all` skips deliverables whose file is absent and
-always runs the lock check and the commit rule of `changes` (T2.3).
+always runs the lock check and the commit rule of `changes` (T2.3). `anon`, `package` and `evidence`
+read the chosen venue (venues.yaml): `all` runs `anon` once the package manuscript exists and the venue
+is double-blind, `package` once the package directory exists, `evidence` once its index exists.
+`--pdf` (for `anon`, used by scripts/paper/build_anon.py) reads that PDF instead of the package's.
 """
 
 from __future__ import annotations
@@ -1212,6 +1216,11 @@ def check_anon(ctx: Ctx) -> list[str]:
     if missing:
         return [f"anon: {t} not found on PATH; T4.3 cannot read {ctx.rel(pdf)}" for t in missing]
     terms = anon_terms(ctx.project)
+    if "the author's name" not in terms.values():
+        # fail closed: with no author in CITATION.cff only the DOIs would be checked
+        return [
+            f"anon: {ctx.rel(ctx.project / 'CITATION.cff')} names no author; T4.3 has no name to look for"
+        ]
     errs: list[str] = []
     for what, cmd in (
         ("text", ["pdftotext", "-enc", "UTF-8", str(pdf), "-"]),
@@ -1254,7 +1263,7 @@ def _statement_text(value: Any) -> str:
     author's confirmation, describe it)."""
     if isinstance(value, dict):
         value = value.get("text")
-    return str(value).strip() if filled(value) else ""
+    return value.strip() if isinstance(value, str) else ""
 
 
 def check_package(ctx: Ctx) -> list[str]:
@@ -1360,6 +1369,12 @@ def check_evidence(ctx: Ctx) -> list[str]:
     if not isinstance(items, list):
         return [f"evidence: {W} items must be a list (T5.1)"]
     domains = _venue_domains(ctx, d.name)
+    if domains is None:
+        errs.append(
+            f"evidence: venues.yaml gives no domains for the chosen venue {d.name}, so no "
+            "capture's host can be checked (T5.1)"
+        )
+        domains = []
     kinds: set[str] = set()
     last: dt.date | None = None
     for i, it in enumerate(items):
