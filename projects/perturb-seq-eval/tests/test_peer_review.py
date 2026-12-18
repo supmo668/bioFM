@@ -3958,6 +3958,25 @@ def test_package_fails_when_the_manuscript_does_not_match_its_build_record(repo)
     assert code == 1 and any("manuscript.provenance.yaml" in ln for ln in lines), lines
 
 
+@pytest.mark.parametrize(
+    "body, says",
+    [
+        ("base: [\n", "not valid YAML"),
+        ("- 1\n- 2\n", "is not a mapping"),
+        ("run: x\n", "has no sha256"),
+    ],
+)
+def test_package_fails_on_a_build_record_it_cannot_read(repo, body, says):
+    """QG F4: a build record that does not load, is not a mapping or has no sha256 fails T4.1
+    and says why, instead of comparing the PDF with None."""
+    d = make_package(repo)
+    (d / "manuscript.provenance.yaml").write_text(body)
+    code, lines = run(repo, "package")
+    hits = [ln for ln in lines if "manuscript.provenance.yaml" in ln]
+    assert code == 1 and hits and all(ln.endswith("(T4.1)") for ln in hits), lines
+    assert any(says in ln for ln in hits), lines
+
+
 class _LazySupp:
     mod = None
 

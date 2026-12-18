@@ -1533,7 +1533,13 @@ def check_package(ctx: Ctx) -> list[str]:
         rec, lerrs = load_yaml(d / PROVENANCE)
         want = rec.get("sha256") if not lerrs and isinstance(rec, dict) else None
         got = hashlib.sha256((d / MANUSCRIPT_PDF).read_bytes()).hexdigest()
-        if want != got:
+        if lerrs:
+            errs.extend(f"package: {W}/{e} (T4.1)" for e in lerrs)
+        elif not isinstance(rec, dict):
+            errs.append(f"package: {W}/{PROVENANCE} is not a mapping (T4.1)")
+        elif not isinstance(want, str) or not want.strip():
+            errs.append(f"package: {W}/{PROVENANCE} has no sha256 of the manuscript (T4.1)")
+        elif want != got:
             errs.append(
                 f"package: {W}/{MANUSCRIPT_PDF} sha256 {got[:12]} is not the {PROVENANCE} "
                 f"sha256 ({str(want)[:12]}): the manuscript is not the build its record names (T4.1)"
