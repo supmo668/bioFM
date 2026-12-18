@@ -4,11 +4,14 @@
     build_supplement.py [--project DIR] [--out build/supplement/supplementary.zip]
 
 The anonymised paper says the code, the run files and the pre-registration are in the anonymised
-supplementary material. This script builds that ZIP from the project's tracked files
-(`git ls-files`, so no `.git` directory, cache or untracked file goes in), leaving out the files
-EXCLUDED names, each with its reason, and adds a README.txt that lists what is in it and what is
-left out. Members are written in sorted order with a fixed timestamp and mode, so the same files
-give the same bytes. It then runs `check.py supplement` on the ZIP: a ZIP that holds the author's
+supplementary material. This script builds that ZIP from the project's files as git's index holds them
+(`git ls-files`, `git cat-file`: no `.git` directory, cache, untracked file or unstaged edit goes
+in), leaving out the files EXCLUDED names, each with its reason, and adds a README.txt that lists
+what is in it and what is left out. In the text files and the file names it replaces what leads to
+the named repository, as `\\anonhash` does in the anonymised paper: the repository's commit hashes
+(`anoncommit<N>`, the same N for the same commit everywhere), its name (`anonrepo`) and local
+home-directory paths (`/anon/`). Members are written in sorted order with a fixed timestamp and
+mode, so the same files give the same bytes. It then runs `check.py supplement` on the ZIP: a ZIP that holds the author's
 name, e-mail, ORCID, affiliation, GitHub handle, the repository URL, a paper DOI or a `.git`
 directory, or is over 100 MB, is deleted and the build fails (exit 1).
 
@@ -21,6 +24,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import importlib.util
+import os
 import re
 import subprocess
 import sys
@@ -136,6 +140,102 @@ def licence(project: Path) -> str | None:
     return m.group(1).strip() if m and m.group(1).strip() else None
 
 
+class Scrub:
+    """Replaces the repository's identifiers in a text: its commit hashes (full or short, by the
+    rule check.commit_tokens uses), its name (in any case, inside identifiers too, so a renamed
+    module and its imports stay in step) and home-directory paths."""
+
+    def __init__(self, check, repo_name: str | None, commits: set[str], numbered: dict[str, int]):
+        self.check = check
+        self.commits = commits
+        self.numbered = numbered  # full commit -> N
+        self.name_re = re.compile(re.escape(repo_name), re.IGNORECASE) if repo_name else None
+        self.path_re = (
+            re.compile(
+                r"(?:/home|/Users)/[^\s\"'<>]*?/" + re.escape(repo_name) + "/", re.IGNORECASE
+            )
+            if repo_name
+            else None
+        )
+
+    def full(self, token: str) -> str:
+        return min(c for c in self.commits if c.startswith(token))
+
+    def __call__(self, text: str) -> str:
+        for t in sorted(set(self.check.commit_tokens(text, self.commits)), key=len, reverse=True):
+            n = self.numbered[self.full(t)]
+            text = re.sub(rf"(?<![0-9A-Za-z]){t}(?![0-9A-Za-z])", f"anoncommit{n}", text)
+        if self.path_re:
+            text = self.path_re.sub("/anon/", text)
+        text = self.check.HOME_RE.sub("/home/anon", text)
+        if self.name_re:
+            text = self.name_re.sub(_same_case, text)
+        return text
+
+
+def _same_case(m: re.Match) -> str:
+    w = m.group(0)
+    return "anonrepo" if w.islower() else "ANONREPO" if w.isupper() else "AnonRepo"
+
+
+def _repo_name(project: Path) -> str | None:
+    """The repository's name: the last segment of CITATION.cff's repository-code URL."""
+    f = project / "CITATION.cff"
+    m = (
+        re.search(r"^repository-code:\s*\"?([^\"\s]+)", f.read_text(), re.MULTILINE)
+        if f.is_file()
+        else None
+    )
+    if not m:
+        return None
+    seg = [x for x in m.group(1).split("/") if x]
+    return seg[-1].removesuffix(".git") if len(seg) >= 4 else None
+
+
+def _is_text(data: bytes) -> bool:
+    if b"\x00" in data:
+        return False
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return True
+
+
+def _index_files(project: Path) -> dict[str, bytes]:
+    """The project's regular files as git's index holds them (path relative to the project)."""
+    ls = subprocess.run(
+        ["git", "ls-files", "-s", "-z"], cwd=project, capture_output=True, check=True
+    ).stdout.decode()
+    entries = []
+    for rec in ls.split("\0"):
+        if not rec:
+            continue
+        meta, path = rec.split("\t", 1)
+        mode, blob, _stage = meta.split()
+        if mode in ("100644", "100755"):
+            entries.append((path, blob))
+    if not entries:
+        return {}
+    cat = subprocess.run(
+        ["git", "cat-file", "--batch"],
+        cwd=project,
+        input="".join(f"{b}\n" for _, b in entries).encode(),
+        capture_output=True,
+        check=True,
+    ).stdout
+    files: dict[str, bytes] = {}
+    pos = 0
+    for path, blob in entries:
+        nl = cat.index(b"\n", pos)
+        _sha, kind, size = cat[pos:nl].split()
+        assert kind == b"blob", (path, kind)
+        start = nl + 1
+        files[path] = cat[start : start + int(size)]
+        pos = start + int(size) + 1
+    return files
+
+
 def readme(kept: list[str], left: dict[str, str], lic: str | None = None) -> str:
     lines = [
         "Anonymised supplementary material",
@@ -146,6 +246,11 @@ def readme(kept: list[str], left: dict[str, str], lic: str | None = None) -> str
         "artifacts/ and configs/runs/.",
         "",
         f"Licence: {lic} (pyproject.toml)." if lic else "Licence: not declared in pyproject.toml.",
+        "",
+        "For double-blind review, the text files and file names have the identifiers of the",
+        "authors' repository replaced: its commit hashes by anoncommit<N> (the same N for the",
+        "same commit), its name by anonrepo (in identifiers too, so imports still match), and",
+        "local home-directory paths by /anon/.",
         "",
         "Left out, by rule (some tests read files that are left out and do not run from here):",
     ]
@@ -186,25 +291,51 @@ def main(argv: list[str] | None = None) -> int:
     project = args.project.resolve()
     out = (args.out or project / "build" / "supplement" / "supplementary.zip").resolve()
 
-    ls = subprocess.run(
-        ["git", "ls-files", "-z"], cwd=project, capture_output=True, check=True
-    ).stdout.decode()
-    paths = sorted(p for p in ls.split("\0") if p and (project / p).is_file())
-    kept, left = select(paths)
-
-    out.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(out, "w") as z:
-        z.writestr(_zinfo("README.txt"), readme(kept, left, licence(project)))
-        for p in kept:
-            z.writestr(_zinfo(p), (project / p).read_bytes(), compresslevel=9)
-
     check = _check_module()
     terms = check.anon_terms(project)
     if "the author's name" not in terms.values():
-        out.unlink()
         print(f"{project / 'CITATION.cff'} names no author; nothing to check against; no ZIP")
+        if out.exists():
+            out.unlink()
         return 1
-    errs = check.supplement_violations(out, str(out), terms)
+    top = subprocess.run(
+        ["git", "rev-parse", "--show-toplevel"],
+        cwd=project,
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.strip()
+    commits, why = check.repo_commits(Path(top or project))
+    if commits is None:
+        print(f"{why}; the commit hashes cannot be replaced; no ZIP")
+        if out.exists():
+            out.unlink()
+        return 1
+
+    files = _index_files(project)
+    kept, left = select(sorted(files))
+    shipped = {p: files[p] for p in kept}
+    seen: set[str] = set()
+    for p, data in shipped.items():
+        for text in (p, data.decode("utf-8")) if _is_text(data) else (p,):
+            for t in check.commit_tokens(text, commits):
+                seen.add(min(c for c in commits if c.startswith(t)))
+    scrub = Scrub(
+        check, _repo_name(project), commits, {c: i for i, c in enumerate(sorted(seen), 1)}
+    )
+    members = {
+        scrub(p): (scrub(d.decode("utf-8")).encode("utf-8") if _is_text(d) else d)
+        for p, d in shipped.items()
+    }
+
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(out, "w") as z:
+        z.writestr(_zinfo("README.txt"), scrub(readme(kept, left, licence(project))))
+        for name in sorted(members):
+            z.writestr(_zinfo(name), members[name], compresslevel=9)
+
+    where = os.path.relpath(out)
+    errs = check.supplement_violations(out, where, terms, commits)
     print(f"left out ({len(left)} files):")
     for prefix, reason in EXCLUDED:
         n = sum(1 for p in left if p == prefix or p.startswith(prefix))
