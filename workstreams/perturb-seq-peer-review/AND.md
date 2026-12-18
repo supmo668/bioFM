@@ -286,7 +286,10 @@ exactly one paper, and a `manuscript` block that gives both a DOI and a title mu
   `language_model_assistance` and `competing_interests`. These are the keys `check.py` reads and the keys in
   `package/tmlr/statements.yaml`. A statement whose `text` is empty counts as empty. A statement is a plain string,
   or a mapping whose `text` is the statement. `prior_versions` must give at least one of the paper's DOIs. Other keys
-  in `statements.yaml` (`funding`, `licence`, `authorship`) are not checked.
+  in `statements.yaml` (`funding`, `licence`, `authorship`, `broader_impact`, `no_parallel_submission`,
+  `human_subjects`) are not checked. A mapping may also carry `author_confirmation` (`awaiting` or `confirmed`),
+  `confirmed_by` (the card and its date) and `decided_by`; `check.py` does not read them, and the project's tests on
+  the committed package do (CONA-217).
 - CR20. T5.1, "one" (CTO ruling on CONA-207, 2026-12-18). "One `policy` and one `board` item" means at least one of
   each.
 - CR21. T5.2, date order (CTO ruling on CONA-207, amended on CONA-209, 2026-12-18). An item's date is its `date`
