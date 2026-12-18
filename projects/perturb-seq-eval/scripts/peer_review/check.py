@@ -2,15 +2,19 @@
 """Peer-review deliverable checker (C9 of workstreams/perturb-seq-peer-review/AND.md).
 
     check.py <deliverable> [--root DIR] [--pr-dir DIR] [--approvals FILE] [--today YYYY-MM-DD]
-             [--pdf FILE]
+             [--pdf FILE] [--zip FILE]
 
-Deliverables: lock, venues, review, changes, citations, caltech, anon, package, evidence, all.
+Deliverables: lock, venues, review, changes, citations, caltech, anon, supplement, package,
+evidence, all.
 Exit 0 when the deliverable meets its contract; exit 1 with one line per violation on stdout.
 A named deliverable whose file is missing fails; `all` skips deliverables whose file is absent and
 always runs the lock check and the commit rule of `changes` (T2.3). `anon`, `package` and `evidence`
 read the chosen venue (venues.yaml): `all` runs `anon` once the package manuscript exists and the venue
 is double-blind, `package` once the package directory exists, `evidence` once its index exists.
 `--pdf` (for `anon`, used by scripts/paper/build_anon.py) reads that PDF instead of the package's.
+`supplement` checks the anonymised supplementary ZIP (`--zip`, default build/supplement/
+supplementary.zip, built by scripts/paper/build_supplement.py) with the terms `anon` uses; `all`
+runs it once that file exists.
 """
 
 from __future__ import annotations
@@ -18,13 +22,16 @@ from __future__ import annotations
 import argparse
 import ast
 import datetime as dt
+import gzip
 import hashlib
+import io
 import json
 import re
 import shutil
 import subprocess
 import sys
 import unicodedata
+import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -69,6 +76,7 @@ class Ctx:
     approvals: Path
     today: dt.date
     pdf: Path | None = None  # `anon --pdf`: the PDF T4.3 reads instead of the package manuscript
+    zip: Path | None = None  # `supplement --zip`: the ZIP to read instead of the default build
 
     def rel(self, path: Path) -> str:
         try:
@@ -1240,6 +1248,97 @@ def anon_present(ctx: Ctx) -> bool:
     return pdf is not None and pdf.is_file() and chosen_is_double_blind(ctx)
 
 
+# ---------------------------------------------------------------- supplementary ZIP (R4, CONA-206)
+
+# TMLR's author guide: "up to 100MB of supplementary material ... in PDF or ZIP format ... must be
+# anonymized". Read as decimal megabytes, the stricter reading.
+SUPPLEMENT_MAX_BYTES = 100_000_000
+SUPPLEMENT_ZIP = Path("build") / "supplement" / "supplementary.zip"
+# A gzip member is read decompressed up to this size; a larger one is a violation, not skipped.
+_SUPP_INFLATE_MAX = 1_000_000_000
+
+
+def supplement_zip(ctx: Ctx) -> Path:
+    return ctx.zip if ctx.zip is not None else ctx.project / SUPPLEMENT_ZIP
+
+
+def _supp_member(
+    name: str, data: bytes, where: str, terms: dict[str, str], depth: int
+) -> list[str]:
+    """One member's violations: its content (a .gz member decompressed, a nested ZIP's members
+    read in turn) and its name."""
+    errs = [
+        e.replace(" holds ", f" member name {name} holds ", 1)
+        for e in anon_violations(name, where, terms)
+    ]
+    if name.lower().endswith(".zip") and depth < 3:
+        try:
+            with zipfile.ZipFile(io.BytesIO(data)) as inner:
+                for info in inner.infolist():
+                    errs += _supp_member(
+                        f"{name}!{info.filename}", inner.read(info), where, terms, depth + 1
+                    )
+                return errs
+        except zipfile.BadZipFile:
+            pass  # read as bytes below
+    if name.lower().endswith(".gz"):
+        try:
+            with gzip.GzipFile(fileobj=io.BytesIO(data)) as g:
+                data = g.read(_SUPP_INFLATE_MAX + 1)
+            if len(data) > _SUPP_INFLATE_MAX:
+                return errs + [f"supplement: {where} member {name} inflates past 1 GB; not read"]
+        except (OSError, EOFError):
+            pass  # not gzip after all: read the bytes as they are
+    text = data.decode("utf-8", "replace")
+    return errs + [
+        e.replace(" holds ", f" member {name} holds ", 1)
+        for e in anon_violations(text, where, terms)
+    ]
+
+
+def supplement_violations(zpath: Path, where: str, terms: dict[str, str]) -> list[str]:
+    """The ZIP is at most SUPPLEMENT_MAX_BYTES, holds no `.git` directory and none of the T4.3
+    terms (author name, e-mail, ORCID, affiliation, GitHub handle, repository URL, a paper DOI) in
+    a member's name or content."""
+    errs: list[str] = []
+    size = zpath.stat().st_size
+    if size > SUPPLEMENT_MAX_BYTES:
+        errs.append(
+            f"supplement: {where} is {size} bytes, over TMLR's 100 MB limit "
+            f"({SUPPLEMENT_MAX_BYTES} bytes)"
+        )
+    try:
+        z = zipfile.ZipFile(zpath)
+    except zipfile.BadZipFile:
+        return errs + [f"supplement: {where} is not a readable ZIP"]
+    with z:
+        for info in z.infolist():
+            name = info.filename
+            if ".git" in Path(name).parts:
+                errs.append(f"supplement: {where} holds a .git directory ({name})")
+            if info.is_dir():
+                continue
+            errs += _supp_member(name, z.read(info), where, terms, 0)
+    return [e.replace("anon: ", "supplement: ", 1) for e in errs]
+
+
+def check_supplement(ctx: Ctx) -> list[str]:
+    zpath = supplement_zip(ctx)
+    if not zpath.is_file():
+        return [
+            f"supplement: {ctx.rel(zpath)} missing; scripts/paper/build_supplement.py builds it"
+        ]
+    terms = anon_terms(ctx.project)
+    if "the author's name" not in terms.values():
+        cff = ctx.rel(ctx.project / "CITATION.cff")
+        return [f"supplement: {cff} names no author; there is no name to look for"]
+    return supplement_violations(zpath, ctx.rel(zpath), terms)
+
+
+def supplement_present(ctx: Ctx) -> bool:
+    return supplement_zip(ctx).is_file()
+
+
 # ---------------------------------------------------------------- package (R4: T4.1, T4.2)
 
 STATEMENT_KEYS = (
@@ -1439,6 +1538,7 @@ def deliverables() -> dict[str, Deliverable]:
         "citations": Deliverable("citations", ("citations.yaml",), check_citations),
         "caltech": Deliverable("caltech", (), check_caltech),
         "anon": Deliverable("anon", (), check_anon, present=anon_present),
+        "supplement": Deliverable("supplement", (), check_supplement, present=supplement_present),
         "package": Deliverable("package", (), check_package, present=package_present),
         "evidence": Deliverable("evidence", (), check_evidence, present=evidence_present),
     }
@@ -1453,6 +1553,7 @@ def main(argv: list[str] | None = None, out: Callable[[str], None] = print) -> i
     ap.add_argument("--approvals", type=Path, help="approvals.md of the workstream")
     ap.add_argument("--today", type=dt.date.fromisoformat, help="date the check runs as")
     ap.add_argument("--pdf", type=Path, help="anon: the PDF to read (default: the package's)")
+    ap.add_argument("--zip", type=Path, help="supplement: the ZIP to read (default: the build's)")
     args = ap.parse_args(argv)
 
     if args.root is None:
@@ -1469,6 +1570,7 @@ def main(argv: list[str] | None = None, out: Callable[[str], None] = print) -> i
         approvals=(args.approvals or root / APPROVALS_REL).resolve(),
         today=args.today or dt.datetime.now(dt.timezone.utc).date(),
         pdf=args.pdf.resolve() if args.pdf else None,
+        zip=args.zip.resolve() if args.zip else None,
     )
 
     def run(d: Deliverable) -> list[str]:

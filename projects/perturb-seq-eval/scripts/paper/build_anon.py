@@ -109,7 +109,9 @@ def _lines(bbox: str) -> list[list[tuple[str, float, float]]] | None:
             if line.tag.rsplit("}", 1)[-1] != "line":
                 continue
             words = [w.text or "" for w in line if w.tag.rsplit("}", 1)[-1] == "word"]
-            lines.append((" ".join(words).strip(), float(line.get("yMin")), float(line.get("yMax"))))
+            lines.append(
+                (" ".join(words).strip(), float(line.get("yMin")), float(line.get("yMax")))
+            )
         pages.append((height, lines))
     if not pages:
         return None
@@ -172,21 +174,23 @@ def page_report(text: str, bbox: str | None) -> tuple[str, dict | None]:
     pos = references_position(bbox) if bbox else None
     if pos is not None:
         m = main_body_length(*pos)
-        verdict = "within TMLR's 12" if m["within_12"] else "over TMLR's 12 (longer review timescale)"
-        return (
+        verdict = (
+            "within TMLR's 12" if m["within_12"] else "over TMLR's 12 (longer review timescale)"
+        )
+        line = (
             f"main body: {m['tmlr_pages']} pages, main content before references, {verdict}; "
             f"it fills {m['pages']} pages: the References begin "
-            f"{m['fraction_of_references_page']:.0%} of the way down page {m['references_page']}",
-            m,
+            f"{m['fraction_of_references_page']:.0%} of the way down page {m['references_page']}"
         )
+        return line, m
     page = references_page(text)
     if page is None:
         return "main body: not measured (no References heading found in the text)", None
-    return (
+    line = (
         f"main body: not measured on the page (no word positions); the References begin on page "
-        f"{page}, so the main content runs to page {page - 1} or into page {page}",
-        None,
+        f"{page}, so the main content runs to page {page - 1} or into page {page}"
     )
+    return line, None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -235,7 +239,9 @@ def main(argv: list[str] | None = None) -> int:
     ).stdout.decode("utf-8", "replace")
     (out / "paper.txt").write_text(text)
     bbox = subprocess.run(
-        ["pdftotext", "-bbox-layout", "-enc", "UTF-8", str(pdf), "-"], capture_output=True
+        ["pdftotext", "-bbox-layout", "-enc", "UTF-8", str(pdf), "-"],
+        capture_output=True,
+        check=False,
     )
     line, measure = page_report(
         text, bbox.stdout.decode("utf-8", "replace") if bbox.returncode == 0 else None

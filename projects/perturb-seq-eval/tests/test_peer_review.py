@@ -8,14 +8,17 @@ Each test builds a small fixture repository in tmp_path (a git repo with the pro
 from __future__ import annotations
 
 import datetime as dt
+import gzip as _gzip
 import hashlib
 import html as _html
 import importlib.util
+import io as _io
 import os
 import re
 import shutil
 import subprocess
 import sys
+import zipfile as _zipfile
 from pathlib import Path
 
 import pytest
@@ -2858,10 +2861,14 @@ def test_c7_main_body_pages_is_the_page_where_the_references_begin(text, pages):
 def _bbox(*pages: list[tuple[str, float]], height: float = 792.0) -> str:
     """pdftotext -bbox-layout output: one page per argument, each a list of (line text, yMin).
     Every page carries the running header and a page number, as the TMLR stylefile sets them."""
-    out = ['<?xml version="1.0" encoding="UTF-8"?>',
-           '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" '
-           '"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">',
-           '<html xmlns="http://www.w3.org/1999/xhtml"><head><title></title></head><body><doc>']
+    out = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        (
+            '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" '
+            '"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">'
+        ),
+        '<html xmlns="http://www.w3.org/1999/xhtml"><head><title></title></head><body><doc>',
+    ]
     for n, lines in enumerate(pages, start=1):
         out.append(f'<page width="612.0" height="{height}"><flow><block>')
         for text, y in [("Under review as submission to TMLR", 40.0), *lines, (str(n), 740.0)]:
@@ -3528,10 +3535,6 @@ def test_qg_t8_a_listed_merge_whose_resolution_edits_an_unnamed_file_fails(repo)
 
 
 # ---------------------------------------------------------------- 4.x anonymised supplementary ZIP (CONA-206)
-
-import gzip as _gzip  # noqa: E402
-import io as _io  # noqa: E402
-import zipfile as _zipfile  # noqa: E402
 
 
 def _zip(path: Path, members: dict[str, bytes]) -> Path:
