@@ -41,5 +41,5 @@ on CONA-146 first.
 
 ## Before Submit
 
-`python scripts/peer_review/check.py package` and `python scripts/peer_review/check.py anon` both exit 0 (from
+`uv run python scripts/peer_review/check.py package` and `uv run python scripts/peer_review/check.py anon` both exit 0 (from
 `projects/perturb-seq-eval`). Today `package` fails on the items above that are not met.
