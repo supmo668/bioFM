@@ -3218,15 +3218,31 @@ def test_p4_files_that_go_with_the_submission_are_anonymous(name):
 
 
 def test_qg_s1_the_anonymised_build_withholds_every_commit_hash_macro():
-    """A lock commit printed in the anonymised PDF can be searched to the named repository."""
+    """A lock commit printed in the anonymised PDF can be searched to the named repository.
+
+    The hash is withheld where it is printed, by a wrapper that is not a result macro: a result
+    macro is defined only by the locked generator (test_fill_v060_numbers), never redefined.
+    """
     gen = (ROOT / "paper" / "sections" / "generated_numbers.tex").read_text()
     commits = set(re.findall(r"\\newcommand\{\\(res\w*Commit)\}", gen))
     assert commits, "no commit macro found"
     src = (ROOT / "paper" / "paper.tex").read_text()
-    block = src[src.index(r"\input{sections/generated_exploratory}") :]
-    block = block[block.index(r"\ifanon") : block.index(r"\fi")]
-    for name in commits:
-        assert rf"\renewcommand{{\{name}}}" in block, name
+    assert re.search(
+        r"\\newcommand\{\\anonhash\}\[1\]\{\\ifanon withheld for review\\else #1\\fi\}", src
+    ), "paper.tex defines \\anonhash"
+    assert not re.search(r"\\(re)?newcommand\{\\res", re.sub(r"(?<!\\)%.*", "", src))
+    texts = [src] + [
+        p.read_text()
+        for p in (ROOT / "paper" / "sections").glob("*.tex")
+        if not p.name.startswith("generated_")
+    ]
+    used = set()
+    for text in texts:
+        body = re.sub(r"(?<!\\)%.*", "", text)
+        used |= set(re.findall(r"\\(res\w*Commit)\b", body))
+        bare = re.findall(r"(?<!\\anonhash\{)\\(res\w*Commit)\b", body)
+        assert not bare, bare
+    assert used == commits, (sorted(commits - used), sorted(used - commits))
 
 
 def test_qg_t4_anon_does_not_apply_to_a_single_blind_venue(repo, tmp_path, monkeypatch):
