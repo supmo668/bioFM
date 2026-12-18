@@ -99,7 +99,11 @@ def main(argv: list[str] | None = None) -> int:
     (src / "paper_anon.tex").write_text(wrapper_tex(args.style))
 
     r = subprocess.run(
-        ["tectonic", "--keep-logs", "paper_anon.tex"], cwd=src, capture_output=True, text=True
+        ["tectonic", "--keep-logs", "paper_anon.tex"],
+        cwd=src,
+        capture_output=True,
+        text=True,
+        check=False,
     )
     built = src / "paper_anon.pdf"
     if r.returncode or not built.is_file():
@@ -123,7 +127,9 @@ def main(argv: list[str] | None = None) -> int:
 
     check = _check_module()
     lines: list[str] = []
-    code = check.main(["anon", "--root", str(PROJECT.parents[1]), "--pdf", str(pdf)], out=lines.append)
+    code = check.main(
+        ["anon", "--root", str(PROJECT.parents[1]), "--pdf", str(pdf)], out=lines.append
+    )
     for ln in lines:
         print(ln)
     if code:

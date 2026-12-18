@@ -2176,7 +2176,13 @@ def test_p2_every_tmlr_capture_is_recorded_and_its_quotes_are_in_it():
         yaml.safe_load((REAL_PR / f).read_text()) for f in ("venues.yaml", "review_report.yaml")
     ]
     recorded = {c["file"] for d in docs for c in _capture_records(d)}
-    on_disk = {f"evidence/tmlr/{p.name}" for p in (REAL_PR / "evidence" / "tmlr").iterdir()}
+    # index.yaml is the evidence index (C5, 4.3), not a capture; the captures it lists are the ones
+    # venues.yaml and review_report.yaml record.
+    on_disk = {
+        f"evidence/tmlr/{p.name}"
+        for p in (REAL_PR / "evidence" / "tmlr").iterdir()
+        if p.name != "index.yaml"
+    }
     assert on_disk <= recorded, sorted(on_disk - recorded)
     add = docs[1]["venue_addendum"]
     domains = next(v for v in docs[0]["shortlist"] if v["slug"] == add["venue"])["domains"]
@@ -2621,7 +2627,10 @@ def test_t23_an_evil_merge_that_adds_a_manuscript_line_is_seen(repo):
         repo,
         {"paper/paper.tex": TEX.replace("line 1", "side 1")},
         {"paper/paper.tex": TEX.replace("line 8", "ours 8")},
-        {"paper/paper.tex": TEX.replace("line 1", "side 1").replace("line 8", "ours 8") + "extra\n"},
+        {
+            "paper/paper.tex": TEX.replace("line 1", "side 1").replace("line 8", "ours 8")
+            + "extra\n"
+        },
     )
     rep, doc = _listed(("F01", base_sha), ("F02", side), ("F03", ours))
     code, lines = run_changes(repo, rep, doc)
@@ -2660,7 +2669,7 @@ def test_t23_a_merge_resolution_that_takes_one_side_needs_no_change(repo):
 
 def test_t23_a_merge_resolution_outside_the_manuscript_source_needs_no_change(repo):
     commit_files(repo, {"paper/SUBMISSION.md": TEX})
-    side, ours, _ = _merge(
+    _merge(
         repo,
         {"paper/SUBMISSION.md": TEX.replace("line 1", "side 1")},
         {"paper/SUBMISSION.md": TEX.replace("line 1", "ours 1")},
@@ -2682,7 +2691,9 @@ authors:
     orcid: "https://orcid.org/0000-0002-1825-0097"
 repository-code: "https://github.com/ada-handle/some-repo"
 """
-CLEAN_TEXT = "Anonymous authors\nPaper under double-blind review\nAbstract\nWe test a claim.\n\fReferences\n"
+CLEAN_TEXT = (
+    "Anonymous authors\nPaper under double-blind review\nAbstract\nWe test a claim.\n\fReferences\n"
+)
 
 
 def _fake_tools(tmp_path: Path, monkeypatch, text: str, meta: str = "Title: x\nAuthor:\n") -> Path:
@@ -2783,7 +2794,7 @@ def test_t43_all_skips_anon_while_no_package_manuscript_exists(repo, monkeypatch
     empty = tmp_path / "empty"
     empty.mkdir()
     monkeypatch.setenv("PATH", f"{empty}{os.pathsep}/usr/bin{os.pathsep}/bin")
-    code, lines = run(repo, "all")
+    _, lines = run(repo, "all")
     assert not any("T4.3" in ln or "pdftotext" in ln for ln in lines), lines
 
 
@@ -2856,7 +2867,9 @@ def test_c7_end_to_end_with_stand_in_tools(tmp_path, monkeypatch, capsys):
     its text, runs T4.3 on it and reports the main-body page count."""
     bindir = _fake_tools(tmp_path, monkeypatch, "Anonymous\n\fBody\n\fReferences\n")
     tec = bindir / "tectonic"
-    tec.write_text('#!/bin/sh\nfor a; do last="$a"; done\nprintf "%%PDF-1.5" > "${last%.tex}.pdf"\n')
+    tec.write_text(
+        '#!/bin/sh\nfor a; do last="$a"; done\nprintf "%%PDF-1.5" > "${last%.tex}.pdf"\n'
+    )
     tec.chmod(0o755)
     out = tmp_path / "out"
     code = build_anon.main(["--out", str(out)])
@@ -2886,14 +2899,22 @@ STATEMENT_KEYS = (
     "language_model_assistance",
     "competing_interests",
 )
-PACKAGE_FILES = ("manuscript.pdf", "cover_letter.md", "statements.yaml", "form_guide.md", "checklist.yaml")
+PACKAGE_FILES = (
+    "manuscript.pdf",
+    "cover_letter.md",
+    "statements.yaml",
+    "form_guide.md",
+    "checklist.yaml",
+)
 
 
 def _chosen(repo: Path, slug: str = "tmlr", blind: str = "double") -> None:
     write_yaml(
         pr(repo) / "venues.yaml",
         {
-            "shortlist": [{"slug": slug, "domains": ["jmlr.org", "openreview.net"], "blind": blind}],
+            "shortlist": [
+                {"slug": slug, "domains": ["jmlr.org", "openreview.net"], "blind": blind}
+            ],
             "chosen": {"slug": slug, "approvals_row": 14, "date": "2026-12-17"},
         },
     )
@@ -2906,15 +2927,25 @@ def make_package(repo: Path, slug: str = "tmlr") -> Path:
     (d / "manuscript.pdf").write_bytes(b"%PDF-1.5 fake")
     (d / "cover_letter.md").write_text("Dear editors,\n")
     (d / "form_guide.md").write_text("| Field | Value |\n")
-    statements = {k: {"text": f"{k} text", "author_confirmation": "awaiting"} for k in STATEMENT_KEYS}
+    statements = {
+        k: {"text": f"{k} text", "author_confirmation": "awaiting"} for k in STATEMENT_KEYS
+    }
     statements["prior_versions"]["text"] = "Archived as 10.5281/zenodo.19716140 (concept DOI)."
     write_yaml(d / "statements.yaml", statements)
     write_yaml(
         d / "checklist.yaml",
         {
             "items": [
-                {"item": "PDF in the TMLR stylefile", "source_url": "https://jmlr.org/tmlr/author-guide.html", "met": True},
-                {"item": "anonymised", "source_url": "https://jmlr.org/tmlr/author-guide.html", "met": True},
+                {
+                    "item": "PDF in the TMLR stylefile",
+                    "source_url": "https://jmlr.org/tmlr/author-guide.html",
+                    "met": True,
+                },
+                {
+                    "item": "anonymised",
+                    "source_url": "https://jmlr.org/tmlr/author-guide.html",
+                    "met": True,
+                },
             ]
         },
     )
@@ -3083,8 +3114,12 @@ def test_t52_venue_messages_in_date_order_pass(repo):
     items = [
         evidence_item(repo, "policy", "2026-12-17T02:13:47Z"),
         evidence_item(repo, "board", "2026-12-17T09:54:17Z"),
-        evidence_item(repo, "receipt", "2027-01-05T10:00:00Z", host="openreview.net", date="2027-01-05"),
-        evidence_item(repo, "editor", "2027-01-12T10:00:00Z", host="openreview.net", date="2027-01-12"),
+        evidence_item(
+            repo, "receipt", "2027-01-05T10:00:00Z", host="openreview.net", date="2027-01-05"
+        ),
+        evidence_item(
+            repo, "editor", "2027-01-12T10:00:00Z", host="openreview.net", date="2027-01-12"
+        ),
     ]
     code, lines = run_evidence(repo, items)
     assert (code, lines) == (0, []), lines
@@ -3094,8 +3129,12 @@ def test_t52_items_out_of_date_order_fail(repo):
     items = [
         evidence_item(repo, "policy", "2026-12-17T02:13:47Z"),
         evidence_item(repo, "board", "2026-12-17T09:54:17Z"),
-        evidence_item(repo, "editor", "2027-01-12T10:00:00Z", host="openreview.net", date="2027-01-12"),
-        evidence_item(repo, "receipt", "2027-01-05T10:00:00Z", host="openreview.net", date="2027-01-05"),
+        evidence_item(
+            repo, "editor", "2027-01-12T10:00:00Z", host="openreview.net", date="2027-01-12"
+        ),
+        evidence_item(
+            repo, "receipt", "2027-01-05T10:00:00Z", host="openreview.net", date="2027-01-05"
+        ),
     ]
     code, lines = run_evidence(repo, items)
     assert code == 1 and any("order" in ln and "T5.2" in ln for ln in lines), lines
@@ -3108,7 +3147,9 @@ def test_t52_a_venue_message_needs_its_date(repo):
         evidence_item(repo, "decision", "2027-03-01T10:00:00Z", host="openreview.net"),
     ]
     code, lines = run_evidence(repo, items)
-    assert code == 1 and any("decision" in ln and "date" in ln and "T5.2" in ln for ln in lines), lines
+    assert code == 1 and any("decision" in ln and "date" in ln and "T5.2" in ln for ln in lines), (
+        lines
+    )
 
 
 def test_t52_an_unknown_kind_fails(repo):

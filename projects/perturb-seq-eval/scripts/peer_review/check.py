@@ -737,6 +737,12 @@ def _git_bytes(ctx: Ctx, *args: str | bytes) -> bytes:
     ).stdout
 
 
+def _merge_edits(ctx: Ctx, sha: str, name: bytes) -> bool:
+    """Whether merge `sha` itself edits path `name`: its combined diff (`--cc`) keeps a hunk."""
+    cmd = ("--literal-pathspecs", "diff-tree", "--no-commit-id", "--cc", "-p", sha, "--", name)
+    return bool(_git_bytes(ctx, *cmd).strip())
+
+
 def _commit_files(ctx: Ctx, sha: str, merge: bool = False) -> list[str]:
     """Project-relative paths a commit touches (paths outside the project keep their repo path).
 
@@ -755,9 +761,7 @@ def _commit_files(ctx: Ctx, sha: str, merge: bool = False) -> list[str]:
     for name in names:
         if not name:
             continue
-        if merge and not _git_bytes(
-            ctx, "--literal-pathspecs", "diff-tree", "--no-commit-id", "--cc", "-p", sha, "--", name
-        ).strip():
+        if merge and not _merge_edits(ctx, sha, name):
             continue  # every hunk taken from one parent: the merge itself edits nothing here
         out.append(_project_rel(ctx, name.decode("utf-8", "backslashreplace")))
     return out
@@ -1199,7 +1203,7 @@ STATEMENT_KEYS = (
     "competing_interests",
 )
 PACKAGE_TEXT_FILES = ("cover_letter.md", "form_guide.md")
-DOI_RE = re.compile(r"10\.\d{4,9}/[^\s\"'<>()\]\[,;]+", re.I)
+DOI_RE = re.compile(r"10\.\d{4,9}/[^\s\"'<>()\]\[,;]+", re.IGNORECASE)
 
 
 def chosen_dir(ctx: Ctx, sub: str) -> Path | None:
@@ -1224,7 +1228,9 @@ def check_package(ctx: Ctx) -> list[str]:
     W = ctx.rel(d)
     errs: list[str] = []
     if not (d / MANUSCRIPT_PDF).is_file():
-        errs.append(f"package: {W}/{MANUSCRIPT_PDF} missing, the manuscript in the venue's format (T4.1)")
+        errs.append(
+            f"package: {W}/{MANUSCRIPT_PDF} missing, the manuscript in the venue's format (T4.1)"
+        )
     for name in PACKAGE_TEXT_FILES:
         f = d / name
         if not f.is_file():
@@ -1266,7 +1272,9 @@ def check_package(ctx: Ctx) -> list[str]:
         if https_host(it.get("source_url")) is None:
             errs.append(f"package: checklist item {name!r} needs an https:// source_url (T4.2)")
         if it.get("met") is not True:
-            errs.append(f"package: checklist item {name!r} is not met (met: {it.get('met')!r}) (T4.2)")
+            errs.append(
+                f"package: checklist item {name!r} is not met (met: {it.get('met')!r}) (T4.2)"
+            )
     return errs
 
 
@@ -1342,7 +1350,9 @@ def check_evidence(ctx: Ctx) -> list[str]:
         when = _item_date(it)
         if when is not None:
             if last is not None and when < last:
-                errs.append(f"{where} dated {when} comes after an item dated {last}: items must be in date order (T5.2)")
+                errs.append(
+                    f"{where} dated {when} comes after an item dated {last}: items must be in date order (T5.2)"
+                )
             last = max(last, when) if last else when
     for kind in CAPTURED_KINDS:
         if kind not in kinds:
