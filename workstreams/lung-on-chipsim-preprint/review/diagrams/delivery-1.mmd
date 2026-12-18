@@ -1,0 +1,7 @@
+flowchart TD
+  classDef existing fill:#f1f5f9,stroke:#94a3b8,color:#334155
+  classDef new fill:#dcfce7,stroke:#16a34a,color:#14532d
+  classDef decision fill:#e0f2fe,stroke:#0284c7,color:#0c4a6e
+  before["Before: tracked verdicts and a decision log, no manuscript"]:::existing --> paper["After: 6-page PDF built in CI from tracked files"]:::new
+  paper --> draft["After: Zenodo draft, DOI reserved, unpublished"]:::new
+  draft --> call{"accept or reject"}:::decision

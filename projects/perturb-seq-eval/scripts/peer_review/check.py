@@ -2,11 +2,15 @@
 """Peer-review deliverable checker (C9 of workstreams/perturb-seq-peer-review/AND.md).
 
     check.py <deliverable> [--root DIR] [--pr-dir DIR] [--approvals FILE] [--today YYYY-MM-DD]
+             [--pdf FILE]
 
-Deliverables: lock, venues, review, citations, caltech, all.
+Deliverables: lock, venues, review, changes, citations, caltech, anon, package, evidence, all.
 Exit 0 when the deliverable meets its contract; exit 1 with one line per violation on stdout.
 A named deliverable whose file is missing fails; `all` skips deliverables whose file is absent and
-always runs the lock check.
+always runs the lock check and the commit rule of `changes` (T2.3). `anon`, `package` and `evidence`
+read the chosen venue (venues.yaml): `all` runs `anon` once the package manuscript exists and the venue
+is double-blind, `package` once the package directory exists, `evidence` once its index exists.
+`--pdf` (for `anon`, used by scripts/paper/build_anon.py) reads that PDF instead of the package's.
 """
 
 from __future__ import annotations
@@ -17,8 +21,10 @@ import datetime as dt
 import hashlib
 import json
 import re
+import shutil
 import subprocess
 import sys
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -62,6 +68,7 @@ class Ctx:
     pr_dir: Path
     approvals: Path
     today: dt.date
+    pdf: Path | None = None  # `anon --pdf`: the PDF T4.3 reads instead of the package manuscript
 
     def rel(self, path: Path) -> str:
         try:
@@ -87,8 +94,11 @@ def parse_date(value: Any) -> dt.date | None:
 
 
 def parse_datetime(value: Any) -> dt.datetime | None:
+    """A UTC time. A date with no time is midnight UTC whether it is quoted or not (CR2)."""
     if isinstance(value, dt.datetime):
         return value if value.tzinfo else value.replace(tzinfo=dt.timezone.utc)
+    if isinstance(value, dt.date):
+        return dt.datetime(value.year, value.month, value.day, tzinfo=dt.timezone.utc)
     if isinstance(value, str):
         try:
             v = dt.datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
@@ -285,9 +295,12 @@ def _not_read_fields(value: Any, path: str = "") -> list[str]:
     return []
 
 
-def _venue_errors(ctx: Ctx, v: dict, where: str) -> list[str]:
-    """Why a shortlist venue does not count (T3.1) or may not be shortlisted (T3.2, T3.5, T3.6)."""
+def _venue_errors(ctx: Ctx, v: dict, where: str) -> tuple[list[str], list[str]]:
+    """(why a shortlist venue does not count (T3.1), why it may not be shortlisted at all (T3.2,
+    T3.5, T3.6)). A venue that does not count is a failure only when fewer than five count or
+    when it is the chosen venue; one that may not be shortlisted always is."""
     errs = [f"{where}: {f} is empty" for f in VENUE_FIELDS if not filled(v.get(f))]
+    barred: list[str] = []
     domains = v.get("domains")
     if not isinstance(domains, list) or not all(isinstance(d, str) and d for d in domains):
         errs.append(f"{where}: domains must be a list of hosts")
@@ -301,25 +314,25 @@ def _venue_errors(ctx: Ctx, v: dict, where: str) -> list[str]:
             f"{where}: anonymised_copy_with_public_version must be allows, forbids, not read or n/a"
         )
     if v.get("blind") == "double" and anon != "allows":
-        errs.append(
+        barred.append(
             f"{where}: double-blind venue needs anonymised_copy_with_public_version: allows "
             f"(is {anon!r}); exclude it with that reason (T3.5)"
         )
     if v.get("prior_publication") != "allows":
-        errs.append(
+        barred.append(
             f"{where}: prior_publication is {v.get('prior_publication')!r}; a shortlist venue "
             "needs allows, otherwise exclude it with that reason (T3.6)"
         )
     if https_host(v.get("prior_publication_source")) is None:
-        errs.append(f"{where}: prior_publication_source must be an https URL (T3.6)")
+        barred.append(f"{where}: prior_publication_source must be an https URL (T3.6)")
     if filled(v.get("predatory_signals")):
-        errs.append(
+        barred.append(
             f"{where}: predatory signals {v['predatory_signals']}; move it to excluded (T3.2)"
         )
     proof = v.get("proof") if isinstance(v.get("proof"), dict) else {}
     for kind in ("peer_review", "editorial_board"):
         errs += check_capture(ctx, proof.get(kind), f"{where}: proof.{kind}", domains)
-    return errs
+    return errs, barred
 
 
 def check_venues(ctx: Ctx) -> list[str]:
@@ -334,6 +347,7 @@ def check_venues(ctx: Ctx) -> list[str]:
         return ["venues.yaml: shortlist and excluded must be lists"]
 
     by_slug: dict[str, dict] = {}
+    uncounted: dict[str, list[str]] = {}  # slug -> why it does not count (T3.1)
     counting = 0
     for i, v in enumerate(shortlist):
         if not isinstance(v, dict):
@@ -343,10 +357,12 @@ def check_venues(ctx: Ctx) -> list[str]:
         if v.get("slug") in by_slug:
             errs.append(f"{where}: duplicate slug")
         by_slug[str(v.get("slug"))] = v
-        verrs = _venue_errors(ctx, v, where)
-        errs += verrs
-        counting += not verrs
+        not_counted, barred = _venue_errors(ctx, v, where)
+        errs += barred
+        uncounted[str(v.get("slug"))] = not_counted
+        counting += not (not_counted or barred)
     if counting < MIN_SHORTLIST:
+        errs += [e for es in uncounted.values() for e in es]
         errs.append(
             f"venues.yaml: {counting} shortlist venues count; at least {MIN_SHORTLIST} needed (T3.1)"
         )
@@ -386,6 +402,11 @@ def check_venues(ctx: Ctx) -> list[str]:
                 )
             if parse_date(chosen.get("date")) is None:
                 errs.append("venues.yaml: chosen date must be YYYY-MM-DD")
+            if counting >= MIN_SHORTLIST and uncounted.get(str(chosen.get("slug"))):
+                errs += uncounted[str(chosen.get("slug"))]
+                errs.append(
+                    f"venues.yaml: chosen venue {chosen.get('slug')} does not count (T3.1, T3.4)"
+                )
             for f in _not_read_fields(chosen_venue or {}):
                 errs.append(
                     f"venues.yaml: chosen venue {chosen.get('slug')} has {f}: not read (T3.4b)"
@@ -419,8 +440,10 @@ SEVERITIES = ("blocking", "major", "minor")
 STATUSES = ("open", "fixed", "not_changed", "out_of_scope")
 TICKET_RE = re.compile(r"^[A-Z][A-Z0-9]*-\d+$")
 FINDING_ID_RE = re.compile(r"^F\d{2,}$")
+CHANGE_ID_RE = re.compile(r"^CH\d{2,}$")
 # R6: the only manuscript any review, change, package or preprint file names.
-# CR8: the paper's DOIs are one set, listed in AND.md CR8 (CITATION.cff names only Figshare .v6 to .v9), and T6.2 (caltech) and T8.1
+# CR8: the paper's DOIs are one set, listed in AND.md CR8 (CITATION.cff lists Figshare .v6 to .v9 and
+# the article DOI, not .v1 to .v5), and T6.2 (caltech) and T8.1
 # (citations) both read it from paper_dois(): the Zenodo concept DOI, the nine Zenodo version
 # DOIs v1 to v9, and the Figshare DOI with its versions .v1 to .v9. Later versions join from
 # publish.state.v064.json onward (T2.5).
@@ -674,6 +697,214 @@ def check_review(ctx: Ctx) -> list[str]:
     return errs
 
 
+# ---------------------------------------------------------------- change list (R2: T2.1 to T2.3)
+
+# T2.3: the manuscript source (project-relative). A path ending in "/" is a directory. The two
+# generated files are covered by the lock check (T2.4), not here; every other path is outside the rule.
+MANUSCRIPT_SOURCE = (
+    "paper/paper.tex",
+    "paper/sections/",
+    "paper/references.bib",
+    "paper/figures/",
+    "paper/tables/",
+    *REPRODUCTION_TESTS,
+)
+GENERATED = ("paper/sections/generated_numbers.tex", "paper/sections/generated_exploratory.tex")
+CHANGE_FIELDS = ("location", "finding", "files", "commit")
+
+
+def _project_rel(ctx: Ctx, path: Any) -> str:
+    """A change's file name, project-relative; a repo-relative name under the project is accepted."""
+    prefix = ctx.project.relative_to(ctx.root).as_posix() + "/"
+    text = str(path).strip()
+    return text.removeprefix("./").removeprefix(prefix)
+
+
+def is_manuscript_source(rel: str) -> bool:
+    if rel in GENERATED:
+        return False
+    return any(rel == m or (m.endswith("/") and rel.startswith(m)) for m in MANUSCRIPT_SOURCE)
+
+
+def _range_commits(ctx: Ctx) -> list[tuple[str, bool]] | None:
+    """Commits of v0.6.3..HEAD as (sha, is a merge), merges included, oldest first; None when the
+    base tag is missing."""
+    if _git(ctx, "rev-parse", "--verify", "--quiet", f"{BASE_TAG}^{{commit}}").returncode:
+        return None
+    out = _git(ctx, "rev-list", "--reverse", "--parents", f"{BASE_TAG}..HEAD")
+    return [(line.split()[0], len(line.split()) > 2) for line in out.stdout.splitlines() if line]
+
+
+def _git_bytes(ctx: Ctx, *args: str | bytes) -> bytes:
+    return subprocess.run(
+        ["git", "-C", str(ctx.root), *args], capture_output=True, check=False
+    ).stdout
+
+
+def _merge_edits(ctx: Ctx, sha: str, name: bytes) -> bool:
+    """Whether merge `sha` itself edits path `name`: its combined diff (`--cc`) keeps a hunk."""
+    cmd = ("--literal-pathspecs", "diff-tree", "--no-commit-id", "--cc", "-p", sha, "--", name)
+    return bool(_git_bytes(ctx, *cmd).strip())
+
+
+def _merge_own_paths(ctx: Ctx, sha: str) -> list[bytes] | None:
+    """The paths a two-parent merge edits itself, judged against git's own merge of its parents
+    (`git merge-tree`): a path whose result differs from that automatic merge is the merge's
+    edit, unless git left it conflicted and the merge resolved it hunk by hunk from the parents
+    (no `--cc` hunk). So a clean merge (renames included) edits nothing, and a merge whose result
+    takes an older parent's manuscript (one at or before the base) is charged with that revert.
+    None when there is no automatic merge to compare with (an octopus merge, or an old git)."""
+    parents = _git(ctx, "rev-list", "--parents", "-n", "1", sha).stdout.split()[1:]
+    if len(parents) != 2:
+        return None
+    r = subprocess.run(
+        ["git", "-C", str(ctx.root), "merge-tree", "--write-tree", "-z", "--name-only", *parents],
+        capture_output=True,
+        check=False,
+    )
+    if r.returncode not in (0, 1):
+        return None
+    fields = r.stdout.split(b"\0")
+    auto, conflicted = fields[0].decode(), set()
+    for name in fields[1:]:
+        if not name:
+            break
+        conflicted.add(name)
+    own = _git_bytes(ctx, "diff-tree", "-z", "--no-commit-id", "--name-only", "-r", auto, sha)
+    return [n for n in own.split(b"\0") if n and (n not in conflicted or _merge_edits(ctx, sha, n))]
+
+
+def _commit_files(ctx: Ctx, sha: str, merge: bool = False) -> list[str]:
+    """Project-relative paths a commit touches (paths outside the project keep their repo path).
+
+    A merge touches only the paths it edits itself (`_merge_own_paths`): a conflict resolution
+    written anew, a line added in the merge, or a result that takes an older parent's version.
+    A clean merge, or a resolution that keeps one side, touches nothing itself; the commits it
+    brings in are in the range on their own. With no automatic merge to compare with, git's
+    combined diff (`--cc`) decides: a path with a hunk taken from no parent."""
+    # -z: git otherwise quotes a name with a non-ASCII or special character ("paper/sections/r\303...")
+    # and the quoted form would never match the manuscript source.
+    # bytes, decoded with backslashreplace: with -z git prints a name's raw bytes, and one that is
+    # not UTF-8 must be reported (as r\xe9.tex), not crash the deliverable.
+    names = _merge_own_paths(ctx, sha) if merge else None
+    if names is None:
+        names = _git_bytes(
+            ctx, "diff-tree", "-z", "--no-commit-id", "--name-only", "-r", "--root", "--cc", sha
+        ).split(b"\0")
+        if merge:
+            names = [n for n in names if n and _merge_edits(ctx, sha, n)]
+    return [_project_rel(ctx, n.decode("utf-8", "backslashreplace")) for n in names if n]
+
+
+def check_commits(ctx: Ctx, changes: list) -> list[str]:
+    """T2.3 over the commits: every commit in v0.6.3..HEAD that touches the manuscript source is
+    listed in a change; a listed commit touches no manuscript-source file its entries do not
+    name (CR15) and fixes one finding; a change's commit is in the range."""
+    commits = _range_commits(ctx)
+    if commits is None:
+        return [f"changes: base tag {BASE_TAG} not found; the commit rule (T2.3) cannot run"]
+    in_range = {sha for sha, _ in commits}
+    W = "change_list.yaml"
+    errs: list[str] = []
+    named: dict[str, set[str]] = {}  # full sha -> files its entries name
+    findings_of: dict[str, set[str]] = {}  # full sha -> findings its entries fix
+    for c in changes:
+        if not isinstance(c, dict) or not filled(c.get("commit")):
+            continue
+        ref = str(c["commit"]).strip()
+        sha = ""
+        if re.fullmatch(r"[0-9a-fA-F]{7,40}", ref):
+            sha = _git(ctx, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}").stdout.strip()
+        if sha not in in_range:
+            errs.append(
+                f"{W}: {c.get('id')} commit {ref} is not a commit in {BASE_TAG}..HEAD (T2.3)"
+            )
+            continue
+        files = c.get("files") if isinstance(c.get("files"), list) else []
+        named.setdefault(sha, set()).update(_project_rel(ctx, f) for f in files)
+        findings_of.setdefault(sha, set()).add(str(c.get("finding")))
+    for sha, merge in commits:
+        touched = _commit_files(ctx, sha, merge)
+        if sha in named:
+            # CR15: "touches only the files its entry names" counts the manuscript source only;
+            # every other path is outside T2.3 by name, so a listed commit may also touch one.
+            for f in touched:
+                if is_manuscript_source(f) and f not in named[sha]:
+                    errs.append(
+                        f"{W}: commit {sha[:8]} touches {f}, which no change entry for it names (T2.3)"
+                    )
+            if len(findings_of[sha]) > 1:
+                errs.append(
+                    f"{W}: commit {sha[:8]} is listed for findings "
+                    f"{', '.join(sorted(findings_of[sha]))}; a commit is one finding's fix (T2.3)"
+                )
+        elif any(is_manuscript_source(f) for f in touched):
+            src = ", ".join(f for f in touched if is_manuscript_source(f))
+            errs.append(
+                f"changes: commit {sha[:8]} touches the manuscript source ({src}) "
+                f"and no change lists it (T2.3)"
+            )
+    return errs
+
+
+def check_changes(ctx: Ctx) -> list[str]:
+    """T2.1 (once the change list exists, CR16) and T2.3; T2.2's assert count is in the lock check."""
+    W = "change_list.yaml"
+    path = ctx.pr_dir / W
+    if not path.is_file():
+        return check_commits(ctx, [])
+    doc, errs = load_yaml(path)
+    if errs:
+        return errs
+    if not isinstance(doc, dict):
+        return [f"{W}: top level must be a mapping"]
+    if doc.get("base") != BASE_TAG:
+        errs.append(f"{W}: base must be {BASE_TAG}")
+    errs += check_manuscript_subject(ctx, doc, W, required=False)
+    changes = doc.get("changes")
+    if changes is None:
+        changes = []
+    if not isinstance(changes, list):
+        errs.append(f"{W}: changes must be a list")
+        changes = []
+    seen: set[str] = set()
+    for i, c in enumerate(changes):
+        if not isinstance(c, dict):
+            errs.append(f"{W}: changes[{i}] is not a mapping")
+            continue
+        cid = str(c.get("id"))
+        if not CHANGE_ID_RE.match(cid):
+            errs.append(
+                f"{W}: changes[{i}] id {c.get('id')!r} must be CH followed by two or more digits"
+            )
+        if cid in seen:
+            errs.append(f"{W}: {cid} duplicate id")
+        seen.add(cid)
+        for field in CHANGE_FIELDS:
+            if not filled(c.get(field)):
+                errs.append(f"{W}: {cid} names no {field} (T2.3)")
+        files = c.get("files")
+        if files is not None and not isinstance(files, list):
+            errs.append(f"{W}: {cid} files must be a list (T2.3)")
+    errs += check_commits(ctx, changes)
+
+    rdoc, rerrs = load_yaml(ctx.pr_dir / "review_report.yaml")
+    if rerrs:
+        return errs + rerrs
+    findings = rdoc.get("findings") if isinstance(rdoc, dict) else None
+    for f in findings if isinstance(findings, list) else []:
+        if (
+            isinstance(f, dict)
+            and f.get("severity") in ("blocking", "major")
+            and f.get("status") == "open"
+        ):
+            errs.append(
+                f"review_report.yaml: {f.get('id')} is a {f.get('severity')} finding still "
+                "open; it must end fixed or not_changed (T2.1)"
+            )
+    return errs
+
+
 # ---------------------------------------------------------------- citation log (R8: T8.1 to T8.3)
 
 FIRST_MONTH = "2026-12"
@@ -775,10 +1006,14 @@ def check_citations(ctx: Ctx) -> list[str]:
 
     # One entry per tracked paper for each month from FIRST_MONTH through the delivery month,
     # the month check.py runs in (T8.2, CR4).
+    # An entry after the delivery month is named; it does not stretch the range.
     for paper, months in months_by_paper.items():
-        end = max([delivery, *months])
+        for later in sorted(x for x in months if x > delivery):
+            errs.append(
+                f"{W}: {paper} has an entry for {later}, after the delivery month {delivery} (T8.2)"
+            )
         m = FIRST_MONTH
-        while m <= end:
+        while m <= delivery:
             if m not in months:
                 errs.append(f"{W}: {paper} has no entry for {m} (T8.2)")
             m = _month_add(m, 1)
@@ -884,6 +1119,305 @@ def _caltech_citations(ctx: Ctx) -> list[str]:
     return errs
 
 
+# ---------------------------------------------------------------- anonymised copy (R4: T4.3)
+
+# The manuscript file of a venue package (C4); T4.3 reads it for a double-blind venue.
+MANUSCRIPT_PDF = "manuscript.pdf"
+_HYPHENS = "-\u00ad\u2010\u2011\u2012\u2013"
+
+
+def _anon_norm(text: str) -> str:
+    """Compare text as pdftotext may break it: compatibility forms (ligatures), case, every
+    whitespace and every hyphen dropped, so "Mang-\\nyin" and "MANG-YIN" both read "mangyin"."""
+    text = unicodedata.normalize("NFKC", text).casefold()
+    return "".join(ch for ch in text if not ch.isspace() and ch not in _HYPHENS)
+
+
+def anon_terms(project: Path) -> dict[str, str]:
+    """T4.3: what the anonymised PDF must not hold, each with a label for the report. Read from
+    CITATION.cff (every author's full name in both orders, affiliation, e-mail and ORCID; the
+    repository URL and the GitHub handle in it) and the paper's DOIs (CR8). A family name alone
+    is not a term: it would match ordinary words."""
+    terms: dict[str, str] = {d: "a paper DOI" for d in paper_dois(project)}
+    cff = project / "CITATION.cff"
+    doc = yaml.safe_load(cff.read_text()) if cff.is_file() else None
+    doc = doc if isinstance(doc, dict) else {}
+    for a in doc.get("authors") or []:
+        if not isinstance(a, dict):
+            continue
+        given, family = a.get("given-names"), a.get("family-names")
+        if filled(given) and filled(family):
+            terms[f"{given} {family}"] = "the author's name"
+            terms[f"{family}, {given}"] = "the author's name"
+        for key, label in (("affiliation", "the affiliation"), ("email", "the e-mail")):
+            if filled(a.get(key)):
+                terms[str(a[key])] = label
+        if filled(a.get("orcid")):
+            terms[str(a["orcid"]).rstrip("/").rsplit("/", 1)[-1]] = "the ORCID"
+    repo_url = doc.get("repository-code")
+    if filled(repo_url):
+        terms[str(repo_url)] = "the repository URL"
+        parts = urlsplit(str(repo_url))
+        path = [x for x in parts.path.split("/") if x]
+        terms[f"{parts.hostname}/{'/'.join(path)}"] = "the repository URL"
+        if path:
+            terms[f"{parts.hostname}/{path[0]}"] = "the GitHub handle"
+            terms[path[0]] = "the GitHub handle"
+    return {t: label for t, label in terms.items() if _anon_norm(t)}
+
+
+def anon_violations(text: str, where: str, terms: dict[str, str]) -> list[str]:
+    """T4.3 on one text (the PDF's text or its metadata): one line per term found."""
+    body = _anon_norm(text)
+    found = sorted({label for t, label in terms.items() if _anon_norm(t) in body})
+    return [f"anon: {where} holds {label} (T4.3)" for label in found]
+
+
+def chosen_slug(ctx: Ctx) -> str | None:
+    """venues.yaml's chosen slug; None while there is no file, no choice or a stopped one."""
+    if not (ctx.pr_dir / "venues.yaml").is_file():
+        return None
+    doc, errs = load_yaml(ctx.pr_dir / "venues.yaml")
+    chosen = doc.get("chosen") if not errs and isinstance(doc, dict) else None
+    slug = chosen.get("slug") if isinstance(chosen, dict) else None
+    return str(slug) if filled(slug) else None
+
+
+def chosen_is_double_blind(ctx: Ctx) -> bool:
+    """T4.3 applies to a double-blind venue. A chosen venue missing from the shortlist, or with
+    no `blind` value, counts as double-blind (the check runs rather than being skipped)."""
+    slug = chosen_slug(ctx)
+    doc, errs = load_yaml(ctx.pr_dir / "venues.yaml")
+    for v in (doc.get("shortlist") or []) if not errs and isinstance(doc, dict) else []:
+        if isinstance(v, dict) and v.get("slug") == slug and v.get("blind") in ("single", "none"):
+            return False
+    return True
+
+
+def anon_pdf(ctx: Ctx) -> Path | None:
+    """The PDF T4.3 reads: `--pdf`, else the chosen venue's package manuscript."""
+    if ctx.pdf is not None:
+        return ctx.pdf
+    slug = chosen_slug(ctx)
+    return ctx.pr_dir / "package" / slug / MANUSCRIPT_PDF if slug else None
+
+
+def check_anon(ctx: Ctx) -> list[str]:
+    """T4.3: the anonymised PDF's text (pdftotext) and metadata (pdfinfo) hold none of the terms.
+    A missing tool fails closed; it is never skipped."""
+    if ctx.pdf is None and chosen_slug(ctx) and not chosen_is_double_blind(ctx):
+        return []  # T4.3 is for a double-blind venue only
+    pdf = anon_pdf(ctx)
+    if pdf is None:
+        return ["anon: venues.yaml names no chosen venue, so there is no package manuscript (T4.3)"]
+    if not pdf.is_file():
+        return [f"anon: {ctx.rel(pdf)} missing; T4.3 reads the built anonymised PDF"]
+    missing = [t for t in ("pdftotext", "pdfinfo") if shutil.which(t) is None]
+    if missing:
+        return [f"anon: {t} not found on PATH; T4.3 cannot read {ctx.rel(pdf)}" for t in missing]
+    terms = anon_terms(ctx.project)
+    if "the author's name" not in terms.values():
+        # fail closed: with no author in CITATION.cff only the DOIs would be checked
+        return [
+            f"anon: {ctx.rel(ctx.project / 'CITATION.cff')} names no author; T4.3 has no name to look for"
+        ]
+    errs: list[str] = []
+    for what, cmd in (
+        ("text", ["pdftotext", "-enc", "UTF-8", str(pdf), "-"]),
+        ("metadata", ["pdfinfo", "-enc", "UTF-8", str(pdf)]),
+    ):
+        r = subprocess.run(cmd, capture_output=True, check=False)
+        if r.returncode:
+            errs.append(f"anon: {cmd[0]} failed on {ctx.rel(pdf)} (exit {r.returncode}) (T4.3)")
+            continue
+        out = r.stdout.decode("utf-8", "replace")
+        errs += anon_violations(out, f"{ctx.rel(pdf)} {what}", terms)
+    return errs
+
+
+def anon_present(ctx: Ctx) -> bool:
+    pdf = anon_pdf(ctx)
+    return pdf is not None and pdf.is_file() and chosen_is_double_blind(ctx)
+
+
+# ---------------------------------------------------------------- package (R4: T4.1, T4.2)
+
+STATEMENT_KEYS = (
+    "data_and_code_availability",
+    "prior_versions",
+    "preregistration",
+    "language_model_assistance",
+    "competing_interests",
+)
+PACKAGE_TEXT_FILES = ("cover_letter.md", "form_guide.md")
+DOI_RE = re.compile(r"10\.\d{4,9}/[^\s\"'<>()\]\[,;]+", re.IGNORECASE)
+
+
+def chosen_dir(ctx: Ctx, sub: str) -> Path | None:
+    slug = chosen_slug(ctx)
+    return ctx.pr_dir / sub / slug if slug else None
+
+
+def _statement_text(value: Any) -> str:
+    """A statement is text, or a mapping whose `text` is the statement (other keys, such as the
+    author's confirmation, describe it)."""
+    if isinstance(value, dict):
+        value = value.get("text")
+    return value.strip() if isinstance(value, str) else ""
+
+
+def check_package(ctx: Ctx) -> list[str]:
+    """T4.1: the chosen venue's package holds the manuscript PDF, the cover letter, the form
+    guide and the five statements; T4.2: every checklist item has an https source and is met."""
+    d = chosen_dir(ctx, "package")
+    if d is None:
+        return ["package: venues.yaml names no chosen venue, so there is no package (T4.1)"]
+    W = ctx.rel(d)
+    errs: list[str] = []
+    if not (d / MANUSCRIPT_PDF).is_file():
+        errs.append(
+            f"package: {W}/{MANUSCRIPT_PDF} missing, the manuscript in the venue's format (T4.1)"
+        )
+    for name in PACKAGE_TEXT_FILES:
+        f = d / name
+        if not f.is_file():
+            errs.append(f"package: {W}/{name} missing (T4.1)")
+        elif not f.read_text(encoding="utf-8", errors="replace").strip():
+            errs.append(f"package: {W}/{name} is empty (T4.1)")
+
+    if not (d / "statements.yaml").is_file():
+        errs.append(f"package: {W}/statements.yaml missing (T4.1)")
+    else:
+        doc, lerrs = load_yaml(d / "statements.yaml")
+        if lerrs or not isinstance(doc, dict):
+            errs += lerrs or [f"package: {W}/statements.yaml top level must be a mapping (T4.1)"]
+        else:
+            for key in STATEMENT_KEYS:
+                if not _statement_text(doc.get(key)):
+                    errs.append(f"package: {W}/statements.yaml {key} is missing or empty (T4.1)")
+            prior = _statement_text(doc.get("prior_versions"))
+            dois = paper_dois(ctx.project)
+            if prior and not any(m.rstrip(".").lower() in dois for m in DOI_RE.findall(prior)):
+                errs.append(
+                    f"package: {W}/statements.yaml prior_versions gives no DOI of the paper (T4.1)"
+                )
+
+    if not (d / "checklist.yaml").is_file():
+        errs.append(f"package: {W}/checklist.yaml missing (T4.2)")
+        return errs
+    doc, lerrs = load_yaml(d / "checklist.yaml")
+    if lerrs:
+        return errs + lerrs
+    items = doc.get("items") if isinstance(doc, dict) else None
+    if not isinstance(items, list) or not items:
+        return errs + [f"package: {W}/checklist.yaml lists no author-guideline item (T4.2)"]
+    for i, it in enumerate(items):
+        if not isinstance(it, dict):
+            errs.append(f"package: {W}/checklist.yaml items[{i}] is not a mapping (T4.2)")
+            continue
+        name = it.get("item") if filled(it.get("item")) else f"items[{i}]"
+        if https_host(it.get("source_url")) is None:
+            errs.append(f"package: checklist item {name!r} needs an https:// source_url (T4.2)")
+        if it.get("met") is not True:
+            errs.append(
+                f"package: checklist item {name!r} is not met (met: {it.get('met')!r}) (T4.2)"
+            )
+    return errs
+
+
+def package_present(ctx: Ctx) -> bool:
+    d = chosen_dir(ctx, "package")
+    return d is not None and d.is_dir()
+
+
+# ---------------------------------------------------------------- evidence (R5: T5.1, T5.2)
+
+EVIDENCE_KINDS = ("policy", "board", "receipt", "editor", "review", "decision", "other")
+CAPTURED_KINDS = ("policy", "board")  # T5.1: a capture of a venue page
+MESSAGE_KINDS = ("receipt", "editor", "review", "decision")  # T5.2: a venue message, dated
+
+
+def _venue_domains(ctx: Ctx, slug: str) -> list[str] | None:
+    doc, errs = load_yaml(ctx.pr_dir / "venues.yaml")
+    for v in (doc.get("shortlist") or []) if not errs and isinstance(doc, dict) else []:
+        if isinstance(v, dict) and v.get("slug") == slug and isinstance(v.get("domains"), list):
+            return [str(x).lower() for x in v["domains"]]
+    return None
+
+
+def _item_date(it: dict) -> dt.date | None:
+    if "date" in it:
+        return parse_date(it.get("date"))
+    t = parse_datetime(it.get("captured_at"))
+    return t.date() if t else None
+
+
+def check_evidence(ctx: Ctx) -> list[str]:
+    """T5.1: the chosen venue's index holds a policy and a board item, each a capture (URL,
+    capture time, file whose sha256 matches); T5.2: each venue message is an item with its kind
+    and date, and items are in date order."""
+    d = chosen_dir(ctx, "evidence")
+    if d is None:
+        return ["evidence: venues.yaml names no chosen venue, so there is no evidence index (T5.1)"]
+    W = f"{ctx.rel(d)}/index.yaml"
+    if not (d / "index.yaml").is_file():
+        return [f"evidence: {W} missing (T5.1)"]
+    doc, errs = load_yaml(d / "index.yaml")
+    if errs:
+        return errs
+    items = doc.get("items") if isinstance(doc, dict) else None
+    if not isinstance(items, list):
+        return [f"evidence: {W} items must be a list (T5.1)"]
+    domains = _venue_domains(ctx, d.name)
+    if domains is None:
+        errs.append(
+            f"evidence: venues.yaml gives no domains for the chosen venue {d.name}, so no "
+            "capture's host can be checked (T5.1)"
+        )
+        domains = []
+    kinds: set[str] = set()
+    last: dt.date | None = None
+    for i, it in enumerate(items):
+        where = f"evidence: {W} items[{i}]"
+        if not isinstance(it, dict):
+            errs.append(f"{where} is not a mapping (T5.1)")
+            continue
+        kind = it.get("kind")
+        if kind not in EVIDENCE_KINDS:
+            errs.append(f"{where} kind {kind!r} is not one of {', '.join(EVIDENCE_KINDS)} (T5.2)")
+            continue
+        kinds.add(kind)
+        where = f"{where} ({kind})"
+        if kind in CAPTURED_KINDS:
+            cap = {**it, "url": it.get("source_url")}
+            errs += [f"{e} (T5.1)" for e in check_capture(ctx, cap, where, domains)]
+        else:
+            if kind in MESSAGE_KINDS and parse_date(it.get("date")) is None:
+                errs.append(f"{where} needs its date (T5.2)")
+            rel = it.get("file")
+            path = ctx.pr_dir / rel if isinstance(rel, str) and rel else None
+            if path is None or not path.is_file() or not path.resolve().is_relative_to(ctx.pr_dir):
+                errs.append(f"{where}: file {rel!r} not found under {ctx.rel(ctx.pr_dir)} (T5.2)")
+            elif hashlib.sha256(path.read_bytes()).hexdigest() != str(it.get("sha256", "")).lower():
+                errs.append(f"{where}: sha256 of {rel} does not match (T5.2)")
+        when = _item_date(it)
+        if when is not None:
+            if last is not None and when < last:
+                errs.append(
+                    f"{where} dated {when} comes after an item dated {last}: items must be in date order (T5.2)"
+                )
+            last = max(last, when) if last else when
+    for kind in CAPTURED_KINDS:
+        if kind not in kinds:
+            errs.append(f"evidence: {W} holds no {kind} item (T5.1)")
+    return errs
+
+
+def evidence_present(ctx: Ctx) -> bool:
+    d = chosen_dir(ctx, "evidence")
+    return d is not None and (d / "index.yaml").is_file()
+
+
 # ---------------------------------------------------------------- dispatch
 
 
@@ -892,6 +1426,8 @@ class Deliverable:
     name: str
     files: tuple[str, ...]  # PR-dir-relative files that make the deliverable present
     run: Callable[[Ctx], list[str]]
+    named_files: tuple[str, ...] = ()  # files required only when the deliverable is named
+    present: Callable[[Ctx], bool] | None = None  # for `all`, in place of `files`
 
 
 def deliverables() -> dict[str, Deliverable]:
@@ -899,8 +1435,12 @@ def deliverables() -> dict[str, Deliverable]:
         "lock": Deliverable("lock", (), check_lock),
         "venues": Deliverable("venues", ("venues.yaml",), check_venues),
         "review": Deliverable("review", ("review_report.yaml",), check_review),
+        "changes": Deliverable("changes", (), check_changes, ("change_list.yaml",)),
         "citations": Deliverable("citations", ("citations.yaml",), check_citations),
         "caltech": Deliverable("caltech", (), check_caltech),
+        "anon": Deliverable("anon", (), check_anon, present=anon_present),
+        "package": Deliverable("package", (), check_package, present=package_present),
+        "evidence": Deliverable("evidence", (), check_evidence, present=evidence_present),
     }
 
 
@@ -912,6 +1452,7 @@ def main(argv: list[str] | None = None, out: Callable[[str], None] = print) -> i
     ap.add_argument("--pr-dir", type=Path, help="peer-review directory")
     ap.add_argument("--approvals", type=Path, help="approvals.md of the workstream")
     ap.add_argument("--today", type=dt.date.fromisoformat, help="date the check runs as")
+    ap.add_argument("--pdf", type=Path, help="anon: the PDF to read (default: the package's)")
     args = ap.parse_args(argv)
 
     if args.root is None:
@@ -927,6 +1468,7 @@ def main(argv: list[str] | None = None, out: Callable[[str], None] = print) -> i
         pr_dir=(args.pr_dir or project / PR_REL).resolve(),
         approvals=(args.approvals or root / APPROVALS_REL).resolve(),
         today=args.today or dt.datetime.now(dt.timezone.utc).date(),
+        pdf=args.pdf.resolve() if args.pdf else None,
     )
 
     def run(d: Deliverable) -> list[str]:
@@ -940,11 +1482,14 @@ def main(argv: list[str] | None = None, out: Callable[[str], None] = print) -> i
     errs: list[str] = []
     if args.deliverable == "all":
         for d in table.values():
-            if all((ctx.pr_dir / f).exists() for f in d.files) or not d.files:
+            if d.present is not None:
+                if d.present(ctx):
+                    errs += run(d)
+            elif all((ctx.pr_dir / f).exists() for f in d.files) or not d.files:
                 errs += run(d)
     else:
         d = table[args.deliverable]
-        missing = [f for f in d.files if not (ctx.pr_dir / f).exists()]
+        missing = [f for f in (*d.files, *d.named_files) if not (ctx.pr_dir / f).exists()]
         errs = [f"{d.name}: {ctx.rel(ctx.pr_dir / f)} missing" for f in missing] or run(d)
     for e in errs:
         out(e)

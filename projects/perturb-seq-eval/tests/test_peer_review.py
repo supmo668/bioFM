@@ -7,14 +7,19 @@ Each test builds a small fixture repository in tmp_path (a git repo with the pro
 
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
+import html as _html
 import importlib.util
+import os
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+import requests
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -1825,3 +1830,1624 @@ def test_cr11_citations_tracked_paper_without_a_key_fails(repo):
     write_yaml(pr(repo) / "citations.yaml", d)
     code, lines = _caltech_lines(repo)
     assert code == 1 and any("key" in ln for ln in lines), lines
+
+
+# ---------------------------------------------------------------- phase 2 (CONA-183)
+# The CONA-168 Reviewer's below-threshold findings (comment of 2026-12-17 08:47), numbered as there,
+# the K1 record in venues.yaml and the TMLR venue addendum in review_report.yaml.
+
+
+# #1: T3.1's host match is on a dot boundary, so a host that only ends with a venue domain is foreign.
+def test_p2_capture_host_must_match_on_a_dot_boundary(repo):
+    d = venues_doc(repo)
+    d["shortlist"][3]["proof"]["editorial_board"]["url"] = "https://evilv3.example.org/x"
+    code, lines = run_venues(repo, d)
+    assert code == 1 and any("evilv3.example.org" in ln for ln in lines), lines
+
+
+# #2: T6.1 row 6 needs its date and its card id.
+def _row6(repo: Path, row: str) -> None:
+    f = repo / APPROVALS_REL
+    kept = [ln for ln in f.read_text().splitlines() if not ln.startswith("| 6 |")]
+    f.write_text("\n".join([*kept, row]) + "\n")
+
+
+@pytest.mark.parametrize(
+    "row,needle",
+    [
+        (
+            (
+                "| 6 |  | Q1: the Caltech paper is left out | principal | Human | session: paperclip "
+                "interaction eebb5707-133c-41a6-b340-e9f9fab9f8e4 on CONA-146 |  |"
+            ),
+            "no date",
+        ),
+        (
+            (
+                '| 6 | 2026-12-15 | Q1: the Caltech paper is left out | principal | Human | quote: "Leave '
+                'it out for now" |  |'
+            ),
+            "card id",
+        ),
+    ],
+)
+def test_p2_caltech_row_6_needs_its_date_and_card_id(repo, row, needle):
+    _row6(repo, row)
+    code, lines = run(repo, "caltech")
+    assert code == 1 and any(needle in ln for ln in lines), lines
+
+
+# #3: citations.py's HTTP helper and the OpenCitations and DataCite parsers, tested directly.
+class _Resp:
+    def __init__(self, status: int, body=None):
+        self.status_code, self._body = status, body
+
+    def json(self):
+        return self._body
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise requests.HTTPError(str(self.status_code))
+
+
+class _Session:
+    def __init__(self, resp: _Resp):
+        self.resp, self.urls = resp, []
+
+    def get(self, url, timeout):
+        self.urls.append(url)
+        return self.resp
+
+
+def test_p2_get_404_is_unknown_429_and_5xx_retry_and_other_errors_raise():
+    assert citations._get(_Session(_Resp(404)), "https://api.example.org/x") is None
+    for status in (429, 500, 503):
+        with pytest.raises(citations.Retryable):
+            citations._get(_Session(_Resp(status)), "https://api.example.org/x")
+    with pytest.raises(requests.HTTPError):
+        citations._get(_Session(_Resp(403)), "https://api.example.org/x")
+    assert citations._get(_Session(_Resp(200, {"a": 1})), "https://api.example.org/x") == {"a": 1}
+
+
+def test_p2_opencitations_parser_takes_the_citing_doi_else_the_first_id_else_the_oci():
+    body = [
+        {"citing": "omid:br/1 doi:10.1/a pmid:9", "oci": "o1"},
+        {"citing": "omid:br/2", "oci": "o2"},
+        {"citing": "", "oci": "o3"},
+    ]
+    s = _Session(_Resp(200, body))
+    n, url, citing = citations.opencitations("10.5281/zenodo.1", s)
+    assert (n, citing) == (3, ["10.1/a", "omid:br/2", "o3"])
+    assert url == s.urls[0] and url.startswith("https://api.opencitations.net/")
+    assert citations.opencitations("10.5281/zenodo.1", _Session(_Resp(404))) is None
+
+
+def test_p2_datacite_parser_reads_the_count_and_the_citing_ids():
+    rel = {"citations": {"data": [{"id": "10.1/a"}, {"id": "10.1/b"}]}}
+    body = {"data": {"attributes": {"citationCount": 5}, "relationships": rel}}
+    n, url, citing = citations.datacite("10.5281/zenodo.1", _Session(_Resp(200, body)))
+    assert (n, citing) == (5, ["10.1/a", "10.1/b"])  # the count, not len(citing)
+    assert url.startswith("https://api.datacite.org/")
+    bare = {"data": {"attributes": {"citationCount": None}}}
+    assert citations.datacite("10.5281/zenodo.1", _Session(_Resp(200, bare)))[::2] == (0, [])
+    assert citations.datacite("10.5281/zenodo.1", _Session(_Resp(404))) is None
+
+
+# #4: T3.1 asks that at least five venues count; a sixth that does not count is not a failure,
+# but the chosen venue must count, and T3.5 and T3.6 still fail beside five counting venues.
+def test_p2_t31_a_sixth_venue_that_does_not_count_passes(repo):
+    d = venues_doc(repo, n=6)
+    d["shortlist"][5]["fee"] = ""
+    code, lines = run_venues(repo, d)
+    assert code == 0, lines
+
+
+def test_p2_t31_the_chosen_venue_must_count(repo):
+    d = venues_doc(repo, n=6, chosen={"slug": "v5", "approvals_row": 14, "date": "2026-12-20"})
+    d["shortlist"][5]["fee"] = ""
+    code, lines = run_venues(repo, d)
+    assert code == 1 and any("v5" in ln and "fee" in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"prior_publication": "forbids"},
+        {"blind": "double", "anonymised_copy_with_public_version": "forbids"},
+        {"prior_publication_source": "http://v5.example.org/policy"},
+        {"prior_publication_source": "not read"},
+        {"predatory_signals": ["guaranteed acceptance"]},
+    ],
+)
+def test_p2_t35_t36_still_fail_beside_five_counting_venues(repo, over):
+    d = venues_doc(repo, n=6)
+    d["shortlist"][5].update(over)
+    code, lines = run_venues(repo, d)
+    assert code == 1 and any("v5" in ln for ln in lines), lines
+
+
+# #5: CR4's default clock, CR5's K2 stopped on a blocking finding, and a stopped archive_timing.
+def test_p2_cr4_without_today_the_delivery_month_is_the_utc_month_now(repo):
+    today = dt.datetime.now(dt.timezone.utc).date()
+    current = today.strftime("%Y-%m")
+    if current < "2026-12":
+        pytest.skip("the log starts in 2026-12")
+    months, m = [], "2026-12"
+    while m <= current:
+        months.append(m)
+        m = check._month_add(m, 1)
+    entries = [entry(m, f"{check.month_last_day(m)}T23:00:00Z") for m in months[:-1]]
+    entries.append(entry(current, f"{today}T00:00:00Z", partial=True))
+    write_yaml(pr(repo) / "citations.yaml", citations_doc(entries))
+    lines: list[str] = []
+    assert check.main(["citations", "--root", str(repo)], out=lines.append) == 0, lines
+    nxt = check.month_last_day(current) + dt.timedelta(days=1)
+    assert run(repo, "citations", today=str(nxt))[0] == 1  # a month later, the partial is stale
+
+
+def test_p2_cr5_a_valid_k2_stopped_stands_in_for_a_blocking_findings_acceptance(repo):
+    d = report()
+    d["findings"][0].update(
+        severity="blocking",
+        status="not_changed",
+        reason="r",
+        stopped={"card": "K2", "raised": "2027-01-01", "since": "2027-01-15"},
+    )
+    code, lines = run_review(repo, d)
+    assert code == 0, lines
+
+
+@pytest.mark.parametrize(
+    "stopped,ok",
+    [
+        ({"card": "K1", "raised": "2026-12-17", "since": "2026-12-31"}, True),
+        ({"card": "K1", "raised": "2026-12-17", "since": "2026-12-30"}, False),
+        ({"card": "K2", "raised": "2026-12-17", "since": "2026-12-31"}, False),
+    ],
+)
+def test_p2_archive_timing_stopped_follows_t01_on_k1(repo, stopped, ok):
+    d = venues_doc(repo, chosen={"slug": "v1", "approvals_row": 14, "date": "2026-12-20"})
+    d["shortlist"][1].update(blind="double", anonymised_copy_with_public_version="allows")
+    d["archive_timing"] = {"stopped": stopped}
+    code, lines = run_venues(repo, d)
+    assert (code == 0) is ok, lines
+
+
+# #6: an entry for a month after the delivery month is named, and the range does not stretch to it.
+def test_p2_t82_an_entry_after_the_delivery_month_is_named(repo):
+    d = citations_doc(
+        [
+            entry("2026-12", "2026-12-17T10:00:00Z", partial=True),
+            entry("2027-02", "2027-02-28T10:00:00Z"),
+        ]
+    )
+    code, lines = run_cit(repo, d)
+    assert code == 1 and any("2027-02" in ln and "after the delivery month" in ln for ln in lines)
+    assert not any("no entry for 2027-01" in ln for ln in lines), lines
+
+
+# #7 (CR2): a date with no time reads the same quoted or unquoted.
+@pytest.mark.parametrize(
+    "made_at,ok",
+    [
+        ("2026-12-31", True),
+        (dt.date(2026, 12, 31), True),
+        ("2026-12-30", False),
+        (dt.date(2026, 12, 30), False),
+    ],
+)
+def test_p2_cr2_a_date_made_at_reads_the_same_quoted_or_unquoted(repo, made_at, ok):
+    d = citations_doc(
+        [entry("2026-12", made_at), entry("2027-01", "2027-01-05T00:00:00Z", partial=True)]
+    )
+    code, lines = run_cit(repo, d, today="2027-01-05")
+    assert (code == 0) is ok, lines
+
+
+# The Markdown pages name the K1 record and the venue addendum.
+def test_p2_render_venues_names_the_chosen_venue_and_the_archive_timing(repo):
+    d = venues_doc(
+        repo,
+        chosen={"slug": "v1", "approvals_row": 14, "date": "2026-12-20"},
+        archive_timing="after",
+    )
+    md = render.render_venues(d)
+    assert "Chosen: Venue v1 (`v1`), approvals row 14, 2026-12-20." in md
+    assert "Archive timing: after." in md
+    stopped = {"stopped": {"card": "K1", "raised": "2026-12-17", "since": "2026-12-31"}}
+    md = render.render_venues(venues_doc(repo, chosen=stopped))
+    assert "Chosen: stopped (K1 raised 2026-12-17, no answer since 2026-12-31)." in md
+
+
+def test_p2_render_review_lists_the_venue_addendum():
+    d = report()
+    d["findings"][0]["venue_criteria"] = ["EC1"]
+    d["venue_addendum"] = {
+        "venue": "tmlr",
+        "criteria": [
+            {"id": "EC1", "kind": "criterion", "wording": "Claims supported?", "findings": ["F01"]},
+            {"id": "SR3", "kind": "submission_rule", "wording": "CC BY 4.0", "none_found": True,
+             "note": "already CC BY"},
+        ],
+    }  # fmt: skip
+    md = render.render_review(d)
+    assert "## Venue addendum: tmlr" in md
+    assert "| EC1 | criterion | Claims supported? | F01 |" in md
+    assert "| SR3 | submission_rule | CC BY 4.0 | none found: already CC BY |" in md
+
+
+# The committed deliverables: the pages match their data, the checks pass on them, and every capture
+# the K1 record and the addendum cite matches its file and quotes it word for word (CONA-168 #13).
+REAL_ROOT = ROOT.parents[1]
+REAL_PR = ROOT / "paper" / "peer_review"
+
+
+def _real_ctx():
+    return check.Ctx(
+        root=REAL_ROOT,
+        project=ROOT,
+        pr_dir=REAL_PR.resolve(),
+        approvals=(REAL_ROOT / APPROVALS_REL).resolve(),
+        today=dt.date(2026, 12, 17),
+    )
+
+
+def _page_text(path: Path) -> str:
+    raw = path.read_text(encoding="utf-8", errors="replace")
+    raw = re.sub(r"(?s)<(script|style).*?</\1>", " ", raw)
+    text = _html.unescape(re.sub(r"<[^>]+>", " ", raw)).replace("’", "'")
+    return re.sub(r"\s+([?.,;:])", r"\1", re.sub(r"\s+", " ", text))
+
+
+@pytest.mark.parametrize("what", ["venues", "review"])
+def test_p2_committed_pages_match_their_data(what):
+    src, dst, fn = render.RENDERERS[what]
+    assert (REAL_PR / dst).read_text() == fn(yaml.safe_load((REAL_PR / src).read_text()))
+
+
+@pytest.mark.parametrize("deliverable", ["venues", "review", "caltech"])
+def test_p2_committed_deliverables_pass_their_checks(deliverable):
+    lines: list[str] = []
+    code = check.main([deliverable, "--root", str(REAL_ROOT)], out=lines.append)
+    assert code == 0, lines
+
+
+def test_p3_committed_change_list_passes_its_check():
+    """The committed change list and review report pass `changes` (T2.1, T2.3) on the real repo."""
+    if subprocess.run(
+        ["git", "-C", str(REAL_ROOT), "rev-parse", "--verify", "-q", "v0.6.3^{commit}"],
+        capture_output=True,
+        check=False,
+    ).returncode:
+        pytest.skip("no v0.6.3 tag in this clone")
+    lines: list[str] = []
+    code = check.main(["changes", "--root", str(REAL_ROOT)], out=lines.append)
+    assert code == 0, lines
+
+
+def test_p2_k1_is_recorded_for_tmlr_with_field_captures():
+    doc = yaml.safe_load((REAL_PR / "venues.yaml").read_text())
+    assert doc["chosen"]["slug"] == "tmlr" and doc["chosen"]["approvals_row"] == 14
+    assert doc["archive_timing"] == "after"
+    tmlr = next(v for v in doc["shortlist"] if v["slug"] == "tmlr")
+    caps = tmlr["field_captures"]
+    assert {f for c in caps for f in c["fields"]} == {"fee", "indexing"}
+    for c in caps:
+        assert check.check_capture(_real_ctx(), c, "tmlr field capture", tmlr["domains"]) == []
+
+
+def test_p2_venue_addendum_quotes_its_captures_and_names_real_findings():
+    doc = yaml.safe_load((REAL_PR / "review_report.yaml").read_text())
+    venues = yaml.safe_load((REAL_PR / "venues.yaml").read_text())
+    add = doc["venue_addendum"]
+    assert add["venue"] == venues["chosen"]["slug"]
+    domains = next(v for v in venues["shortlist"] if v["slug"] == add["venue"])["domains"]
+    ids = {f["id"]: f for f in doc["findings"]}
+    for c in add["criteria"]:
+        assert check.check_capture(_real_ctx(), c["source"], c["id"], domains) == []
+        wording = re.sub(r"\s+", " ", c["wording"]).strip()
+        assert wording in _page_text(REAL_PR / c["source"]["file"]), c["id"]
+        assert (c.get("none_found") is True) != bool(c.get("findings")), c["id"]
+        if c.get("none_found"):
+            assert c.get("note"), c["id"]
+        for fid in c.get("findings") or []:
+            assert fid in ids, (c["id"], fid)
+    for f in ids.values():  # a finding the addendum added points back at its criterion
+        for crit in f.get("venue_criteria") or []:
+            assert f["id"] in next(c for c in add["criteria"] if c["id"] == crit)["findings"]
+
+
+def _capture_records(node):
+    """Every capture record ({url, file, sha256, ...}) anywhere in a YAML document."""
+    if isinstance(node, dict):
+        if {"url", "file", "sha256"} <= node.keys():
+            yield node
+        for v in node.values():
+            yield from _capture_records(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from _capture_records(v)
+
+
+def test_p2_every_tmlr_capture_is_recorded_and_its_quotes_are_in_it():
+    """QG Q2: a committed capture has a record (url, time, sha256), and the addendum's
+    other captures hold the sentences their `quoted_by` entries quote."""
+    docs = [
+        yaml.safe_load((REAL_PR / f).read_text()) for f in ("venues.yaml", "review_report.yaml")
+    ]
+    recorded = {c["file"] for d in docs for c in _capture_records(d)}
+    # index.yaml is the evidence index (C5, 4.3), not a capture; the captures it lists are the ones
+    # venues.yaml and review_report.yaml record.
+    on_disk = {
+        f"evidence/tmlr/{p.name}"
+        for p in (REAL_PR / "evidence" / "tmlr").iterdir()
+        if p.name != "index.yaml"
+    }
+    assert on_disk <= recorded, sorted(on_disk - recorded)
+    add = docs[1]["venue_addendum"]
+    domains = next(v for v in docs[0]["shortlist"] if v["slug"] == add["venue"])["domains"]
+    for cap in add["captures"]:
+        assert check.check_capture(_real_ctx(), cap, cap["file"], domains) == []
+        page = _page_text(REAL_PR / cap["file"])
+        for q in cap["quotes"]:
+            assert re.sub(r"\s+", " ", q).strip() in page, q
+
+
+# ---------------------------------------------------------------- 3.1 change list (T2.1 to T2.3)
+
+
+def commit_files(repo: Path, files: dict[str, str], msg: str = "edit") -> str:
+    """Write project-relative files in the fixture repo and commit them; return the full sha."""
+    for rel, text in files.items():
+        f = repo / PROJ / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", msg)
+    return _git(repo, "rev-parse", "HEAD").strip()
+
+
+def change(i: int, finding_id: str, sha: str, files: list[str], **over) -> dict:
+    c = {
+        "id": f"CH{i:02d}",
+        "finding": finding_id,
+        "location": "sec. 4.2, para 3",
+        "files": files,
+        "commit": sha,
+    }
+    c.update(over)
+    return c
+
+
+def change_doc(*changes: dict) -> dict:
+    return {"base": "v0.6.3", "changes": list(changes)}
+
+
+def run_changes(repo: Path, rep: dict, changes: dict | None) -> tuple[int, list[str]]:
+    write_yaml(pr(repo) / "review_report.yaml", rep)
+    if changes is not None:
+        write_yaml(pr(repo) / "change_list.yaml", changes)
+    return run(repo, "changes")
+
+
+def test_t21_an_open_major_or_blocking_finding_fails(repo):
+    for severity in ("major", "blocking"):
+        rep = report()
+        rep["findings"][1].update(severity=severity)
+        code, lines = run_changes(repo, rep, change_doc())
+        assert code == 1 and any("F02" in ln and "T2.1" in ln for ln in lines), lines
+
+
+def test_t21_an_open_minor_finding_and_closed_major_findings_pass(repo):
+    sha = commit_files(repo, {"paper/paper.tex": "fixed\n"})
+    rep = report()
+    rep["findings"][0].update(severity="major", status="fixed", change_ids=["CH01"])
+    rep["findings"][1].update(severity="major", status="not_changed", reason="already said")
+    rep["findings"][2].update(severity="major", status="out_of_scope", ticket="CONA-172")
+    code, lines = run_changes(repo, rep, change_doc(change(1, "F01", sha, ["paper/paper.tex"])))
+    assert code == 0, lines
+
+
+def test_t21_a_fixed_finding_with_no_change_fails(repo):
+    rep = report()
+    rep["findings"][0].update(severity="major", status="fixed")
+    write_yaml(pr(repo) / "change_list.yaml", change_doc())
+    write_yaml(pr(repo) / "review_report.yaml", rep)
+    code, lines = run(repo, "all")
+    assert code == 1 and any("F01" in ln and "change" in ln for ln in lines), lines
+
+
+def test_t21_is_not_checked_by_all_while_no_change_list_exists(repo):
+    """CR16: T2.1 binds once `change_list.yaml` exists; before that `all` does not check it."""
+    rep = report()
+    rep["findings"][1].update(severity="major", status="open")
+    write_yaml(pr(repo) / "review_report.yaml", rep)
+    code, lines = run(repo, "all")
+    assert (code, lines) == (0, []), lines
+    # the same report fails `all` on T2.1 once the change list exists
+    write_yaml(pr(repo) / "change_list.yaml", change_doc())
+    code, lines = run(repo, "all")
+    assert code == 1, lines
+    assert any("F02" in ln and "open" in ln and "T2.1" in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize("text", ["base: [\n", yaml.safe_dump([1, 2])])
+def test_t21_is_not_reported_while_the_change_list_does_not_load(repo, text):
+    """CR16: a change list that does not load, or is not a mapping, fails on that error and T2.1
+    is not reported until it is fixed."""
+    rep = report()
+    rep["findings"][1].update(severity="major", status="open")
+    write_yaml(pr(repo) / "review_report.yaml", rep)
+    (pr(repo) / "change_list.yaml").write_text(text)
+    for deliverable in ("all", "changes"):
+        code, lines = run(repo, deliverable)
+        assert code == 1 and any("change_list.yaml" in ln for ln in lines), lines
+        assert not any("T2.1" in ln for ln in lines), lines
+    write_yaml(pr(repo) / "change_list.yaml", change_doc())
+    code, lines = run(repo, "changes")
+    assert code == 1 and any("F02" in ln and "T2.1" in ln for ln in lines), lines
+
+
+def test_changes_named_without_a_change_list_fails(repo):
+    write_yaml(pr(repo) / "review_report.yaml", report())
+    code, lines = run(repo, "changes")
+    assert code == 1 and any("change_list.yaml missing" in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [
+        "paper/paper.tex",
+        "paper/sections/intro.tex",
+        "paper/references.bib",
+        "paper/figures/fig1.pdf",
+        "paper/tables/t1.tex",
+        "tests/test_fill_v060_numbers.py",
+        "tests/test_fill_v060_exploratory.py",
+    ],
+)
+def test_t23_an_unlisted_manuscript_commit_fails(repo, rel):
+    text = (
+        "def test_a():\n    assert 1\n    assert 2\n    assert 3\n"
+        if rel.endswith(".py")
+        else "x\n"
+    )
+    sha = commit_files(repo, {rel: text})
+    code, lines = run_changes(repo, report(), change_doc())
+    assert code == 1 and any(sha[:8] in ln and "T2.3" in ln for ln in lines), lines
+    # `all` runs the commit rule even with no change list at all
+    (pr(repo) / "change_list.yaml").unlink()
+    code, lines = run(repo, "all")
+    assert code == 1 and any(sha[:8] in ln and "T2.3" in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [
+        "paper/peer_review/notes.md",
+        "paper/SUBMISSION.md",
+        "paper/README.md",
+        "paper/arxiv.toml",
+        "paper/data/table.csv",
+    ],
+)
+def test_t23_a_commit_outside_the_manuscript_source_needs_no_change(repo, rel):
+    commit_files(repo, {rel: "outside the rule\n"})
+    code, lines = run_changes(repo, report(), change_doc())
+    assert code == 0, lines
+
+
+def test_t23_a_listed_commit_touching_an_unnamed_file_fails(repo):
+    sha = commit_files(repo, {"paper/paper.tex": "a\n", "paper/references.bib": "b\n"})
+    rep = report()
+    rep["findings"][0].update(status="fixed", change_ids=["CH01"])
+    code, lines = run_changes(repo, rep, change_doc(change(1, "F01", sha, ["paper/paper.tex"])))
+    assert code == 1 and any("references.bib" in ln and "T2.3" in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [
+        "paper/peer_review/notes.md",
+        "paper/SUBMISSION.md",
+        "paper/README.md",
+        "paper/arxiv.toml",
+        "paper/data/table.csv",
+    ],
+)
+def test_t23_a_listed_commit_may_also_touch_a_path_outside_the_rule(repo, rel):
+    """CR15: "touches only the files its entry names" counts manuscript-source paths only."""
+    sha = commit_files(repo, {"paper/paper.tex": "a\n", rel: "outside the rule\n"})
+    rep = report()
+    rep["findings"][0].update(status="fixed", change_ids=["CH01"])
+    code, lines = run_changes(repo, rep, change_doc(change(1, "F01", sha, ["paper/paper.tex"])))
+    assert code == 0, lines
+
+
+def test_t23_a_listed_commit_may_also_touch_a_path_outside_the_project(repo):
+    """CR15: a repo path outside the module (it keeps its repo-relative name) is outside the rule."""
+    outside = repo / "workstreams" / "x.md"
+    outside.parent.mkdir(parents=True, exist_ok=True)
+    outside.write_text("notes\n")
+    sha = commit_files(repo, {"paper/paper.tex": "a\n"})
+    assert "workstreams/x.md" in _git(repo, "show", "--name-only", "--format=", sha)
+    rep = report()
+    rep["findings"][0].update(status="fixed", change_ids=["CH01"])
+    code, lines = run_changes(repo, rep, change_doc(change(1, "F01", sha, ["paper/paper.tex"])))
+    assert code == 0, lines
+    assert not any("workstreams/" in ln for ln in lines), lines
+
+
+def test_t23_a_listed_commit_with_an_unnamed_reproduction_test_still_fails(repo):
+    sha = commit_files(
+        repo,
+        {
+            "paper/paper.tex": "a\n",
+            "tests/test_fill_v060_numbers.py": "def test_a():\n    assert 1\n    assert 2\n    assert 3\n",
+        },
+    )
+    rep = report()
+    rep["findings"][0].update(status="fixed", change_ids=["CH01"])
+    code, lines = run_changes(repo, rep, change_doc(change(1, "F01", sha, ["paper/paper.tex"])))
+    assert code == 1, lines
+    assert any("test_fill_v060_numbers.py" in ln and "T2.3" in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize("name", ["résumé.tex", 'a"b.tex', "tab\tname.tex"])
+def test_t23_an_unnamed_manuscript_file_with_a_quoted_name_still_fails(repo, name):
+    """git quotes such a path in its default output; the checker must still see it as source."""
+    rel = f"paper/sections/{name}"
+    sha = commit_files(repo, {"paper/paper.tex": "a\n", rel: "b\n"})
+    rep = report()
+    rep["findings"][0].update(status="fixed", change_ids=["CH01"])
+    code, lines = run_changes(repo, rep, change_doc(change(1, "F01", sha, ["paper/paper.tex"])))
+    assert code == 1, lines
+    assert any(rel in ln and "T2.3" in ln for ln in lines), lines
+    # and unlisted, the same commit is reported as touching the manuscript source
+    code, lines = run_changes(repo, report(), change_doc())
+    assert code == 1 and any(rel in ln and "no change lists it" in ln for ln in lines), lines
+
+
+def test_t23_an_unnamed_manuscript_file_whose_name_is_not_utf8_still_fails(repo):
+    """With -z git prints a name's raw bytes; one that is not UTF-8 is reported, not a crash."""
+    raw = os.fsencode(repo / PROJ / "paper/sections") + b"/r\xe9.tex"
+    with open(raw, "wb") as fh:
+        fh.write(b"b\n")
+    sha = commit_files(repo, {"paper/paper.tex": "a\n"})
+    rep = report()
+    rep["findings"][0].update(status="fixed", change_ids=["CH01"])
+    code, lines = run_changes(repo, rep, change_doc(change(1, "F01", sha, ["paper/paper.tex"])))
+    assert code == 1, lines
+    assert not any("malformed input" in ln for ln in lines), lines
+    assert any("paper/sections/r\\xe9.tex" in ln and "T2.3" in ln for ln in lines), lines
+
+
+def test_t23_a_generated_file_in_a_listed_commit_is_left_to_the_lock_check(repo):
+    """T2.3: the generated files are covered by the lock check (T2.4), not by the commit rule."""
+    gen = "paper/sections/generated_numbers.tex"
+    sha = commit_files(repo, {"paper/paper.tex": "a\n", gen: "changed\n"})
+    rep = report()
+    rep["findings"][0].update(status="fixed", change_ids=["CH01"])
+    code, lines = run_changes(repo, rep, change_doc(change(1, "F01", sha, ["paper/paper.tex"])))
+    assert code == 0, lines
+    code, lines = run(repo, "lock")
+    assert code == 1 and any(gen in ln and "locked path" in ln for ln in lines), lines
+
+
+def test_t23_a_listed_commit_with_an_unnamed_manuscript_file_still_fails_beside_outside_paths(
+    repo,
+):
+    sha = commit_files(
+        repo,
+        {
+            "paper/paper.tex": "a\n",
+            "paper/SUBMISSION.md": "outside\n",
+            "paper/sections/intro.tex": "b\n",
+        },
+    )
+    rep = report()
+    rep["findings"][0].update(status="fixed", change_ids=["CH01"])
+    code, lines = run_changes(repo, rep, change_doc(change(1, "F01", sha, ["paper/paper.tex"])))
+    assert code == 1, lines
+    assert any("paper/sections/intro.tex" in ln and "T2.3" in ln for ln in lines), lines
+    assert not any("SUBMISSION.md" in ln for ln in lines), lines
+
+
+def test_t23_two_entries_of_one_finding_may_share_a_commit(repo):
+    sha = commit_files(repo, {"paper/paper.tex": "a\n", "paper/references.bib": "b\n"})
+    rep = report()
+    rep["findings"][0].update(status="fixed", change_ids=["CH01", "CH02"])
+    doc = change_doc(
+        change(1, "F01", sha[:10], ["paper/paper.tex"]),
+        change(2, "F01", sha, ["paper/references.bib"]),
+    )
+    code, lines = run_changes(repo, rep, doc)
+    assert code == 0, lines
+
+
+def test_t23_one_commit_for_two_findings_fails(repo):
+    sha = commit_files(repo, {"paper/paper.tex": "a\n", "paper/references.bib": "b\n"})
+    rep = report()
+    rep["findings"][0].update(status="fixed", change_ids=["CH01"])
+    rep["findings"][1].update(status="fixed", change_ids=["CH02"])
+    doc = change_doc(
+        change(1, "F01", sha, ["paper/paper.tex"]),
+        change(2, "F02", sha, ["paper/references.bib"]),
+    )
+    code, lines = run_changes(repo, rep, doc)
+    assert code == 1 and any("one finding" in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize("missing", ["location", "finding", "files", "commit"])
+def test_t23_a_change_names_location_finding_files_and_commit(repo, missing):
+    sha = commit_files(repo, {"paper/paper.tex": "a\n"})
+    c = change(1, "F01", sha, ["paper/paper.tex"])
+    c.pop(missing)
+    rep = report()
+    rep["findings"][0].update(status="fixed", change_ids=["CH01"])
+    code, lines = run_changes(repo, rep, change_doc(c))
+    assert code == 1 and any("CH01" in ln and missing in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize("commit", ["0123456789abcdef0123456789abcdef01234567", "BASE"])
+def test_t23_a_change_commit_must_be_in_the_range(repo, commit):
+    if commit == "BASE":
+        commit = _git(repo, "rev-parse", "v0.6.3^{commit}").strip()
+    rep = report()
+    rep["findings"][0].update(status="fixed", change_ids=["CH01"])
+    code, lines = run_changes(repo, rep, change_doc(change(1, "F01", commit, ["paper/paper.tex"])))
+    assert code == 1 and any("CH01" in ln and "v0.6.3..HEAD" in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize("ref", ["HEAD", "SHORT6"])
+def test_t23_a_change_commit_must_be_a_sha_not_a_ref(repo, ref):
+    """A ref name or a too-short sha resolves to a commit in range, but does not pin one."""
+    sha = commit_files(repo, {"paper/paper.tex": "a\n"})
+    commit = sha[:6] if ref == "SHORT6" else ref
+    rep = report()
+    rep["findings"][0].update(status="fixed", change_ids=["CH01"])
+    code, lines = run_changes(repo, rep, change_doc(change(1, "F01", commit, ["paper/paper.tex"])))
+    assert code == 1 and any("CH01" in ln and "v0.6.3..HEAD" in ln for ln in lines), lines
+
+
+def test_t23_repo_relative_file_names_are_accepted(repo):
+    sha = commit_files(repo, {"paper/paper.tex": "a\n"})
+    rep = report()
+    rep["findings"][0].update(status="fixed", change_ids=["CH01"])
+    doc = change_doc(change(1, "F01", sha, [f"{PROJ}/paper/paper.tex"]))
+    code, lines = run_changes(repo, rep, doc)
+    assert code == 0, lines
+
+
+def test_t22_a_listed_reproduction_test_change_that_loses_an_assert_fails(repo):
+    sha = commit_files(repo, {"tests/test_fill_v060_numbers.py": "def test_a():\n    assert 1\n"})
+    rep = report()
+    rep["findings"][0].update(status="fixed", change_ids=["CH01"])
+    write_yaml(
+        pr(repo) / "change_list.yaml",
+        change_doc(change(1, "F01", sha, ["tests/test_fill_v060_numbers.py"])),
+    )
+    write_yaml(pr(repo) / "review_report.yaml", rep)
+    code, lines = run(repo, "all")
+    assert code == 1 and any("test_a has 1 asserts" in ln for ln in lines), lines
+
+
+def test_t23_the_real_range_passes():
+    """The real `v0.6.3..HEAD`: its three post-archive SUBMISSION.md commits need no change, and
+    every manuscript commit is listed in the committed change list."""
+    if subprocess.run(
+        ["git", "-C", str(REAL_ROOT), "rev-parse", "--verify", "-q", "v0.6.3^{commit}"],
+        capture_output=True,
+        check=False,
+    ).returncode:
+        pytest.skip("no v0.6.3 tag in this clone")
+    ctx = _real_ctx()
+    cl = REAL_PR / "change_list.yaml"
+    changes = (yaml.safe_load(cl.read_text()) or {}).get("changes", []) if cl.is_file() else []
+    assert check.check_commits(ctx, changes) == []
+    for sha in ("e680e642", "f7175101", "80f2944f"):
+        assert _git(REAL_ROOT, "merge-base", "--is-ancestor", "v0.6.3", sha) == ""
+
+
+# ---------------------------------------------------------------- 4 (CONA-192 carry): T2.3 sees merges
+
+
+def _merge(repo: Path, side: dict[str, str], ours: dict[str, str], resolved: dict[str, str] | None):
+    """Branch from HEAD, commit `side` there and `ours` on the trunk, then merge the side branch.
+    With `resolved`, the merge stops (a conflict, or --no-commit) and those files are its content.
+    Returns (side sha, ours sha, merge sha)."""
+    trunk = _git(repo, "rev-parse", "--abbrev-ref", "HEAD").strip()
+    _git(repo, "checkout", "-q", "-b", "side")
+    side_sha = commit_files(repo, side, "side")
+    _git(repo, "checkout", "-q", trunk)
+    ours_sha = commit_files(repo, ours, "ours")
+    if resolved is None:
+        _git(repo, "merge", "-q", "--no-edit", "side")
+    else:
+        subprocess.run(
+            ["git", "-C", str(repo), "merge", "-q", "--no-commit", "side"],
+            capture_output=True,
+            check=False,
+        )
+        commit_files(repo, resolved, "merge side")
+    merge_sha = _git(repo, "rev-parse", "HEAD").strip()
+    assert len(_git(repo, "rev-list", "--parents", "-n", "1", merge_sha).split()) == 3
+    return side_sha, ours_sha, merge_sha
+
+
+TEX = "".join(f"line {i}\n" for i in range(1, 9))
+
+
+def _listed(*pairs: tuple[str, str]) -> tuple[dict, dict]:
+    """A report with F01.. fixed, and a change per (finding id, sha) naming paper/paper.tex."""
+    rep = report()
+    changes = []
+    for i, (fid, sha) in enumerate(pairs, start=1):
+        f = next(f for f in rep["findings"] if f["id"] == fid)
+        f.update(status="fixed", change_ids=[*f.get("change_ids", []), f"CH{i:02d}"])
+        changes.append(change(i, fid, sha, ["paper/paper.tex"]))
+    return rep, change_doc(*changes)
+
+
+def test_t23_a_merge_whose_resolution_edits_the_manuscript_and_is_unlisted_fails(repo):
+    """CONA-192 carry: a conflict resolution that edits paper/*.tex inside a merge is seen."""
+    commit_files(repo, {"paper/paper.tex": TEX})
+    base_sha = _git(repo, "rev-parse", "HEAD").strip()
+    side, ours, merge = _merge(
+        repo,
+        {"paper/paper.tex": TEX.replace("line 1", "side 1")},
+        {"paper/paper.tex": TEX.replace("line 1", "ours 1")},
+        {"paper/paper.tex": TEX.replace("line 1", "resolved anew 1")},
+    )
+    rep, doc = _listed(("F01", base_sha), ("F02", side), ("F03", ours))
+    code, lines = run_changes(repo, rep, doc)
+    assert code == 1, lines
+    assert any(merge[:8] in ln and "paper/paper.tex" in ln and "T2.3" in ln for ln in lines), lines
+
+
+def test_t23_a_merge_resolution_edit_listed_in_a_change_passes(repo):
+    commit_files(repo, {"paper/paper.tex": TEX})
+    base_sha = _git(repo, "rev-parse", "HEAD").strip()
+    side, ours, merge = _merge(
+        repo,
+        {"paper/paper.tex": TEX.replace("line 1", "side 1")},
+        {"paper/paper.tex": TEX.replace("line 1", "ours 1")},
+        {"paper/paper.tex": TEX.replace("line 1", "resolved anew 1")},
+    )
+    rep, doc = _listed(("F01", base_sha), ("F02", side), ("F03", ours), ("F04", merge))
+    code, lines = run_changes(repo, rep, doc)
+    assert code == 0, lines
+
+
+def test_t23_an_evil_merge_that_adds_a_manuscript_line_is_seen(repo):
+    """A merge with no conflict whose result holds a line neither parent has is an edit too."""
+    commit_files(repo, {"paper/paper.tex": TEX})
+    base_sha = _git(repo, "rev-parse", "HEAD").strip()
+    side, ours, merge = _merge(
+        repo,
+        {"paper/paper.tex": TEX.replace("line 1", "side 1")},
+        {"paper/paper.tex": TEX.replace("line 8", "ours 8")},
+        {
+            "paper/paper.tex": TEX.replace("line 1", "side 1").replace("line 8", "ours 8")
+            + "extra\n"
+        },
+    )
+    rep, doc = _listed(("F01", base_sha), ("F02", side), ("F03", ours))
+    code, lines = run_changes(repo, rep, doc)
+    assert code == 1 and any(merge[:8] in ln and "T2.3" in ln for ln in lines), lines
+
+
+def test_t23_a_clean_merge_of_listed_commits_needs_no_change(repo):
+    """A merge whose result takes each hunk from one parent edits nothing itself."""
+    commit_files(repo, {"paper/paper.tex": TEX})
+    base_sha = _git(repo, "rev-parse", "HEAD").strip()
+    side, ours, merge = _merge(
+        repo,
+        {"paper/paper.tex": TEX.replace("line 1", "side 1")},
+        {"paper/paper.tex": TEX.replace("line 8", "ours 8")},
+        None,
+    )
+    rep, doc = _listed(("F01", base_sha), ("F02", side), ("F03", ours))
+    code, lines = run_changes(repo, rep, doc)
+    assert code == 0, lines
+    assert not any(merge[:8] in ln for ln in lines), lines
+
+
+def test_t23_a_merge_resolution_that_takes_one_side_needs_no_change(repo):
+    commit_files(repo, {"paper/paper.tex": TEX})
+    base_sha = _git(repo, "rev-parse", "HEAD").strip()
+    side, ours, _ = _merge(
+        repo,
+        {"paper/paper.tex": TEX.replace("line 1", "side 1")},
+        {"paper/paper.tex": TEX.replace("line 1", "ours 1")},
+        {"paper/paper.tex": TEX.replace("line 1", "ours 1")},
+    )
+    rep, doc = _listed(("F01", base_sha), ("F02", side), ("F03", ours))
+    code, lines = run_changes(repo, rep, doc)
+    assert code == 0, lines
+
+
+def test_t23_a_merge_resolution_outside_the_manuscript_source_needs_no_change(repo):
+    commit_files(repo, {"paper/SUBMISSION.md": TEX})
+    _merge(
+        repo,
+        {"paper/SUBMISSION.md": TEX.replace("line 1", "side 1")},
+        {"paper/SUBMISSION.md": TEX.replace("line 1", "ours 1")},
+        {"paper/SUBMISSION.md": TEX.replace("line 1", "resolved anew 1")},
+    )
+    code, lines = run_changes(repo, report(), change_doc())
+    assert code == 0, lines
+
+
+# ---------------------------------------------------------------- 4.1 anonymised build (T4.3, C7)
+
+ANON_CFF = """cff-version: 1.2.0
+title: "Does Multi-Agent Confidence Predict Task Difficulty, or Only React to It?"
+authors:
+  - family-names: "Example"
+    given-names: "Ada-Lou"
+    affiliation: "Fictional Institute of Testing"
+    email: "ada@fictional.example"
+    orcid: "https://orcid.org/0000-0002-1825-0097"
+repository-code: "https://github.com/ada-handle/some-repo"
+"""
+CLEAN_TEXT = (
+    "Anonymous authors\nPaper under double-blind review\nAbstract\nWe test a claim.\n\fReferences\n"
+)
+
+
+def _fake_tools(tmp_path: Path, monkeypatch, text: str, meta: str = "Title: x\nAuthor:\n") -> Path:
+    """A PATH holding fake `pdftotext` and `pdfinfo` that print the given text and metadata."""
+    bindir = tmp_path / "fakebin"
+    bindir.mkdir(exist_ok=True)
+    (tmp_path / "fake.txt").write_text(text)
+    (tmp_path / "fake.meta").write_text(meta)
+    for tool, src in (("pdftotext", "fake.txt"), ("pdfinfo", "fake.meta")):
+        exe = bindir / tool
+        exe.write_text(f"#!/bin/sh\ncat '{tmp_path / src}'\n")
+        exe.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}/usr/bin{os.pathsep}/bin")
+    return bindir
+
+
+def run_anon(repo: Path, tmp_path: Path, monkeypatch, text: str, meta: str = "Author:\n"):
+    (repo / PROJ / "CITATION.cff").write_text(ANON_CFF)
+    pdf = tmp_path / "anon.pdf"
+    pdf.write_bytes(b"%PDF-1.5 fake")
+    _fake_tools(tmp_path, monkeypatch, text, meta)
+    lines: list[str] = []
+    code = check.main(["anon", "--root", str(repo), "--pdf", str(pdf)], out=lines.append)
+    return code, lines
+
+
+def test_t43_a_clean_anonymised_text_passes(repo, tmp_path, monkeypatch):
+    code, lines = run_anon(repo, tmp_path, monkeypatch, CLEAN_TEXT)
+    assert (code, lines) == (0, []), lines
+
+
+@pytest.mark.parametrize(
+    "leak",
+    [
+        "Ada-Lou Example",
+        "Ada-\nLou\nExample",  # broken over lines by pdftotext
+        "ADA-LOU EXAMPLE",
+        "Example, Ada-Lou",
+        "Fictional Institute of\nTesting",
+        "ada@fictional.example",
+        "0000-0002-1825-0097",
+        "github.com/ada-handle",
+        "https://github.com/ada-handle/some-repo",
+        "ada-handle",
+        "doi:10.5281/zenodo.19716140",
+        "https://doi.org/10.5281/zenodo.24519260",
+        "10.6084/m9.fig-\nshare.32086920",
+    ],
+)
+def test_t43_a_pdf_text_naming_the_author_or_a_paper_doi_fails(repo, tmp_path, monkeypatch, leak):
+    code, lines = run_anon(repo, tmp_path, monkeypatch, CLEAN_TEXT + f"Code at {leak} here\n")
+    assert code == 1 and any("T4.3" in ln for ln in lines), lines
+
+
+def test_t43_metadata_naming_the_author_fails(repo, tmp_path, monkeypatch):
+    code, lines = run_anon(repo, tmp_path, monkeypatch, CLEAN_TEXT, "Author: Ada-Lou Example\n")
+    assert code == 1 and any("metadata" in ln and "T4.3" in ln for ln in lines), lines
+
+
+def test_t43_a_word_that_merely_contains_a_short_family_name_passes(repo, tmp_path, monkeypatch):
+    """Only the full name is a term: the family name alone would match ordinary words."""
+    code, lines = run_anon(repo, tmp_path, monkeypatch, CLEAN_TEXT + "An example, and Lou Reed.\n")
+    assert (code, lines) == (0, []), lines
+
+
+def test_t43_missing_pdftotext_fails_closed_and_names_it(repo, tmp_path, monkeypatch):
+    (repo / PROJ / "CITATION.cff").write_text(ANON_CFF)
+    pdf = tmp_path / "anon.pdf"
+    pdf.write_bytes(b"%PDF-1.5 fake")
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    monkeypatch.setenv("PATH", str(empty))
+    lines: list[str] = []
+    code = check.main(["anon", "--root", str(repo), "--pdf", str(pdf)], out=lines.append)
+    assert code == 1 and any("pdftotext" in ln and "not found" in ln for ln in lines), lines
+
+
+def test_t43_named_without_the_manuscript_pdf_fails(repo, tmp_path, monkeypatch):
+    (repo / PROJ / "CITATION.cff").write_text(ANON_CFF)
+    write_yaml(pr(repo) / "venues.yaml", {"chosen": {"slug": "tmlr"}})
+    _fake_tools(tmp_path, monkeypatch, CLEAN_TEXT)
+    code, lines = run(repo, "anon")
+    assert code == 1 and any("package/tmlr/manuscript.pdf" in ln for ln in lines), lines
+
+
+def test_t43_reads_the_chosen_venues_package_manuscript_by_default(repo, tmp_path, monkeypatch):
+    (repo / PROJ / "CITATION.cff").write_text(ANON_CFF)
+    write_yaml(pr(repo) / "venues.yaml", {"chosen": {"slug": "tmlr"}})
+    pdf = pr(repo) / "package" / "tmlr" / "manuscript.pdf"
+    pdf.parent.mkdir(parents=True)
+    pdf.write_bytes(b"%PDF-1.5 fake")
+    _fake_tools(tmp_path, monkeypatch, CLEAN_TEXT + "by Ada-Lou Example\n")
+    code, lines = run(repo, "anon")
+    assert code == 1 and any("manuscript.pdf" in ln and "T4.3" in ln for ln in lines), lines
+
+
+def test_t43_all_skips_anon_while_no_package_manuscript_exists(repo, monkeypatch, tmp_path):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    monkeypatch.setenv("PATH", f"{empty}{os.pathsep}/usr/bin{os.pathsep}/bin")
+    _, lines = run(repo, "all")
+    assert not any("T4.3" in ln or "pdftotext" in ln for ln in lines), lines
+
+
+def test_t43_real_terms_come_from_citation_cff():
+    """The real terms are read from CITATION.cff (no name is typed into the checker)."""
+    terms = check.anon_terms(ROOT)
+    cff = yaml.safe_load((ROOT / "CITATION.cff").read_text())
+    a = cff["authors"][0]
+    assert f"{a['given-names']} {a['family-names']}" in terms
+    assert cff["repository-code"] in terms
+    assert "10.5281/zenodo.19716140" in terms and "10.6084/m9.figshare.32086920" in terms
+
+
+class _Lazy:
+    """The build script, loaded on first use so a missing script fails its tests, not the file."""
+
+    mod = None
+
+    def __getattr__(self, name):
+        if _Lazy.mod is None:
+            _Lazy.mod = _load("scripts/paper/build_anon.py", "build_anon")
+        return getattr(_Lazy.mod, name)
+
+
+build_anon = _Lazy()
+
+
+def test_c7_wrapper_sets_the_switch_and_the_venue_style():
+    tex = build_anon.wrapper_tex("tmlr")
+    assert r"\def\paperanon{}" in tex
+    assert r"\usepackage{tmlr}" in tex and r"\bibliographystyle{tmlr}" not in tex
+    assert r"\def\venuebst{tmlr}" in tex
+    assert tex.rstrip().endswith(r"\input{paper}")
+
+
+def test_c7_paper_tex_reads_the_switch_and_drops_the_author_block():
+    src = (ROOT / "paper" / "paper.tex").read_text()
+    assert r"\ifdefined\paperanon\anontrue\else\anonfalse\fi" in src
+    # The author block is the \ifanon that opens a line and is followed by \author; other \ifanon
+    # uses (\anonhash, the code-and-data paragraph) are inline and are not the author block.
+    author = src[src.index("\n\\ifanon\n\\author{") + 1 :]
+    anon_branch = author[: author.index(r"\else")]
+    assert r"\author{" in anon_branch and "ORCID" not in anon_branch and "@" not in anon_branch
+    assert r"\ifdefined\venuepreamble\venuepreamble\else" in src
+    assert r"\ifdefined\venuebst\bibliographystyle{\venuebst}\else" in src
+
+
+@pytest.mark.parametrize(
+    "text, pages",
+    [
+        ("Title\nIntro\n\fMore\n\fConclusion ends\nReferences\nA. B. 2020.\n\fAppendix\n", 3),
+        ("Title\n\fReferences\n", 2),
+        ("Title\nSee the References below.\n\fConclusion\n\f References \n", 3),
+        ("No bibliography here\n\fAt all\n", None),
+    ],
+)
+def test_c7_main_body_pages_is_the_page_where_the_references_begin(text, pages):
+    assert build_anon.main_body_pages(text) == pages
+
+
+def test_c7_missing_tectonic_or_pdftotext_stops_and_names_each(tmp_path, monkeypatch, capsys):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    monkeypatch.setenv("PATH", str(empty))
+    code = build_anon.main(["--out", str(tmp_path / "out")])
+    err = capsys.readouterr().out
+    assert code == 2
+    for tool in ("tectonic", "pdftotext", "pdfinfo"):
+        assert tool in err
+    assert not (tmp_path / "out").exists()
+
+
+def test_c7_end_to_end_with_stand_in_tools(tmp_path, monkeypatch, capsys):
+    """With stand-ins for tectonic and the poppler tools, the build writes build/anon/paper.pdf,
+    its text, runs T4.3 on it and reports the main-body page count."""
+    bindir = _fake_tools(tmp_path, monkeypatch, "Anonymous\n\fBody\n\fReferences\n")
+    tec = bindir / "tectonic"
+    tec.write_text(
+        '#!/bin/sh\nfor a; do last="$a"; done\nprintf "%%PDF-1.5" > "${last%.tex}.pdf"\n'
+    )
+    tec.chmod(0o755)
+    out = tmp_path / "out"
+    code = build_anon.main(["--out", str(out)])
+    msg = capsys.readouterr().out
+    assert code == 0, msg
+    assert (out / "paper.pdf").read_bytes().startswith(b"%PDF")
+    assert (out / "src" / "paper_anon.tex").is_file() and (out / "src" / "tmlr.sty").is_file()
+    assert "main body: 3 pages" in msg
+
+
+def test_c7_tmlr_stylefile_is_vendored_unedited():
+    d = ROOT / "paper" / "styles" / "tmlr"
+    src = yaml.safe_load((d / "SOURCE.yaml").read_text())
+    assert src["url"].startswith("https://github.com/JmlrOrg/tmlr-style-file/")
+    assert re.fullmatch(r"[0-9a-f]{40}", src["commit"])
+    for name, digest in src["files"].items():
+        assert hashlib.sha256((d / name).read_bytes()).hexdigest() == digest, name
+    assert {"tmlr.sty", "tmlr.bst", "fancyhdr.sty"} <= set(src["files"])
+
+
+# ---------------------------------------------------------------- 4.2 package (T4.1, T4.2)
+
+STATEMENT_KEYS = (
+    "data_and_code_availability",
+    "prior_versions",
+    "preregistration",
+    "language_model_assistance",
+    "competing_interests",
+)
+PACKAGE_FILES = (
+    "manuscript.pdf",
+    "cover_letter.md",
+    "statements.yaml",
+    "form_guide.md",
+    "checklist.yaml",
+)
+
+
+def _chosen(repo: Path, slug: str = "tmlr", blind: str = "double") -> None:
+    write_yaml(
+        pr(repo) / "venues.yaml",
+        {
+            "shortlist": [
+                {"slug": slug, "domains": ["jmlr.org", "openreview.net"], "blind": blind}
+            ],
+            "chosen": {"slug": slug, "approvals_row": 14, "date": "2026-12-17"},
+        },
+    )
+
+
+def make_package(repo: Path, slug: str = "tmlr") -> Path:
+    _chosen(repo, slug)
+    d = pr(repo) / "package" / slug
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "manuscript.pdf").write_bytes(b"%PDF-1.5 fake")
+    (d / "cover_letter.md").write_text("Dear editors,\n")
+    (d / "form_guide.md").write_text("| Field | Value |\n")
+    statements = {
+        k: {"text": f"{k} text", "author_confirmation": "awaiting"} for k in STATEMENT_KEYS
+    }
+    statements["prior_versions"]["text"] = "Archived as 10.5281/zenodo.19716140 (concept DOI)."
+    write_yaml(d / "statements.yaml", statements)
+    write_yaml(
+        d / "checklist.yaml",
+        {
+            "items": [
+                {
+                    "item": "PDF in the TMLR stylefile",
+                    "source_url": "https://jmlr.org/tmlr/author-guide.html",
+                    "met": True,
+                },
+                {
+                    "item": "anonymised",
+                    "source_url": "https://jmlr.org/tmlr/author-guide.html",
+                    "met": True,
+                },
+            ]
+        },
+    )
+    return d
+
+
+def test_t41_a_complete_package_passes(repo):
+    make_package(repo)
+    code, lines = run(repo, "package")
+    assert (code, lines) == (0, []), lines
+
+
+@pytest.mark.parametrize("name", PACKAGE_FILES)
+def test_t41_a_missing_package_file_fails(repo, name):
+    d = make_package(repo)
+    (d / name).unlink()
+    code, lines = run(repo, "package")
+    rule = "T4.2" if name == "checklist.yaml" else "T4.1"
+    assert code == 1 and any(name in ln and rule in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize("key", STATEMENT_KEYS)
+@pytest.mark.parametrize("how", ["missing", "empty"])
+def test_t41_a_missing_or_empty_statement_key_fails(repo, key, how):
+    d = make_package(repo)
+    doc = yaml.safe_load((d / "statements.yaml").read_text())
+    if how == "missing":
+        del doc[key]
+    else:
+        doc[key] = {"text": "  ", "author_confirmation": "awaiting"}
+    write_yaml(d / "statements.yaml", doc)
+    code, lines = run(repo, "package")
+    assert code == 1 and any(key in ln and "T4.1" in ln for ln in lines), lines
+
+
+def test_t41_prior_versions_must_give_a_paper_doi(repo):
+    d = make_package(repo)
+    doc = yaml.safe_load((d / "statements.yaml").read_text())
+    doc["prior_versions"] = {"text": "Archived on Zenodo.", "author_confirmation": "awaiting"}
+    write_yaml(d / "statements.yaml", doc)
+    code, lines = run(repo, "package")
+    assert code == 1 and any("prior_versions" in ln and "DOI" in ln for ln in lines), lines
+
+
+def test_t41_an_empty_cover_letter_fails(repo):
+    d = make_package(repo)
+    (d / "cover_letter.md").write_text("\n")
+    code, lines = run(repo, "package")
+    assert code == 1 and any("cover_letter.md" in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize("met", [False, None, "yes"])
+def test_t42_an_item_not_met_fails(repo, met):
+    d = make_package(repo)
+    doc = yaml.safe_load((d / "checklist.yaml").read_text())
+    if met is None:
+        del doc["items"][1]["met"]
+    else:
+        doc["items"][1]["met"] = met
+    write_yaml(d / "checklist.yaml", doc)
+    code, lines = run(repo, "package")
+    assert code == 1 and any("anonymised" in ln and "T4.2" in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize("url", [None, "http://jmlr.org/tmlr/x", "not a url"])
+def test_t42_an_item_needs_an_https_source_url(repo, url):
+    d = make_package(repo)
+    doc = yaml.safe_load((d / "checklist.yaml").read_text())
+    doc["items"][0]["source_url"] = url
+    write_yaml(d / "checklist.yaml", doc)
+    code, lines = run(repo, "package")
+    assert code == 1 and any("source_url" in ln and "T4.2" in ln for ln in lines), lines
+
+
+def test_t42_an_empty_checklist_fails(repo):
+    d = make_package(repo)
+    write_yaml(d / "checklist.yaml", {"items": []})
+    code, lines = run(repo, "package")
+    assert code == 1 and any("checklist.yaml" in ln and "T4.2" in ln for ln in lines), lines
+
+
+def test_t41_package_without_a_chosen_venue_fails(repo):
+    code, lines = run(repo, "package")
+    assert code == 1 and any("chosen" in ln for ln in lines), lines
+
+
+def test_t41_all_runs_package_only_once_its_directory_exists(repo):
+    _chosen(repo)
+    code, lines = run(repo, "all")
+    assert not any("T4.1" in ln or "T4.2" in ln for ln in lines), lines
+    (pr(repo) / "package" / "tmlr").mkdir(parents=True)
+    code, lines = run(repo, "all")
+    assert code == 1 and any("T4.1" in ln for ln in lines), lines
+
+
+# ---------------------------------------------------------------- 4.3 evidence (T5.1, T5.2)
+
+
+def evidence_item(repo: Path, kind: str, at: str, host: str = "jmlr.org", **over) -> dict:
+    rel = f"evidence/tmlr/{kind}-{at.replace(':', '')}.html"
+    f = pr(repo) / rel
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(f"<html>{kind} {at}</html>")
+    item = {
+        "kind": kind,
+        "source_url": f"https://{host}/tmlr/{kind}.html",
+        "captured_at": at,
+        "file": rel,
+        "sha256": hashlib.sha256(f.read_bytes()).hexdigest(),
+    }
+    item.update(over)
+    return item
+
+
+def run_evidence(repo: Path, items: list) -> tuple[int, list[str]]:
+    _chosen(repo)
+    write_yaml(pr(repo) / "evidence" / "tmlr" / "index.yaml", {"items": items})
+    return run(repo, "evidence")
+
+
+def test_t51_policy_and_board_items_pass(repo):
+    items = [
+        evidence_item(repo, "policy", "2026-12-17T02:13:47Z"),
+        evidence_item(repo, "board", "2026-12-17T02:13:47Z"),
+    ]
+    code, lines = run_evidence(repo, items)
+    assert (code, lines) == (0, []), lines
+
+
+@pytest.mark.parametrize("missing", ["policy", "board"])
+def test_t51_a_missing_policy_or_board_item_fails(repo, missing):
+    kinds = [k for k in ("policy", "board") if k != missing]
+    items = [evidence_item(repo, k, "2026-12-17T02:13:47Z") for k in kinds]
+    code, lines = run_evidence(repo, items)
+    assert code == 1 and any(missing in ln and "T5.1" in ln for ln in lines), lines
+
+
+def test_t51_a_capture_whose_sha256_does_not_match_fails(repo):
+    items = [
+        evidence_item(repo, "policy", "2026-12-17T02:13:47Z", sha256="0" * 64),
+        evidence_item(repo, "board", "2026-12-17T02:13:47Z"),
+    ]
+    code, lines = run_evidence(repo, items)
+    assert code == 1 and any("sha256" in ln and "T5.1" in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize("field", ["source_url", "captured_at", "file"])
+def test_t51_a_policy_item_needs_url_time_and_file(repo, field):
+    p = evidence_item(repo, "policy", "2026-12-17T02:13:47Z")
+    del p[field]
+    items = [p, evidence_item(repo, "board", "2026-12-17T02:13:47Z")]
+    code, lines = run_evidence(repo, items)
+    assert code == 1 and any("T5.1" in ln for ln in lines), lines
+
+
+def test_t51_a_capture_off_the_venues_domains_fails(repo):
+    items = [
+        evidence_item(repo, "policy", "2026-12-17T02:13:47Z", host="evil.example"),
+        evidence_item(repo, "board", "2026-12-17T02:13:47Z"),
+    ]
+    code, lines = run_evidence(repo, items)
+    assert code == 1 and any("evil.example" in ln for ln in lines), lines
+
+
+def test_t52_venue_messages_in_date_order_pass(repo):
+    items = [
+        evidence_item(repo, "policy", "2026-12-17T02:13:47Z"),
+        evidence_item(repo, "board", "2026-12-17T09:54:17Z"),
+        evidence_item(
+            repo, "receipt", "2027-01-05T10:00:00Z", host="openreview.net", date="2027-01-05"
+        ),
+        evidence_item(
+            repo, "editor", "2027-01-12T10:00:00Z", host="openreview.net", date="2027-01-12"
+        ),
+    ]
+    code, lines = run_evidence(repo, items)
+    assert (code, lines) == (0, []), lines
+
+
+def test_t52_items_out_of_date_order_fail(repo):
+    items = [
+        evidence_item(repo, "policy", "2026-12-17T02:13:47Z"),
+        evidence_item(repo, "board", "2026-12-17T09:54:17Z"),
+        evidence_item(
+            repo, "editor", "2027-01-12T10:00:00Z", host="openreview.net", date="2027-01-12"
+        ),
+        evidence_item(
+            repo, "receipt", "2027-01-05T10:00:00Z", host="openreview.net", date="2027-01-05"
+        ),
+    ]
+    code, lines = run_evidence(repo, items)
+    assert code == 1 and any("order" in ln and "T5.2" in ln for ln in lines), lines
+
+
+def test_t52_a_venue_message_needs_its_date(repo):
+    items = [
+        evidence_item(repo, "policy", "2026-12-17T02:13:47Z"),
+        evidence_item(repo, "board", "2026-12-17T09:54:17Z"),
+        evidence_item(repo, "decision", "2027-03-01T10:00:00Z", host="openreview.net"),
+    ]
+    code, lines = run_evidence(repo, items)
+    assert code == 1 and any("decision" in ln and "date" in ln and "T5.2" in ln for ln in lines), (
+        lines
+    )
+
+
+def test_t52_an_unknown_kind_fails(repo):
+    items = [
+        evidence_item(repo, "policy", "2026-12-17T02:13:47Z"),
+        evidence_item(repo, "board", "2026-12-17T09:54:17Z"),
+        evidence_item(repo, "rumour", "2026-12-18T09:54:17Z"),
+    ]
+    code, lines = run_evidence(repo, items)
+    assert code == 1 and any("rumour" in ln for ln in lines), lines
+
+
+def test_t51_all_runs_evidence_once_the_index_exists(repo):
+    _chosen(repo)
+    code, lines = run(repo, "all")
+    assert not any("T5.1" in ln for ln in lines), lines
+    write_yaml(pr(repo) / "evidence" / "tmlr" / "index.yaml", {"items": []})
+    code, lines = run(repo, "all")
+    assert code == 1 and any("T5.1" in ln for ln in lines), lines
+
+
+def test_p4_committed_tmlr_evidence_passes_its_check():
+    lines: list[str] = []
+    code = check.main(["evidence", "--root", str(REAL_ROOT)], out=lines.append)
+    assert code == 0, lines
+
+
+REAL_PACKAGE = REAL_PR / "package" / "tmlr"
+
+
+def test_p4_committed_tmlr_package_fails_only_on_what_awaits_a_build_or_the_author():
+    """The package is not complete, and says so: its check fails on the manuscript PDF (no TeX
+    engine where it was made), on the empty competing-interests statement, and on checklist items
+    recorded `met: false`; on nothing else."""
+    lines: list[str] = []
+    code = check.main(["package", "--root", str(REAL_ROOT)], out=lines.append)
+    assert code == 1
+    doc = yaml.safe_load((REAL_PACKAGE / "checklist.yaml").read_text())
+    unmet = {it["item"] for it in doc["items"] if it["met"] is not True}
+    for ln in lines:
+        assert (
+            "manuscript.pdf missing" in ln
+            or "competing_interests is missing or empty" in ln
+            or any(repr(item) in ln and "is not met" in ln for item in unmet)
+        ), ln
+
+
+def test_p4_every_statement_records_the_authors_confirmation_state():
+    """Every statement is in the author's name: each says whether the author has confirmed it."""
+    doc = yaml.safe_load((REAL_PACKAGE / "statements.yaml").read_text())
+    assert set(check.STATEMENT_KEYS) <= set(doc)
+    for key, value in doc.items():
+        assert value["author_confirmation"] in ("awaiting", "confirmed"), key
+
+
+@pytest.mark.parametrize("name", ["cover_letter.md", "form_guide.md"])
+def test_p4_files_that_go_with_the_submission_are_anonymous(name):
+    text = (REAL_PACKAGE / name).read_text()
+    assert check.anon_violations(text, name, check.anon_terms(ROOT)) == []
+
+
+# ---------------------------------------------------------------- quality gate (pr-prep) findings
+
+
+def test_qg_s1_the_anonymised_build_withholds_every_commit_hash_macro():
+    """A lock commit printed in the anonymised PDF can be searched to the named repository.
+
+    The hash is withheld where it is printed, by a wrapper that is not a result macro: a result
+    macro is defined only by the locked generator (test_fill_v060_numbers), never redefined.
+    """
+    gen = (ROOT / "paper" / "sections" / "generated_numbers.tex").read_text()
+    commits = set(re.findall(r"\\newcommand\{\\(res\w*Commit)\}", gen))
+    assert commits, "no commit macro found"
+    src = (ROOT / "paper" / "paper.tex").read_text()
+    assert re.search(
+        r"\\newcommand\{\\anonhash\}\[1\]\{\\ifanon withheld for review\\else #1\\fi\}", src
+    ), "paper.tex defines \\anonhash"
+    assert not re.search(r"\\(re)?newcommand\{\\res", re.sub(r"(?<!\\)%.*", "", src))
+    texts = [src] + [
+        p.read_text()
+        for p in (ROOT / "paper" / "sections").glob("*.tex")
+        if not p.name.startswith("generated_")
+    ]
+    used = set()
+    for text in texts:
+        body = re.sub(r"(?<!\\)%.*", "", text)
+        used |= set(re.findall(r"\\(res\w*Commit)\b", body))
+        bare = re.findall(r"(?<!\\anonhash\{)\\(res\w*Commit)\b", body)
+        assert not bare, bare
+    assert used == commits, (sorted(commits - used), sorted(used - commits))
+
+
+def test_qg_t4_anon_does_not_apply_to_a_single_blind_venue(repo, tmp_path, monkeypatch):
+    (repo / PROJ / "CITATION.cff").write_text(ANON_CFF)
+    _chosen(repo, blind="single")
+    pdf = pr(repo) / "package" / "tmlr" / "manuscript.pdf"
+    pdf.parent.mkdir(parents=True)
+    pdf.write_bytes(b"%PDF-1.5 fake")
+    _fake_tools(tmp_path, monkeypatch, CLEAN_TEXT + "by Ada-Lou Example\n")
+    _, lines = run(repo, "all")
+    assert not any("T4.3" in ln for ln in lines), lines
+    # the same package for a double-blind venue fails T4.3 under `all`
+    _chosen(repo, blind="double")
+    _, lines = run(repo, "all")
+    assert any("T4.3" in ln for ln in lines), lines
+
+
+def test_qg_t4_anon_named_for_a_single_blind_venue_says_it_does_not_apply(
+    repo, tmp_path, monkeypatch
+):
+    (repo / PROJ / "CITATION.cff").write_text(ANON_CFF)
+    _chosen(repo, blind="single")
+    _fake_tools(tmp_path, monkeypatch, CLEAN_TEXT)
+    code, lines = run(repo, "anon")
+    assert code == 0 and lines == [], lines
+
+
+def test_qg_t1_a_clean_merge_across_a_rename_needs_no_change(repo):
+    text = "".join(f"line {i}\n" for i in range(1, 30))
+    commit_files(repo, {"paper/sections/a.tex": text})
+    base_sha = _git(repo, "rev-parse", "HEAD").strip()
+    trunk = _git(repo, "rev-parse", "--abbrev-ref", "HEAD").strip()
+    _git(repo, "checkout", "-q", "-b", "side")
+    _git(repo, "mv", f"{PROJ}/paper/sections/a.tex", f"{PROJ}/paper/sections/b.tex")
+    side = commit_files(repo, {}, "rename")
+    _git(repo, "checkout", "-q", trunk)
+    ours = commit_files(repo, {"paper/sections/a.tex": text.replace("line 8", "L8")}, "edit")
+    _git(repo, "merge", "-q", "--no-edit", "side")
+    merge = _git(repo, "rev-parse", "HEAD").strip()
+    rep = report()
+    changes = []
+    for i, (fid, sha, f) in enumerate(
+        [
+            ("F01", base_sha, "paper/sections/a.tex"),
+            ("F02", side, "paper/sections/a.tex"),
+            ("F03", ours, "paper/sections/a.tex"),
+        ],
+        start=1,
+    ):
+        rep["findings"][i - 1].update(status="fixed", change_ids=[f"CH{i:02d}"])
+        files = [f, "paper/sections/b.tex"] if sha == side else [f]
+        changes.append(change(i, fid, sha, files))
+    code, lines = run_changes(repo, rep, change_doc(*changes))
+    assert not any(merge[:8] in ln for ln in lines), lines
+    assert code == 0, lines
+
+
+def test_qg_s4_a_merge_that_reverts_the_manuscript_to_a_pre_base_parent_is_seen(repo):
+    """A merge whose side parent is at or before v0.6.3 and whose result takes that parent's
+    manuscript undoes in-range edits; the merge is charged with them."""
+    old = _git(repo, "rev-parse", "v0.6.3").strip()
+    sha = commit_files(repo, {"paper/sections/intro.tex": "edited\n"})
+    # git will not merge an ancestor, so the merge commit is made by hand (commit-tree)
+    (repo / PROJ / "paper/sections/intro.tex").write_text("paper/sections/intro.tex\n")
+    _git(repo, "add", "-A")
+    tree = _git(repo, "write-tree").strip()
+    merge = _git(
+        repo, "commit-tree", tree, "-p", "HEAD", "-p", old, "-m", "revert by merge"
+    ).strip()
+    _git(repo, "update-ref", "HEAD", merge)
+    assert len(_git(repo, "rev-list", "--parents", "-n", "1", merge).split()) == 3
+    rep = report()
+    rep["findings"][0].update(status="fixed", change_ids=["CH01"])
+    code, lines = run_changes(
+        repo, rep, change_doc(change(1, "F01", sha, ["paper/sections/intro.tex"]))
+    )
+    assert code == 1 and any(merge[:8] in ln and "intro.tex" in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize("cff", ["", "cff-version: 1.2.0\nauthors: []\n"])
+def test_qg_s3_anon_fails_closed_without_author_terms(repo, tmp_path, monkeypatch, cff):
+    pdf = tmp_path / "anon.pdf"
+    pdf.write_bytes(b"%PDF-1.5 fake")
+    if cff:
+        (repo / PROJ / "CITATION.cff").write_text(cff)
+    _fake_tools(tmp_path, monkeypatch, CLEAN_TEXT + "by Ada-Lou Example\n")
+    lines: list[str] = []
+    code = check.main(["anon", "--root", str(repo), "--pdf", str(pdf)], out=lines.append)
+    assert code == 1 and any("CITATION.cff" in ln and "T4.3" in ln for ln in lines), lines
+
+
+def test_qg_t3_evidence_fails_when_the_chosen_venue_has_no_domains(repo):
+    items = [
+        evidence_item(repo, "policy", "2026-12-17T02:13:47Z", host="evil.example"),
+        evidence_item(repo, "board", "2026-12-17T02:13:47Z", host="evil.example"),
+    ]
+    write_yaml(
+        pr(repo) / "venues.yaml",
+        {"shortlist": [{"slug": "other", "domains": ["x.org"]}], "chosen": {"slug": "tmlr"}},
+    )
+    write_yaml(pr(repo) / "evidence" / "tmlr" / "index.yaml", {"items": items})
+    code, lines = run(repo, "evidence")
+    assert code == 1 and any("domains" in ln and "T5.1" in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize("value", [["x"], 0, False, {"author_confirmation": "awaiting"}])
+def test_qg_t10_a_statement_that_is_not_text_is_empty(repo, value):
+    d = make_package(repo)
+    doc = yaml.safe_load((d / "statements.yaml").read_text())
+    doc["competing_interests"] = value
+    write_yaml(d / "statements.yaml", doc)
+    code, lines = run(repo, "package")
+    assert code == 1 and any("competing_interests" in ln for ln in lines), lines
+
+
+def test_qg_t10_statements_as_plain_strings_pass(repo):
+    d = make_package(repo)
+    doc = {k: f"{k} text" for k in STATEMENT_KEYS}
+    doc["prior_versions"] = "Archived as 10.5281/ZENODO.19716140."
+    write_yaml(d / "statements.yaml", doc)
+    code, lines = run(repo, "package")
+    assert (code, lines) == (0, []), lines
+
+
+def test_qg_t9_prior_versions_with_only_another_works_doi_fails(repo):
+    d = make_package(repo)
+    doc = yaml.safe_load((d / "statements.yaml").read_text())
+    doc["prior_versions"]["text"] = "Archived as 10.5281/zenodo.99999999."
+    write_yaml(d / "statements.yaml", doc)
+    code, lines = run(repo, "package")
+    assert code == 1 and any("gives no DOI of the paper" in ln for ln in lines), lines
+
+
+def _stand_in_build(tmp_path: Path, monkeypatch, text: str, tectonic_exit: int = 0):
+    """build_anon against a minimal paper copy in tmp, with stand-in tectonic and poppler tools."""
+    paper = tmp_path / "paper"
+    shutil.copytree(ROOT / "paper" / "styles", paper / "styles")
+    (paper / "paper.tex").write_text("\\documentclass{article}\n")
+    assert build_anon.PAPER  # loads the module once
+    monkeypatch.setattr(_Lazy.mod, "PAPER", paper)
+    bindir = _fake_tools(tmp_path, monkeypatch, text)
+    tec = bindir / "tectonic"
+    body = (
+        f"exit {tectonic_exit}"
+        if tectonic_exit
+        else ('for a; do last="$a"; done\nprintf "%%PDF-1.5" > "${last%.tex}.pdf"')
+    )
+    tec.write_text(f"#!/bin/sh\n{body}\n")
+    tec.chmod(0o755)
+    return paper
+
+
+def test_qg_t5_a_clean_build_is_packaged(tmp_path, monkeypatch, capsys):
+    paper = _stand_in_build(tmp_path, monkeypatch, "Anonymous\n\fReferences\n")
+    code = build_anon.main(["--out", str(tmp_path / "out"), "--package", "tmlr"])
+    msg = capsys.readouterr().out
+    assert code == 0 and "T4.3: clean" in msg, msg
+    assert (paper / "peer_review" / "package" / "tmlr" / "manuscript.pdf").is_file()
+
+
+def test_qg_t5_a_build_that_names_the_author_is_not_packaged(tmp_path, monkeypatch, capsys):
+    cff = yaml.safe_load((ROOT / "CITATION.cff").read_text())["authors"][0]
+    name = f"{cff['given-names']} {cff['family-names']}"
+    paper = _stand_in_build(tmp_path, monkeypatch, f"{name}\n\fReferences\n")
+    code = build_anon.main(["--out", str(tmp_path / "out"), "--package", "tmlr"])
+    msg = capsys.readouterr().out
+    assert code == 1 and "nothing was packaged" in msg, msg
+    assert not (paper / "peer_review" / "package").exists()
+
+
+def test_qg_t5_a_failed_tectonic_run_or_unknown_style_stops(tmp_path, monkeypatch, capsys):
+    _stand_in_build(tmp_path, monkeypatch, "x", tectonic_exit=3)
+    assert build_anon.main(["--out", str(tmp_path / "out")]) == 1
+    assert "tectonic failed" in capsys.readouterr().out
+    assert build_anon.main(["--out", str(tmp_path / "out"), "--style", "nosuch"]) == 2
+    assert "stylefile" in capsys.readouterr().out
+
+
+def test_qg_t17_a_failing_pdftotext_fails_closed(repo, tmp_path, monkeypatch):
+    (repo / PROJ / "CITATION.cff").write_text(ANON_CFF)
+    pdf = tmp_path / "anon.pdf"
+    pdf.write_bytes(b"%PDF-1.5 fake")
+    bindir = _fake_tools(tmp_path, monkeypatch, CLEAN_TEXT)
+    (bindir / "pdftotext").write_text("#!/bin/sh\nexit 3\n")
+    lines: list[str] = []
+    code = check.main(["anon", "--root", str(repo), "--pdf", str(pdf)], out=lines.append)
+    assert code == 1 and any("pdftotext failed" in ln and "exit 3" in ln for ln in lines), lines
+
+
+def test_qg_t8_a_listed_merge_whose_resolution_edits_an_unnamed_file_fails(repo):
+    commit_files(repo, {"paper/paper.tex": TEX, "paper/sections/intro.tex": TEX})
+    base_sha = _git(repo, "rev-parse", "HEAD").strip()
+    side, ours, merge = _merge(
+        repo,
+        {"paper/paper.tex": TEX.replace("line 1", "side 1")},
+        {"paper/paper.tex": TEX.replace("line 1", "ours 1")},
+        {
+            "paper/paper.tex": TEX.replace("line 1", "resolved anew 1"),
+            "paper/sections/intro.tex": TEX + "added in the merge\n",
+        },
+    )
+    rep, doc = _listed(("F01", base_sha), ("F02", side), ("F03", ours), ("F04", merge))
+    doc["changes"][0]["files"].append("paper/sections/intro.tex")
+    code, lines = run_changes(repo, rep, doc)
+    assert code == 1, lines
+    assert any(merge[:8] in ln and "intro.tex" in ln and "T2.3" in ln for ln in lines), lines

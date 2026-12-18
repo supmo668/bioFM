@@ -702,8 +702,11 @@ def test_honest_unchanged_fixtures_still_run(repo, tmp_path):
 def test_the_sealed_dir_guard_watches_the_configured_sealed_dir():
     """The CI check's SEALED_DIR is a copy of tests.sealed_dir; drift would watch the wrong path.
 
-    Also pins the properties its trust rests on: main's copy runs (pull_request_target), the token
-    is read-only, nothing is checked out, and no PR field is expanded into the script.
+    Also pins when it runs: on PRs to main, on every event that can bring a sealed-dir change
+    (pull_request: pull_request_target never starts on this public repo, CONA-189), one run per
+    PR at a time. And the properties its trust still rests on, in the copy that runs: the token is
+    read-only at workflow and job level, it is the only job, nothing is checked out or pulled in,
+    and no PR field is expanded into the script.
     """
     import yaml
 
@@ -712,11 +715,20 @@ def test_the_sealed_dir_guard_watches_the_configured_sealed_dir():
     job = wf["jobs"]["sealed-dir"]
     assert job["env"]["SEALED_DIR"] == _agency_tests()["sealed_dir"]
     on = wf[True] if True in wf else wf["on"]  # YAML 1.1 reads a bare `on` key as True
-    assert list(on) == ["pull_request_target"]
-    assert on["pull_request_target"]["branches"] == ["main"]
+    assert list(on) == ["pull_request"]
+    assert on["pull_request"] == {
+        "branches": ["main"],
+        "types": ["opened", "synchronize", "reopened", "edited"],
+    }
+    assert wf["concurrency"] == {
+        "group": "sealed-dir-guard-${{ github.event.pull_request.number }}",
+        "cancel-in-progress": True,
+    }
     assert wf["permissions"] == {"contents": "read", "pull-requests": "read"}
+    assert list(wf["jobs"]) == ["sealed-dir"]
+    assert set(job) == {"runs-on", "timeout-minutes", "env", "steps"}
     for step in job["steps"]:
-        assert "uses" not in step
+        assert set(step) <= {"name", "shell", "run"}
         assert "${{" not in step.get("run", "")
 
 

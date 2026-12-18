@@ -1,0 +1,61 @@
+# R4 checklist for the TMLR submission (C4, rule T4.2; CONA-200). One item per author-guideline requirement read
+# from TMLR's pages on 2026-12-18 (the 2026-12-17 captures in evidence/tmlr/, unchanged that day). `met: true` only
+# where the repository shows it; an item that waits on a build the agent cannot run, or on the author, is
+# `met: false` with the reason, and check.py package fails on it until it is met.
+items:
+- item: Submission is a PDF generated with the TMLR LaTeX stylefile and template, unmodified
+  source_url: https://jmlr.org/tmlr/author-guide.html
+  met: false
+  how: >-
+    paper/styles/tmlr/ holds the stylefile unedited (sha256 pinned in SOURCE.yaml); scripts/paper/build_anon.py
+    builds with it. Not built: tectonic is not installed where the agent runs, so manuscript.pdf does not exist.
+- item: Submission is anonymised (double-blind review)
+  source_url: https://jmlr.org/tmlr/author-guide.html
+  met: false
+  how: >-
+    The \ifanon build drops the author block and the repository link (F42); check.py anon (T4.3) checks the built
+    PDF's text and metadata. Not checked: there is no built PDF, and pdftotext is not installed where the agent runs.
+- item: No link to another version of the work that carries the author's name
+  source_url: https://jmlr.org/tmlr/author-guide.html
+  met: false
+  how: >-
+    In the source, the only such link (the repository URL, F42) is dropped by \ifanon, and the archive DOIs are
+    not cited. Confirmed only by T4.3 on the built PDF, which has not run.
+- item: Language-model use is stated in a footnote on the first page
+  source_url: https://jmlr.org/tmlr/faq.html
+  met: true
+  how: paper.tex footnote after \maketitle (F43, CH42); its responsibility sentence awaits the author's confirmation.
+- item: Supplementary material, if any, is PDF or ZIP, at most 100 MB, and anonymised
+  source_url: https://jmlr.org/tmlr/author-guide.html
+  met: false
+  how: >-
+    The anonymised paper points to the anonymised supplementary material for code, run files and pre-registration,
+    so it is needed. Not made: it needs an anonymous copy of the repository, which the agent was told not to create.
+- item: All authors have complete and active OpenReview profiles (affiliations, conflicts, publication history)
+  source_url: https://jmlr.org/tmlr/author-guide.html
+  met: false
+  how: The author's own account; the agent creates no account. Awaits the author.
+- item: Funding, competing interests and human-subjects (IRB) information are supplied
+  source_url: https://jmlr.org/tmlr/author-guide.html
+  met: false
+  how: statements.yaml competing_interests and funding are empty; the author gives them on the card on CONA-146.
+- item: Broader Impact Statement included if the work carries a significant risk of harm
+  source_url: https://jmlr.org/tmlr/author-guide.html
+  met: false
+  how: >-
+    The manuscript has no Broader Impact Statement. Whether the work carries a significant risk of harm is the
+    author's judgement; it awaits the author.
+- item: Original contribution, not submitted in parallel to another archival peer-reviewed venue
+  source_url: https://jmlr.org/tmlr/editorial-policies.html
+  met: false
+  how: >-
+    venues.yaml records prior_publication: allows (overlap with preprint servers is allowed). That the work is under
+    review nowhere else is a statement in the author's name; it awaits the author.
+- item: Not a survey paper (TMLR no longer reviews surveys from 2026-09-01)
+  source_url: https://jmlr.org/tmlr/faq.html
+  met: true
+  how: The manuscript reports a pre-registered experiment.
+- item: Every author has authorship budget left for the year (Generalized Harmonic Quota Rule)
+  source_url: https://jmlr.org/tmlr/editorial-policies.html
+  met: false
+  how: Only the author's OpenReview record shows it; awaits the author.

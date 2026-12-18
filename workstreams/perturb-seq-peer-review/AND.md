@@ -1,7 +1,8 @@
 # A&D: perturb-seq-peer-review
 
 Source task: CONA-158 (design), parent CONA-146. Requirements: `PVR.md` (R1 to R8), approved 2026-12-15 (approvals row 7).
-Research: `research/research-brief.md` (not repeated here). Status: plan-valid draft, for the author's blueprint review.
+Research: `research/research-brief.md` (not repeated here). Status: approved blueprint (approvals row 12, at `7c8ac433`);
+the contract readings CR1 to CR16 were added after it.
 
 The work is a paper, not a service. The "system" is a set of files under version control, a small checker that makes
 every deliverable testable, the existing build and deposit pipeline of `projects/perturb-seq-eval`, and the cards the
@@ -191,7 +192,9 @@ month.
 
 State lives only in these files and the approvals log. The deposit state is the pipeline's own state file.
 
-**Contract readings** (CTO rulings on CONA-169, 2026-12-17; they clarify the schema above and add no requirement):
+**Contract readings** (CTO rulings: CR1 to CR5 on CONA-169, 2026-12-17; the others on the task and the date each names). CR1
+to CR10 and CR12 to CR16 clarify the schema above and add no requirement. CR11 adds two: `citations.yaml` tracks
+exactly one paper, and a `manuscript` block that gives both a DOI and a title must match on both.
 
 - CR1. A capture's `file` (a venue's `proof` in C3, an item in `evidence/<slug>/index.yaml` in C5) and a source's
   `capture_file` (C8) are paths relative to `PR/`, for example `evidence/<slug>/<name>`. The resolved path stays
@@ -212,7 +215,9 @@ State lives only in these files and the approvals log. The deposit state is the 
   Such a venue counts toward the five. T3.4b is the rule that stops it being recorded as `chosen` (CTO ruling on
   CONA-168, 2026-12-17).
 - CR8. The Perturb-seq paper's DOIs are one set, and T6.2 and T8.1 use the same set (CTO ruling on CONA-175,
-  2026-12-17). It is the lineage in `projects/perturb-seq-eval/CITATION.cff`:
+  2026-12-17). `projects/perturb-seq-eval/CITATION.cff` gives most of it: the Zenodo DOIs (its `doi`, its
+  `identifiers` and the lineage comment), the Figshare article DOI and the Figshare version DOIs `.v6` to `.v9`. The
+  set adds the Figshare version DOIs `.v1` to `.v5`, which the file does not list:
   - the Zenodo concept DOI `10.5281/zenodo.19716140`;
   - the nine Zenodo version DOIs `10.5281/zenodo.19716141` (v1), `19721470` (v2), `19748260` (v3), `20060974` (v4),
     `20074427` (v5), `23422745` (v6, 0.6.0), `24430429` (v7, 0.6.1), `24518637` (v8, 0.6.2) and `24519260` (v9,
@@ -242,6 +247,24 @@ State lives only in these files and the approvals log. The deposit state is the 
   - A `manuscript` block names the paper when it gives a `doi`, a `title` or both, and each one given matches: the
     `doi` is in CR8, and the `title` starts with the paper's title. A block with neither fails.
   - `preprint.yaml`'s own `doi` and `url` belong to the preprint and are not checked against CR8.
+- CR12. T3.1, a shortlist venue that does not count (CTO ruling 2 on CONA-183, 2026-12-17). It fails `venues`
+  only when fewer than five venues count, or when it is the `chosen` venue. A venue that may not be shortlisted at
+  all (barred by T3.2, T3.5 or T3.6) always fails.
+- CR13. T8.2, a later month (CTO ruling 3 on CONA-183, 2026-12-17). An entry for a month after the delivery month
+  fails; it does not extend the range of months the rule requires.
+- CR14. CR2, a date where a time is expected (CTO ruling 4 on CONA-183, 2026-12-17). Where a UTC time is expected
+  (for example `made_at`, `captured_at`), a date with no time is midnight UTC, quoted or not.
+- CR15. T2.3, a listed commit that also touches a path outside the rule (CTO ruling on CONA-197, 2026-12-18).
+  "Every other path is outside this rule by name" covers all of T2.3, so the clause "a listed commit touches only
+  the files its entry names" counts manuscript-source paths only. A listed commit that also touches
+  `paper/SUBMISSION.md`, `paper/peer_review/`, a path outside the project or another path outside the rule passes;
+  one that touches a manuscript-source file its entries do not name fails. The two generated files are left to the
+  lock check (T2.4), as T2.3 says.
+- CR16. T2.1, when it binds (CTO direction on CONA-199, 2026-12-18: record what the checker does). T2.1 says "at the
+  end of phase 3" and does not say when that is. `check.py` reads it from the change list: once
+  `PR/change_list.yaml` exists, `changes` and `all` fail on every blocking or major finding still `open`; while it
+  does not exist, `all` does not check T2.1 (and `changes` fails on the missing file). A change list that does not
+  load, or is not a mapping, fails on that error and T2.1 is not reported until it is fixed.
 
 ## Failure handling
 

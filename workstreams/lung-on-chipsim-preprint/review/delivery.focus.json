@@ -1,0 +1,114 @@
+{
+  "admitted": {
+    "criteria": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "decisions": [],
+    "requirements": [
+      "R1",
+      "R2",
+      "R3",
+      "R4",
+      "R5",
+      "R6",
+      "R7",
+      "R8"
+    ]
+  },
+  "bottleneck": "accept",
+  "criteria": [
+    {
+      "evidence": "https://github.com/supmo668/bioFM/actions/runs/49721311577",
+      "n": 1,
+      "requirements": [
+        "R1",
+        "R5",
+        "R6"
+      ],
+      "status": "met",
+      "text": "Every reported number is reproducible. Measured by: 100% of numerals in the results sections resolve to a value derived by code from a tracked file; a changed input changes the PDF or fails the build"
+    },
+    {
+      "evidence": "https://github.com/supmo668/bioFM/actions/runs/49721311577",
+      "n": 2,
+      "requirements": [
+        "R2"
+      ],
+      "status": "met",
+      "text": "Every citation is real and read. Measured by: 100% of bibliography entries carry a DOI that already appears in a tracked, ratified evidence file; 0 new sources"
+    },
+    {
+      "evidence": "https://github.com/supmo668/bioFM/actions/runs/49721311577",
+      "n": 3,
+      "requirements": [
+        "R3",
+        "R4"
+      ],
+      "status": "met",
+      "text": "Nothing unratified reads as ratified. Measured by: 0 unlabelled occurrences of unratified material"
+    },
+    {
+      "evidence": "https://github.com/supmo668/bioFM/actions/runs/49721311615",
+      "n": 4,
+      "requirements": [
+        "R8"
+      ],
+      "status": "met",
+      "text": "The bundle is submittable. Measured by: the arXiv packaging job is green and emits a bundle with a `.bbl` and the metadata file"
+    },
+    {
+      "evidence": "https://github.com/supmo668/bioFM/blob/main/workstreams/lung-on-chipsim-preprint/review/delivery.md",
+      "n": 5,
+      "requirements": [
+        "R7"
+      ],
+      "status": "met",
+      "text": "A reviewer can evaluate it without the repository. Measured by: one HACP review page, a deck and the figures"
+    }
+  ],
+  "decisions": [],
+  "inputsSha": "d6a94f96539ac1e410aef61ed8697e29e96fd090e1612fa4350f39176fbe5bbf",
+  "linked": {
+    "decisions": [],
+    "requirements": [
+      "R9"
+    ]
+  },
+  "needs": [],
+  "render": "delivery",
+  "sections": {
+    "Ask": [],
+    "Bottleneck decision": [
+      "accept"
+    ],
+    "Evidence": [],
+    "Limits": [],
+    "Links": [],
+    "Open questions": [],
+    "Structure visual": [
+      "accept"
+    ],
+    "Success criteria and evidence": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      "R1",
+      "R2",
+      "R3",
+      "R4",
+      "R5",
+      "R6",
+      "R7",
+      "R8"
+    ],
+    "Try it": []
+  },
+  "version": 1,
+  "ws": "lung-on-chipsim-preprint"
+}
