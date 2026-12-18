@@ -3504,18 +3504,17 @@ REAL_PACKAGE = REAL_PR / "package" / "tmlr"
 
 def test_p4_committed_tmlr_package_fails_only_on_what_awaits_a_build_or_the_author():
     """The package is not complete, and says so: its check fails on the manuscript PDF (no TeX
-    engine where it was made), on the empty competing-interests statement, and on checklist items
-    recorded `met: false`; on nothing else."""
+    engine where it was made) and on checklist items recorded `met: false`; on nothing else. The
+    competing-interests statement is the author's answer on card cf7ef6a7 (CONA-217), so an
+    empty statement is no longer an expected failure."""
     lines: list[str] = []
     code = check.main(["package", "--root", str(REAL_ROOT)], out=lines.append)
     assert code == 1
     doc = yaml.safe_load((REAL_PACKAGE / "checklist.yaml").read_text())
     unmet = {it["item"] for it in doc["items"] if it["met"] is not True}
     for ln in lines:
-        assert (
-            "manuscript.pdf missing" in ln
-            or "competing_interests is missing or empty" in ln
-            or any(repr(item) in ln and "is not met" in ln for item in unmet)
+        assert "manuscript.pdf missing" in ln or any(
+            repr(item) in ln and "is not met" in ln for item in unmet
         ), ln
 
 
@@ -3525,6 +3524,68 @@ def test_p4_every_statement_records_the_authors_confirmation_state():
     assert set(check.STATEMENT_KEYS) <= set(doc)
     for key, value in doc.items():
         assert value["author_confirmation"] in ("awaiting", "confirmed"), key
+
+
+def test_p4_a_confirmed_statement_names_the_card_and_date_that_confirmed_it():
+    """A statement marked confirmed says where the author confirmed it: a card and a date."""
+    doc = yaml.safe_load((REAL_PACKAGE / "statements.yaml").read_text())
+    for key, value in doc.items():
+        if value["author_confirmation"] == "confirmed":
+            by = value.get("confirmed_by")
+            assert isinstance(by, str) and re.search(r"\bcard [0-9a-f]{8}\b", by), key
+            day = re.search(r"\b\d{4}-\d{2}-\d{2}\b", by)
+            assert day, key
+            dt.date.fromisoformat(day.group())  # a real date, not just its shape
+
+
+def test_p4_the_authors_answers_on_card_cf7ef6a7_are_recorded():
+    """CONA-217: the author's answers are recorded as given; the parallel-submission statement,
+    decided by the CTO on the author's delegation, still awaits the author."""
+    doc = yaml.safe_load((REAL_PACKAGE / "statements.yaml").read_text())
+    assert doc["competing_interests"]["text"] == "The author declares no competing interests."
+    assert doc["funding"]["text"] == "This work received no external funding."
+    for key in ("competing_interests", "funding", "broader_impact"):
+        assert doc[key]["author_confirmation"] == "confirmed", key
+        assert "cf7ef6a7" in doc[key]["confirmed_by"], key
+    assert doc["language_model_assistance"]["author_confirmation"] == "confirmed"
+    assert "a956ccd6" in doc["language_model_assistance"]["confirmed_by"]
+    assert "no Broader Impact Statement" in doc["broader_impact"]["text"]
+    parallel = doc["no_parallel_submission"]
+    assert parallel["author_confirmation"] == "awaiting"
+    assert "Zenodo" in parallel["text"] and "Figshare" in parallel["text"]
+    assert doc["human_subjects"]["author_confirmation"] == "awaiting"
+
+
+def test_p4_a_checklist_item_is_met_exactly_when_its_statements_are_confirmed():
+    """The checklist and statements.yaml agree: an item backed by statements in the author's name
+    is met when, and only when, every one of them is confirmed."""
+    statements = yaml.safe_load((REAL_PACKAGE / "statements.yaml").read_text())
+    items = yaml.safe_load((REAL_PACKAGE / "checklist.yaml").read_text())["items"]
+    backed_by = {
+        "Language-model use is stated": ("language_model_assistance",),
+        "Funding and competing-interests information": ("funding", "competing_interests"),
+        "Human-subjects reporting (IRB)": ("human_subjects",),
+        "Broader Impact Statement": ("broader_impact",),
+        "Original contribution, not submitted in parallel": ("no_parallel_submission",),
+    }
+    for prefix, keys in backed_by.items():
+        (item,) = [it for it in items if it["item"].startswith(prefix)]
+        confirmed = all(statements[k]["author_confirmation"] == "confirmed" for k in keys)
+        assert item["met"] is confirmed, prefix
+
+
+def test_p4_items_awaiting_the_author_stay_unmet():
+    """Only the author's own word or account meets these items; none is met by the agent."""
+    doc = yaml.safe_load((REAL_PACKAGE / "checklist.yaml").read_text())
+    met = {it["item"]: it["met"] for it in doc["items"]}
+    for prefix in (
+        "All authors have complete and active OpenReview profiles",
+        "Human-subjects reporting (IRB)",
+        "Original contribution, not submitted in parallel",
+        "Every author has authorship budget left",
+    ):
+        (name,) = [k for k in met if k.startswith(prefix)]
+        assert met[name] is False, name
 
 
 @pytest.mark.parametrize("name", ["cover_letter.md", "form_guide.md"])

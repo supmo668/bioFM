@@ -1,9 +1,12 @@
 # R4 statements for the TMLR submission (C4 of workstreams/perturb-seq-peer-review/AND.md, rule T4.1; CONA-200).
-# Every statement here is made in the author's name. Each one is a DRAFT the agent wrote from the repository and
-# AWAITS THE AUTHOR'S CONFIRMATION on a card on CONA-146 (`author_confirmation: awaiting`); none is confirmed.
-# Where the repository records nothing to draft from, `text` is empty and check.py package fails on it until the
-# author gives the statement. T4.1 requires the first five keys; funding, licence and authorship are asked for by
-# TMLR's author guide or are statements in the author's name, and are kept here for the same confirmation.
+# Every statement here is made in the author's name. `author_confirmation` says where each one stands:
+# - confirmed: the author gave or confirmed it on a card on CONA-146; `confirmed_by` names the card and its date.
+#   competing_interests, funding and broader_impact come from the author's answers on card cf7ef6a7 (2026-12-18);
+#   language_model_assistance was confirmed as written on card a956ccd6 (2026-12-18) (CONA-217).
+# - awaiting: a DRAFT the agent (or the CTO) wrote from the repository; the author confirms it on the submission card.
+# T4.1 requires the first five keys; funding, licence, authorship, human subjects and parallel submission are asked
+# for by TMLR's author guide or editorial policies, or are statements in the author's name, and are kept here for the
+# same confirmation. broader_impact records that no statement is added to the manuscript.
 # Nothing in this file goes into the anonymised PDF or its supplementary material.
 data_and_code_availability:
   text: >-
@@ -41,19 +44,59 @@ language_model_assistance:
     the Claude Code harness) wrote and revised most of the code and of the text of this manuscript under the
     author's direction, ran internal reviews of both, and coordinated the work. The hypotheses, criteria and
     amendments were decided by the author, who is responsible for the ideas, claims and results."
-  author_confirmation: awaiting
+  author_confirmation: confirmed
+  confirmed_by: card a956ccd6 on CONA-146, 2026-12-18 (the author confirmed the footnote as written)
   note: >-
-    The footnote's second sentence is marked in paper.tex as awaiting the author's confirmation (Reviewer's verdict
-    on CONA-192); the agent did not reword it. It names no author in the anonymised build.
+    The author confirmed the footnote unchanged, its second sentence (the author's responsibility) included, which
+    the Reviewer had left for the author on CONA-192. It names no author in the anonymised build. The LaTeX comment
+    above the footnote in paper.tex still reads "AWAITS THE AUTHOR'S CONFIRMATION"; it is not in the PDF, and
+    paper.tex was left unchanged in CONA-217 (the manuscript and its recorded hashes stay as built), so the comment
+    is updated with the next change to paper.tex.
   source: paper.tex F43 footnote; TMLR FAQ (first-page footnote) and editorial policies (LLM use)
 competing_interests:
-  text: ""
-  author_confirmation: awaiting
-  note: The repository records no competing-interest statement; the author gives it (TMLR author guide asks for it).
+  text: The author declares no competing interests.
+  author_confirmation: confirmed
+  confirmed_by: card cf7ef6a7 on CONA-146, 2026-12-18 (answer "None")
+  source: the author's answer; TMLR author guide (competing interests)
 funding:
-  text: ""
+  text: This work received no external funding.
+  author_confirmation: confirmed
+  confirmed_by: card cf7ef6a7 on CONA-146, 2026-12-18 (answer "No external funding")
+  source: the author's answer; TMLR author guide (funding)
+broader_impact:
+  text: >-
+    Not needed: no Broader Impact Statement is added to the manuscript. TMLR requires one only for work that carries
+    a significant risk of harm, and the author judged that this work does not.
+  author_confirmation: confirmed
+  confirmed_by: card cf7ef6a7 on CONA-146, 2026-12-18 (answer "Not needed", the author's judgement)
+  source: the author's answer; TMLR author guide and editorial policies (Broader Impact Statement)
+no_parallel_submission:
+  text: >-
+    This manuscript is an original contribution. It is not under review at, and has not been published in, any
+    other archival peer-reviewed venue. Earlier versions are archived on Zenodo and on Figshare; these are archive
+    records without peer review.
   author_confirmation: awaiting
-  note: The repository records no funding statement; the author gives it (TMLR author guide asks for it).
+  decided_by: >-
+    the CTO, on the author's delegation (card cf7ef6a7 on CONA-146, 2026-12-18: "decide about this . the only site
+    published is Zenodo (you have all the context)")
+  note: >-
+    Basis: agents submitted the paper nowhere; the author names no venue; venues.yaml records TMLR as the one chosen
+    venue and no parallel venue; TMLR's editorial policies allow overlap with a version on a preprint server. The
+    author named Zenodo only; the repository also records the Figshare record 10.6084/m9.figshare.32086920
+    (citations.yaml, prior_versions above), whose DOI resolved on 2026-12-18, so Figshare stays in the text. The
+    CTO shows the difference to the author, who confirms this statement on the submission card.
+  source: venues.yaml chosen venue; citations.yaml; TMLR editorial policies (dual submissions and originality)
+human_subjects:
+  text: >-
+    The work involves no human subjects. Its data are public Perturb-seq screens of the K562 cell line (Adamson et
+    al. 2016; Norman et al. 2019), downloaded from their public source; no human participant was recruited or
+    studied, so no IRB review applied.
+  author_confirmation: awaiting
+  note: >-
+    Drafted from the repository (paper.tex data and scope paragraphs; the supplementary ZIP's download scripts).
+    TMLR's author guide asks the authors to provide human-subjects (IRB) information, so it is the author's word;
+    card cf7ef6a7 did not ask it, and the author confirms it on the submission card.
+  source: paper.tex (K562 Perturb-seq screens); TMLR author guide (human subjects reporting, IRB)
 licence:
   text: >-
     The submission is licensed under CC BY 4.0 from submission to final publication, as TMLR states for all

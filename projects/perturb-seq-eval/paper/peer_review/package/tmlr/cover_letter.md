@@ -1,8 +1,9 @@
 <!--
 Draft cover letter for the TMLR submission (C4, rule T4.1; CONA-200). TMLR's pages ask for no cover letter; this is
 for the author to send or leave out. It is written to stay anonymous (no name, affiliation or link to a named
-version), so it can go with the double-blind submission. Every sentence is in the author's name and AWAITS THE
-AUTHOR'S CONFIRMATION on the card on CONA-146.
+version), so it can go with the double-blind submission. Every sentence is in the author's name. The sentence on
+language-model use matches the footnote the author confirmed on card a956ccd6 on CONA-146 (2026-12-18); the rest of
+the letter AWAITS THE AUTHOR'S CONFIRMATION on the submission card.
 -->
 
 Dear Editors-in-Chief,
