@@ -2834,6 +2834,34 @@ def test_t43_stream_pass_reads_hex_and_utf16_variants(repo, tmp_path, monkeypatc
     assert _streams_fail(code, lines), lines
 
 
+@pytest.mark.parametrize(
+    "obj, flate",
+    [
+        # an ASCII letter written as an octal escape
+        (b"<< /Author (Ada-Lou Ex\\141mple) >>", False),
+        # the space written as an octal escape, in a content stream
+        (b"[(Ada-Lou\\040Example)] TJ", True),
+        # a needless escape before a letter (the backslash is dropped)
+        (b"<< /Subject (Fictional Institute of \\Testing) >>", False),
+    ],
+)
+def test_t43_stream_pass_reads_escaped_plain_literals(repo, tmp_path, monkeypatch, obj, flate):
+    """CONA-212 review: a plain literal (no BOM) whose term is broken by an escape is decoded."""
+    code, lines = run_anon_pdf(repo, tmp_path, monkeypatch, obj, flate)
+    assert _streams_fail(code, lines), lines
+
+
+def test_t43_stream_pass_reads_a_non_ascii_name_in_octal_escapes(repo, tmp_path, monkeypatch):
+    """CONA-212 review: a PDFDocEncoding name written as octal escapes (Jos\\351) is found."""
+    cff = ANON_CFF.replace('"Ada-Lou"', '"Jos\u00e9"').replace('"Example"', '"M\u00fcller"')
+    (repo / PROJ / "CITATION.cff").write_text(cff)
+    pdf = _anon_pdf_with(tmp_path, b"<< /Author (Jos\\351 M\\374ller) >>")
+    _fake_tools(tmp_path, monkeypatch, CLEAN_TEXT)
+    lines: list[str] = []
+    code = check.main(["anon", "--root", str(repo), "--pdf", str(pdf)], out=lines.append)
+    assert _streams_fail(code, lines), lines
+
+
 def test_t43_stream_pass_passes_hex_and_utf16_strings_without_a_term(repo, tmp_path, monkeypatch):
     obj = (
         b"<< /Author <"
