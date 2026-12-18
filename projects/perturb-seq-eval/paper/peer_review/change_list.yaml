@@ -410,3 +410,13 @@ changes:
   before: main body pages 1 to 24 (article class), probe/recommender and implementation in the body
   after: main body pages 1 to 22; probe/recommender (sec:probe) and implementation (sec:impl) in the appendix; re-measure
     in the TMLR stylefile at R4
+- id: CH44
+  finding: F43
+  location: paper.tex first page, TeX comment above the language-model footnote (Reviewer's verdict on CONA-192)
+  files:
+  - paper/paper.tex
+  commit: 4cf7853547b29c869cc4dae176bd3a250c2ffb83
+  before: no record in the source that the footnote's responsibility sentence is the author's to confirm
+  after: a TeX comment that the sentence "The hypotheses, criteria and amendments were decided by the author, who is responsible
+    for the ideas, claims and results" awaits the author's confirmation (card on CONA-146); the sentence is unchanged and
+    nothing changes in the built PDF
