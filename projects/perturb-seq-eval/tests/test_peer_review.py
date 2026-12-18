@@ -2855,6 +2855,77 @@ def test_c7_main_body_pages_is_the_page_where_the_references_begin(text, pages):
     assert build_anon.main_body_pages(text) == pages
 
 
+def _bbox(*pages: list[tuple[str, float]], height: float = 792.0) -> str:
+    """pdftotext -bbox-layout output: one page per argument, each a list of (line text, yMin).
+    Every page carries the running header and a page number, as the TMLR stylefile sets them."""
+    out = ['<?xml version="1.0" encoding="UTF-8"?>',
+           '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" '
+           '"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">',
+           '<html xmlns="http://www.w3.org/1999/xhtml"><head><title></title></head><body><doc>']
+    for n, lines in enumerate(pages, start=1):
+        out.append(f'<page width="612.0" height="{height}"><flow><block>')
+        for text, y in [("Under review as submission to TMLR", 40.0), *lines, (str(n), 740.0)]:
+            words = "".join(
+                f'<word xMin="100" yMin="{y}" xMax="140" yMax="{y + 10}">{_html.escape(w)}</word>'
+                for w in text.split()
+            )
+            out.append(f'<line xMin="100" yMin="{y}" xMax="500" yMax="{y + 10}">{words}</line>')
+        out.append("</block></flow></page>")
+    out.append("</doc></body></html>")
+    return "\n".join(out)
+
+
+FULL = [("Body text first line", 90.0), ("Body text last line", 690.0)]
+
+
+@pytest.mark.parametrize(
+    "pages, expected",
+    [
+        # The References open page 3 at the top of the text area: two full pages of main body.
+        ((FULL, FULL, [("References", 90.0), ("A. B. 2020.", 110.0)]), (3, 0.0)),
+        # They begin partway down page 3. The text area is measured on a full body page, from the
+        # top of its first line (90) to the foot of its last (700), header and page number left out.
+        ((FULL, FULL, [("Conclusion ends", 90.0), ("References", 390.0)]), (3, 300 / 610)),
+        # Near the foot of page 2.
+        ((FULL, [("Text", 90.0), ("References", 660.0)]), (2, 570 / 610)),
+        # A line that only mentions the References is not the heading.
+        ((FULL, [("See the References below.", 300.0)]), None),
+    ],
+)
+def test_c7_references_position_is_the_page_and_the_fraction_of_it_above_the_heading(
+    pages, expected
+):
+    got = build_anon.references_position(_bbox(*pages))
+    if expected is None:
+        assert got is None
+    else:
+        assert got[0] == expected[0] and got[1] == pytest.approx(expected[1], abs=0.01)
+
+
+@pytest.mark.parametrize(
+    "page, fraction, length, tmlr_pages",
+    [
+        (13, 0.0, 12.0, 12),  # References open page 13: 12 pages, within TMLR's 12
+        (13, 0.4, 12.4, 13),  # they begin 40% down page 13: the main content runs onto page 13
+        (13, 0.01, 12.0, 12),  # a heading a line below the top margin is not a page of text
+        (1, 0.5, 0.5, 1),
+    ],
+)
+def test_c7_main_body_length_counts_only_the_part_of_the_references_page_above_them(
+    page, fraction, length, tmlr_pages
+):
+    got = build_anon.main_body_length(page, fraction)
+    assert got["pages"] == pytest.approx(length, abs=0.01)
+    assert got["tmlr_pages"] == tmlr_pages
+    assert got["references_page"] == page
+    assert got["within_12"] is (tmlr_pages <= 12)
+
+
+def test_c7_unparseable_bbox_output_is_no_position():
+    assert build_anon.references_position("References\n") is None
+    assert build_anon.references_position("") is None
+
+
 def test_c7_missing_tectonic_or_pdftotext_stops_and_names_each(tmp_path, monkeypatch, capsys):
     empty = tmp_path / "empty"
     empty.mkdir()
@@ -2882,7 +2953,10 @@ def test_c7_end_to_end_with_stand_in_tools(tmp_path, monkeypatch, capsys):
     assert code == 0, msg
     assert (out / "paper.pdf").read_bytes().startswith(b"%PDF")
     assert (out / "src" / "paper_anon.tex").is_file() and (out / "src" / "tmlr.sty").is_file()
-    assert "main body: 3 pages" in msg
+    # The stand-in pdftotext prints plain text for -bbox-layout too, so the position on the page
+    # is not measured and the report says so rather than counting the References page as body.
+    assert "main body: not measured on the page" in msg and "References begin on page 3" in msg
+    assert "main body: 3 pages" not in msg
 
 
 def test_c7_tmlr_stylefile_is_vendored_unedited():
