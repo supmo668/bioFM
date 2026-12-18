@@ -2255,8 +2255,13 @@ def test_t21_is_not_checked_by_all_while_no_change_list_exists(repo):
     rep = report()
     rep["findings"][1].update(severity="major", status="open")
     write_yaml(pr(repo) / "review_report.yaml", rep)
-    _, lines = run(repo, "all")
-    assert not any("T2.1" in ln for ln in lines), lines
+    code, lines = run(repo, "all")
+    assert (code, lines) == (0, []), lines
+    # the same report fails `all` on T2.1 once the change list exists
+    write_yaml(pr(repo) / "change_list.yaml", change_doc())
+    code, lines = run(repo, "all")
+    assert code == 1, lines
+    assert any("F02" in ln and "open" in ln and "T2.1" in ln for ln in lines), lines
 
 
 def test_changes_named_without_a_change_list_fails(repo):
@@ -2333,6 +2338,62 @@ def test_t23_a_listed_commit_may_also_touch_a_path_outside_the_rule(repo, rel):
     rep["findings"][0].update(status="fixed", change_ids=["CH01"])
     code, lines = run_changes(repo, rep, change_doc(change(1, "F01", sha, ["paper/paper.tex"])))
     assert code == 0, lines
+
+
+def test_t23_a_listed_commit_may_also_touch_a_path_outside_the_project(repo):
+    """CR15: a repo path outside the module (it keeps its repo-relative name) is outside the rule."""
+    outside = repo / "workstreams" / "x.md"
+    outside.parent.mkdir(parents=True, exist_ok=True)
+    outside.write_text("notes\n")
+    sha = commit_files(repo, {"paper/paper.tex": "a\n"})
+    assert "workstreams/x.md" in _git(repo, "show", "--name-only", "--format=", sha)
+    rep = report()
+    rep["findings"][0].update(status="fixed", change_ids=["CH01"])
+    code, lines = run_changes(repo, rep, change_doc(change(1, "F01", sha, ["paper/paper.tex"])))
+    assert code == 0, lines
+    assert not any("workstreams/" in ln for ln in lines), lines
+
+
+def test_t23_a_listed_commit_with_an_unnamed_reproduction_test_still_fails(repo):
+    sha = commit_files(
+        repo,
+        {
+            "paper/paper.tex": "a\n",
+            "tests/test_fill_v060_numbers.py": "def test_a():\n    assert 1\n    assert 2\n    assert 3\n",
+        },
+    )
+    rep = report()
+    rep["findings"][0].update(status="fixed", change_ids=["CH01"])
+    code, lines = run_changes(repo, rep, change_doc(change(1, "F01", sha, ["paper/paper.tex"])))
+    assert code == 1, lines
+    assert any("test_fill_v060_numbers.py" in ln and "T2.3" in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize("name", ["résumé.tex", 'a"b.tex', "tab\tname.tex"])
+def test_t23_an_unnamed_manuscript_file_with_a_quoted_name_still_fails(repo, name):
+    """git quotes such a path in its default output; the checker must still see it as source."""
+    rel = f"paper/sections/{name}"
+    sha = commit_files(repo, {"paper/paper.tex": "a\n", rel: "b\n"})
+    rep = report()
+    rep["findings"][0].update(status="fixed", change_ids=["CH01"])
+    code, lines = run_changes(repo, rep, change_doc(change(1, "F01", sha, ["paper/paper.tex"])))
+    assert code == 1, lines
+    assert any(rel in ln and "T2.3" in ln for ln in lines), lines
+    # and unlisted, the same commit is reported as touching the manuscript source
+    code, lines = run_changes(repo, report(), change_doc())
+    assert code == 1 and any(rel in ln and "no change lists it" in ln for ln in lines), lines
+
+
+def test_t23_a_generated_file_in_a_listed_commit_is_left_to_the_lock_check(repo):
+    """T2.3: the generated files are covered by the lock check (T2.4), not by the commit rule."""
+    gen = "paper/sections/generated_numbers.tex"
+    sha = commit_files(repo, {"paper/paper.tex": "a\n", gen: "changed\n"})
+    rep = report()
+    rep["findings"][0].update(status="fixed", change_ids=["CH01"])
+    code, lines = run_changes(repo, rep, change_doc(change(1, "F01", sha, ["paper/paper.tex"])))
+    assert code == 0, lines
+    code, lines = run(repo, "lock")
+    assert code == 1 and any(gen in ln and "locked path" in ln for ln in lines), lines
 
 
 def test_t23_a_listed_commit_with_an_unnamed_manuscript_file_still_fails_beside_outside_paths(
