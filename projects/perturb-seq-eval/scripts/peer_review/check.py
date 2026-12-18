@@ -743,28 +743,53 @@ def _merge_edits(ctx: Ctx, sha: str, name: bytes) -> bool:
     return bool(_git_bytes(ctx, *cmd).strip())
 
 
+def _merge_own_paths(ctx: Ctx, sha: str) -> list[bytes] | None:
+    """The paths a two-parent merge edits itself, judged against git's own merge of its parents
+    (`git merge-tree`): a path whose result differs from that automatic merge is the merge's
+    edit, unless git left it conflicted and the merge resolved it hunk by hunk from the parents
+    (no `--cc` hunk). So a clean merge (renames included) edits nothing, and a merge whose result
+    takes an older parent's manuscript (one at or before the base) is charged with that revert.
+    None when there is no automatic merge to compare with (an octopus merge, or an old git)."""
+    parents = _git(ctx, "rev-list", "--parents", "-n", "1", sha).stdout.split()[1:]
+    if len(parents) != 2:
+        return None
+    r = subprocess.run(
+        ["git", "-C", str(ctx.root), "merge-tree", "--write-tree", "-z", "--name-only", *parents],
+        capture_output=True,
+        check=False,
+    )
+    if r.returncode not in (0, 1):
+        return None
+    fields = r.stdout.split(b"\0")
+    auto, conflicted = fields[0].decode(), set()
+    for name in fields[1:]:
+        if not name:
+            break
+        conflicted.add(name)
+    own = _git_bytes(ctx, "diff-tree", "-z", "--no-commit-id", "--name-only", "-r", auto, sha)
+    return [n for n in own.split(b"\0") if n and (n not in conflicted or _merge_edits(ctx, sha, n))]
+
+
 def _commit_files(ctx: Ctx, sha: str, merge: bool = False) -> list[str]:
     """Project-relative paths a commit touches (paths outside the project keep their repo path).
 
-    A merge touches a path only where its own result differs from every parent in a hunk it did
-    not take from one of them: a conflict resolution written anew, or a line added in the merge
-    (git's combined diff, `--cc`). A clean merge, or a resolution that keeps one side, touches
-    nothing itself; the commits it brings in are in the range on their own."""
+    A merge touches only the paths it edits itself (`_merge_own_paths`): a conflict resolution
+    written anew, a line added in the merge, or a result that takes an older parent's version.
+    A clean merge, or a resolution that keeps one side, touches nothing itself; the commits it
+    brings in are in the range on their own. With no automatic merge to compare with, git's
+    combined diff (`--cc`) decides: a path with a hunk taken from no parent."""
     # -z: git otherwise quotes a name with a non-ASCII or special character ("paper/sections/r\303...")
     # and the quoted form would never match the manuscript source.
     # bytes, decoded with backslashreplace: with -z git prints a name's raw bytes, and one that is
     # not UTF-8 must be reported (as r\xe9.tex), not crash the deliverable.
-    names = _git_bytes(
-        ctx, "diff-tree", "-z", "--no-commit-id", "--name-only", "-r", "--root", "--cc", sha
-    ).split(b"\0")
-    out: list[str] = []
-    for name in names:
-        if not name:
-            continue
-        if merge and not _merge_edits(ctx, sha, name):
-            continue  # every hunk taken from one parent: the merge itself edits nothing here
-        out.append(_project_rel(ctx, name.decode("utf-8", "backslashreplace")))
-    return out
+    names = _merge_own_paths(ctx, sha) if merge else None
+    if names is None:
+        names = _git_bytes(
+            ctx, "diff-tree", "-z", "--no-commit-id", "--name-only", "-r", "--root", "--cc", sha
+        ).split(b"\0")
+        if merge:
+            names = [n for n in names if n and _merge_edits(ctx, sha, n)]
+    return [_project_rel(ctx, n.decode("utf-8", "backslashreplace")) for n in names if n]
 
 
 def check_commits(ctx: Ctx, changes: list) -> list[str]:
