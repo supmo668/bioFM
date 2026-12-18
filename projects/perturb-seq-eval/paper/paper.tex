@@ -48,16 +48,9 @@
 \input{sections/generated_exploratory}
 % The anonymised build withholds the commit hashes of the locked generator's output (the amendment
 % locks and the 0.5.0 record): a hash can be searched to the named repository. The generated files
-% are locked and are not edited; only these macros are redefined, and only in the anonymised build.
-\ifanon
-\renewcommand{\resAmendOneCommit}{withheld for review}
-\renewcommand{\resAmendTwoCommit}{withheld for review}
-\renewcommand{\resAmendThreeCommit}{withheld for review}
-\renewcommand{\resAmendFourCommit}{withheld for review}
-\renewcommand{\resAmendFiveCommit}{withheld for review}
-\renewcommand{\resAmendSixCommit}{withheld for review}
-\renewcommand{\resVFiveRecordCommit}{withheld for review}
-\fi
+% are locked and their macros are not redefined; each use site is wrapped in \anonhash, which prints
+% the hash in the named build and "withheld for review" in the anonymised one.
+\newcommand{\anonhash}[1]{\ifanon withheld for review\else #1\fi}
 
 % ---- Title ----
 \title{Does Multi-Agent Confidence Predict Task Difficulty, or Only React to It?\\
