@@ -2764,6 +2764,140 @@ def test_t43_a_word_that_merely_contains_a_short_family_name_passes(repo, tmp_pa
     assert (code, lines) == (0, []), lines
 
 
+def _utf16_octal(s: str) -> bytes:
+    """A PDF literal string body in UTF-16BE with the byte-order mark, every byte written as an
+    octal escape (as hyperref writes the Info dictionary and the bookmarks)."""
+    return b"".join(b"\\%03o" % b for b in b"\xfe\xff" + s.encode("utf-16-be"))
+
+
+def _anon_pdf_with(tmp_path: Path, obj: bytes, flate: bool = False) -> Path:
+    """A PDF whose one object is `obj` (an Info dictionary), or with flate=True a FlateDecode
+    stream holding it; the faked pdftotext and pdfinfo print nothing of it."""
+    import zlib
+
+    if flate:
+        body = zlib.compress(obj)
+        obj = b"<< /Length %d /Filter /FlateDecode >>\nstream\n" % len(body) + body + b"\nendstream"
+    pdf = tmp_path / "anon.pdf"
+    pdf.write_bytes(b"%PDF-1.5\n1 0 obj\n" + obj + b"\nendobj\n%%EOF\n")
+    return pdf
+
+
+def run_anon_pdf(repo: Path, tmp_path: Path, monkeypatch, obj: bytes, flate: bool = False):
+    (repo / PROJ / "CITATION.cff").write_text(ANON_CFF)
+    pdf = _anon_pdf_with(tmp_path, obj, flate)
+    _fake_tools(tmp_path, monkeypatch, CLEAN_TEXT)
+    lines: list[str] = []
+    code = check.main(["anon", "--root", str(repo), "--pdf", str(pdf)], out=lines.append)
+    return code, lines
+
+
+def _streams_fail(code: int, lines: list[str]) -> bool:
+    return code == 1 and any("objects and streams" in ln and "T4.3" in ln for ln in lines)
+
+
+def test_t43_stream_pass_reads_a_hex_string(repo, tmp_path, monkeypatch):
+    """CONA-212: an author term written as a PDF hex string is found by the stream pass."""
+    obj = b"<< /Author <" + b"Ada-Lou Example".hex().upper().encode() + b"> >>"
+    code, lines = run_anon_pdf(repo, tmp_path, monkeypatch, obj)
+    assert _streams_fail(code, lines), lines
+
+
+def test_t43_stream_pass_reads_a_utf16_string(repo, tmp_path, monkeypatch):
+    """CONA-212: an author term written as a UTF-16BE literal string (BOM FEFF) is found."""
+    obj = b"<< /Author (" + _utf16_octal("Ada-Lou Example") + b") >>"
+    code, lines = run_anon_pdf(repo, tmp_path, monkeypatch, obj)
+    assert _streams_fail(code, lines), lines
+
+
+_UTF16_NAME = "Ada-Lou Example".encode("utf-16-be")
+_UTF16_AFF = _utf16_octal("Fictional Institute of Testing")
+
+
+@pytest.mark.parametrize(
+    "obj, flate",
+    [
+        # UTF-16BE inside a hex string, split by whitespace, lower case
+        (b"<< /Author <feff " + _UTF16_NAME.hex(" ", 3).encode() + b"> >>", False),
+        # odd digit count (the last digit takes an implied 0), closing a dictionary
+        (b"<< /Title <" + b"by ada@fictional.example!".hex().encode()[:-1] + b">>>", False),
+        # raw UTF-16BE bytes in a literal, with balanced unescaped parentheses
+        (b"<< /Keywords (\xfe\xff\x00(" + _UTF16_NAME + b"\x00)) >>", False),
+        # the name after a nested balanced pair, so the literal is read past its inner `)`
+        (b"<< /Keywords (\xfe\xff\x00(\x00x\x00)\x00 " + _UTF16_NAME + b") >>", False),
+        # UTF-16LE with its byte-order mark, as octal escapes
+        (b"<< /Author (" + b"".join(b"\\%03o" % b for b in b"\xff\xfe" + "Ada-Lou Example".encode("utf-16-le")) + b") >>", False),
+        # UTF-8 with its byte-order mark, in a hex string
+        (b"<< /Author <efbbbf" + "Ada-Lou Example".encode().hex().encode() + b"> >>", False),
+        # a backslash-newline continuation inside a UTF-16 literal, in a FlateDecode stream
+        (b"<< /Subject (" + _UTF16_AFF[:40] + b"\\\n" + _UTF16_AFF[40:] + b") >>", True),
+        # a hex string in a content stream
+        (b"[<" + b"0000-0002-1825-0097".hex().encode() + b">] TJ", True),
+    ],
+)
+def test_t43_stream_pass_reads_hex_and_utf16_variants(repo, tmp_path, monkeypatch, obj, flate):
+    code, lines = run_anon_pdf(repo, tmp_path, monkeypatch, obj, flate)
+    assert _streams_fail(code, lines), lines
+
+
+@pytest.mark.parametrize(
+    "obj, flate",
+    [
+        # an ASCII letter written as an octal escape
+        (b"<< /Author (Ada-Lou Ex\\141mple) >>", False),
+        # the space written as an octal escape, in a content stream
+        (b"[(Ada-Lou\\040Example)] TJ", True),
+        # a needless escape before a letter (the backslash is dropped)
+        (b"<< /Subject (Fictional Institute of \\Testing) >>", False),
+    ],
+)
+def test_t43_stream_pass_reads_escaped_plain_literals(repo, tmp_path, monkeypatch, obj, flate):
+    """CONA-212 review: a plain literal (no BOM) whose term is broken by an escape is decoded."""
+    code, lines = run_anon_pdf(repo, tmp_path, monkeypatch, obj, flate)
+    assert _streams_fail(code, lines), lines
+
+
+def test_t43_stream_pass_reads_a_non_ascii_name_in_octal_escapes(repo, tmp_path, monkeypatch):
+    """CONA-212 review: a PDFDocEncoding name written as octal escapes (Jos\\351) is found."""
+    cff = ANON_CFF.replace('"Ada-Lou"', '"Jos\u00e9"').replace('"Example"', '"M\u00fcller"')
+    (repo / PROJ / "CITATION.cff").write_text(cff)
+    pdf = _anon_pdf_with(tmp_path, b"<< /Author (Jos\\351 M\\374ller) >>")
+    _fake_tools(tmp_path, monkeypatch, CLEAN_TEXT)
+    lines: list[str] = []
+    code = check.main(["anon", "--root", str(repo), "--pdf", str(pdf)], out=lines.append)
+    assert _streams_fail(code, lines), lines
+
+
+def test_t43_stream_pass_reads_each_utf16_literal_byte_once():
+    """CONA-212 QG SEC-1: many unclosed UTF-16 literals do not each re-read the bytes after them,
+    so a small crafted PDF cannot make the pass quadratic in time and memory."""
+    data = b"%PDF-1.5\n" + b"(\xfe\xff" * 3000 + b"\n%%EOF\n"
+    text, bad = check.pdf_streams_text(data)
+    assert bad == []
+    assert len(text) < 4 * len(data), len(text)
+
+
+def test_t43_stream_pass_passes_hex_and_utf16_strings_without_a_term(repo, tmp_path, monkeypatch):
+    obj = (
+        b"<< /Author <"
+        + b"Anonymous".hex().encode()
+        + b"> /Title ("
+        + _utf16_octal("Does confidence predict difficulty?")
+        + b") /ID [<00ff> <ab12>] >>"
+    )
+    code, lines = run_anon_pdf(repo, tmp_path, monkeypatch, obj)
+    assert (code, lines) == (0, []), lines
+
+
+def test_t43_stream_pass_finds_nothing_in_the_committed_manuscript():
+    """CONA-212 QG TEST-3: the hex, UTF-16 and escape decoders add no false positive on the
+    committed TMLR manuscript (pdftotext is not needed for the stream pass)."""
+    pdf = ROOT / "paper" / "peer_review" / "package" / "tmlr" / "manuscript.pdf"
+    text, bad = check.pdf_streams_text(pdf.read_bytes())
+    assert bad == []
+    assert check.anon_violations(text, "manuscript", check.anon_terms(ROOT)) == []
+
+
 def test_t43_missing_pdftotext_fails_closed_and_names_it(repo, tmp_path, monkeypatch):
     (repo / PROJ / "CITATION.cff").write_text(ANON_CFF)
     pdf = tmp_path / "anon.pdf"
