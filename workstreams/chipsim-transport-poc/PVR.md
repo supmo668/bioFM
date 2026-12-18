@@ -37,6 +37,21 @@ under approvals row 211: this ticket carries the pivot, not a widening of HACA-1
   GPU machine) in the connected GCP project. molab stays the presentative/illustrative first
   runner (R9); Weave→`wildcard-ml` (R7) and checkpointing (R8) are unchanged. The spend
   ceiling is restated against Vertex GPU pricing (§4).
+- 2026-12-18 — Board redirect at the Vertex PVR approval gate (paperclip interaction
+  `f790c395` on HACA-593, **Request changes**, verbatim): *"Do GPU work on 32GB molab where
+  possible to reduce cost, and authorize Vertex AI when it's insufficient."* Folded into this
+  revision: the GPU policy inverts to **molab-first**. The molab 32 GB GPU runner is the
+  **default** runner for every GPU leg it can carry; **Vertex AI is the escalation path**,
+  reached only on a recorded insufficiency finding, and the $300 ceiling becomes a cap on
+  that escalation rather than the expected spend (R2, R9, §4). This corrects the earlier CTO
+  assumption that molab was presentative-only and sequential to Vertex — the board means
+  substitution where molab is capable. The directive also carried a live molab sandbox URL,
+  notebook id and launch token: **no part of it is copied into this or any tracked file**;
+  molab credentials resolve from Infisical (`/dev/molab`: `MOLAB_M8_TOKEN`, `MOLAB_M8_URL`,
+  both present and self-bindable by the CTO). Secret *values* are redacted to agents by the
+  gateway, so the CTO cannot verify whether the stored pair matches the board's newly-issued
+  sandbox; if it is stale, the board refreshes it in Infisical and the build picks it up with
+  no change here.
 
 ## Agent assumptions
 
@@ -59,11 +74,20 @@ under approvals row 211: this ticket carries the pivot, not a widening of HACA-1
   **GCP** project for Vertex is `wildcard-tasks` (the Google Cloud connection), a separate
   thing. (Assumption — CTO; flagged on the re-ask for the board to correct if `wildcard-ml`
   means a GCP or Paperclip project.)
-- Vertex replaces Modal as the heavy-compute and fine-tuning runner; molab is the
-  **presentative/illustrative first runner** (a demonstrable, owner-followable UI surface —
-  the marimo notebook), not a replacement for Vertex: the heavy full-corpus Boltz-2 pass and
-  fine-tuning run on Vertex under the ceiling once the molab illustrative pass is agreed.
-  (Assumption — CTO; "first" reads as sequence, not substitution.)
+- ~~Vertex replaces Modal as the heavy-compute and fine-tuning runner; molab is the
+  presentative/illustrative first runner, not a replacement for Vertex.~~ **Corrected by the
+  board 2026-12-18** (interaction `f790c395`): molab *is* the substitute wherever it is
+  capable. The standing reading is now **molab-first** — every GPU leg runs on the molab
+  32 GB GPU runner unless a recorded insufficiency finding (below) says it cannot, and only
+  then does that leg escalate to Vertex AI. molab remains the owner-followable surface as
+  well; that is now a side effect of it being the default runner, not its only purpose.
+- **"Insufficient" is defined, not judged ad hoc.** A molab leg is insufficient only when one
+  of these is measured and recorded: (a) it does not fit — the model or batch exceeds 32 GB
+  VRAM at batch size 1 after the standard memory reductions; (b) it does not finish — the
+  projected wall-clock for the leg on molab exceeds 12 h, or the sandbox's session/idle limit
+  truncates it and checkpoint-resume (R8) cannot carry it; (c) it is not available —
+  the runner is down or the quota is refused. Cost alone is never a reason to escalate: molab
+  is the cheap path. (Assumption — CTO; a threshold the board can move on the card.)
 
 ## Vision
 
@@ -109,7 +133,9 @@ reward/termination) do not — only M6–M8 carry over, cited below.
   score on the held-out split → know whether it helped.
 - **Cost, end to end.** The fallback arm + surrogate fit + scoring is CPU-minutes (measured
   at item 1). The **Boltz-2 feature arm is the bottleneck**: GPU inference per compound ×
-  corpus size, billed as Vertex AI custom-job GPU time. Per-compound GPU time is **guessed**
+  corpus size, run on the molab 32 GB GPU runner (no cloud bill) and billed as Vertex AI
+custom-job GPU time only on an escalated leg. Item 1's measurement is also what decides
+whether molab is sufficient for the full pass. Per-compound GPU time is **guessed**
   until item 1 measures it.
 - **Trials in the POC size.** Low tens (see §4).
 - **The bottleneck: the Boltz-2 feature pass.** Decision deferred to experiment item 2, made
@@ -152,14 +178,21 @@ reward/termination) do not — only M6–M8 carry over, cited below.
 - **Trip-wire.** 2× the budget = 40 trials, **and** a money ceiling on irreversible Vertex AI
   spend (below). Passing either stops the work for a fresh §1–§3 diagnosis before any further
   experiment. These set no default; the board approves them with this PVR.
-- **Irreversible-spend ceiling (board-approved on this PVR).** Google Cloud **Vertex AI** GPU
-  spend for the Boltz-2 feature arm **and any fine-tuning**, capped at **$300 USD** (agent
-  estimate: one full corpus feature pass + the fine-tune job + reruns + the sanity probe, at
-  Vertex A100 `a2-highgpu-1g` on-demand ~$3.7–4.4/GPU-hr; the real per-compound cost is
-  measured at item 1 before the full pass). Enforced by wiring `spend.enabled` +
-  `spend.default_cap_usd: 300` in `agency.yaml` and `tools/spend check --cap 300` around the
-  Vertex leg before build. No other irreversible spend is authorised by this PVR. Modal is
-  not used.
+- **GPU policy: molab-first, Vertex on escalation (board, 2026-12-18).** Every GPU leg — the
+  sanity probe, the full-corpus Boltz-2 feature pass, and any fine-tuning — is attempted on
+  the **molab 32 GB GPU runner** first, at no irreversible cloud spend. A leg moves to Vertex
+  AI only after an insufficiency finding (a), (b) or (c) above is measured and written to the
+  ledger with the evidence. The expected spend on the planned path is therefore **$0**;
+  Vertex is the contingency, not the plan.
+- **Irreversible-spend ceiling (board-approved on this PVR) — a cap on escalation.** Google
+  Cloud **Vertex AI** GPU spend, for whichever legs escalate off molab, capped at **$300 USD**
+  in total. This is a ceiling, not a budget: it is spent only to the extent molab cannot carry
+  a leg. (The $300 figure remains the earlier agent estimate for a full corpus pass +
+  fine-tune + reruns at Vertex A100 `a2-highgpu-1g` on-demand ~$3.7–4.4/GPU-hr; the real
+  per-compound cost is measured at item 1 on the sanity case before any full pass.) Enforced
+  by wiring `spend.enabled` + `spend.default_cap_usd: 300` in `agency.yaml` and
+  `tools/spend check --cap 300` around any Vertex leg before build; passing it halts and asks.
+  No other irreversible spend is authorised by this PVR. Modal is not used.
 
 ### 5. Envelope and ledger
 
@@ -167,7 +200,8 @@ reward/termination) do not — only M6–M8 carry over, cited below.
   class, split mechanics, sandbox stepping, the spend split between arms — up to the 20-trial
   budget and under the $300 Vertex AI ceiling.
 - **Outside the envelope (stops and asks).** Any paid data source; any curation of biological
-  numbers (framing B); Vertex AI spend past $300; corpus expansion beyond the two TDC sets;
+  numbers (framing B); Vertex AI spend past $300; escalating a leg to Vertex without a
+  recorded insufficiency finding; corpus expansion beyond the two TDC sets;
   any lung/clinical claim beyond "intestinal source domain"; any return to Modal.
 - **Ledger.** `ledger.md` beside this PVR, one row per finished experiment
   (`| # | hypothesis | change | cost | result | rules out | running cost |`), cost in trials
@@ -178,8 +212,9 @@ reward/termination) do not — only M6–M8 carry over, cited below.
 1. A reproducible, cited Caco-2 corpus (TDC `Caco2_Wang` + `Pgp`) ingested with per-source
    provenance and a scaffold-based held-out split, no agent-written biological number (R1).
 2. Both arms — Boltz-2 LBM and the RDKit physicochemical fallback — produce features for every
-   corpus compound within the approved $300 Vertex AI ceiling, the per-compound cost measured
-   on the sanity case first (R2, R3).
+   corpus compound, run on the molab 32 GB GPU runner wherever it is sufficient and within
+   the approved $300 Vertex AI escalation ceiling where it is not, the per-compound cost
+   measured on the sanity case first (R2, R3).
 3. A trained transport surrogate and a runnable time-evolving transport sandbox over it,
    passing the 5-compound sanity case end to end (R4).
 4. A held-out LBM-vs-fallback delta reported with ≥5 seeds, its spread, and a pre-registered
@@ -187,9 +222,9 @@ reward/termination) do not — only M6–M8 carry over, cited below.
 5. Publishable PoC evidence in which the intestinal→lung transfer risk is stated as an
    explicit limitation and a null finding is an accepted, publishable outcome (R6).
 6. The ML run is observable and resumable and the owner can follow it along: W&B Weave traces
-   to project `wildcard-ml`, save-progression checkpoints, and a molab 32 GB GPU marimo
-   notebook as the presentative/illustrative first runner, with Vertex AI as the heavy
-   full-corpus and fine-tuning runner (R7, R8, R9 — board redirects).
+   to project `wildcard-ml`, save-progression checkpoints, and the molab 32 GB GPU marimo
+   notebook as the **default** runner the owner watches, with Vertex AI reached only on a
+   recorded insufficiency finding (R7, R8, R9 — board redirects).
 
 ## Out of scope
 
@@ -206,8 +241,10 @@ reward/termination) do not — only M6–M8 carry over, cited below.
   number; every filled row declares `cited`/`derived`/`assumed`; DrugBank record content
   banned (ruling #120); hash-covered evidence under `qgr/` and `paper/` untouched;
   `configs/theta_priors.yaml` and `configs/assumptions.yaml` must not exist.
-- **Spend.** Irreversible Vertex AI GPU spend capped at $300 (above); no spend before item 1
-  measures the per-compound cost on the sanity case. Modal not used.
+- **Spend.** molab-first: no irreversible cloud spend on any leg molab can carry. Vertex AI
+  GPU spend is an escalation only, capped at $300 in total (above), never before a recorded
+  insufficiency finding and never before item 1 measures the per-compound cost on the sanity
+  case. Modal not used.
 - **ml lens.** reviewer-ml on the roster (M6–M8 apply); test-author writes the applicable
   learning-validity invariants against the sealed interface.
 - **Licensing.** TDC sets CC BY 4.0 (attribution); any future ChEMBL use is CC BY-SA 3.0
@@ -228,18 +265,18 @@ reward/termination) do not — only M6–M8 carry over, cited below.
 | TDC `Caco2_Wang` dataset | data | research/caco2-dataset-landscape.md; board directive | held | public, PyTDC loader `ADME(name='Caco2_Wang')`, CC BY 4.0 | R1 |
 | TDC `Pgp` dataset | data | research/caco2-dataset-landscape.md | held | public, PyTDC loader `ADME(name='Pgp')`, CC BY 4.0 | R1 |
 | Boltz-2 (LBM arm) | api | board directive ("large biological model") | held | open-source model; prior ChipSim use in `projects/lung-on-chipsim/chipsim/audit/` | R2 |
-| Vertex AI GPU compute | environment | board Request-changes 2026-12-18 | held | Google Cloud connection, GCP project `wildcard-tasks`; Vertex AI custom GPU job; credentials via the connection / Infisical, bindable by CTO/Worktree Agent | R2 |
-| Vertex AI spend ceiling ($300) | quota | this PVR §4 | waived→gated | board-approved on this PVR's approval card (approval-log row at approval) | R2 |
+| Vertex AI GPU compute (escalation only) | environment | board Request-changes 2026-12-18 | held | Google Cloud connection, GCP project `wildcard-tasks`; Vertex AI custom GPU job; credentials via the connection / Infisical, bindable by CTO/Worktree Agent; used only on a recorded insufficiency finding | R2 |
+| Vertex AI escalation ceiling ($300) | quota | this PVR §4 | waived→gated | board-approved on this PVR's approval card (approval-log row at approval); expected draw on the planned path is $0 | R2 |
 | RDKit | cli | PVR (fallback arm) | held | pip (project extra) | R3 |
 | W&B Weave (`WANDB_API_KEY`) | api | board redirect 2026-12-18 | held | Infisical `/dev/AI/WANDB_API_KEY` (companySecretId `91be8aa2…`), bindable by CTO/Worktree Agent; `weave-integration` skill | R7 |
 | Weave project `wildcard-ml` | config | board redirect 2026-12-18 | held | created on first trace under the W&B account; name per directive | R7 |
-| molab 32 GB GPU runner | environment | board redirect 2026-12-18 | held | Infisical `/dev/molab` `MOLAB_M8_TOKEN` + `MOLAB_M8_URL`, bindable by CTO/Worktree Agent; `marimo-pair` skill | R9 |
+| molab 32 GB GPU runner (default runner) | environment | board redirect 2026-12-18, reinforced 2026-12-18 (`f790c395`) | held | Infisical `/dev/molab` `MOLAB_M8_TOKEN` + `MOLAB_M8_URL` (both present, self-bindable by the CTO); `marimo-pair` skill. Values are gateway-redacted to agents, so freshness against the board's newly-issued sandbox cannot be verified by the CTO | R2, R9 |
 
 No input is `missing` or `owner-only`: the data is public; Vertex AI (Google Cloud
 connection, project `wildcard-tasks`), W&B/Weave and molab credentials are all reachable via
 the connection / Infisical and bindable by the CTO/Worktree Agent (no human credential ask).
-The only owner decisions are the Vertex spend ceiling and the board redirects, gated on this
-PVR's (re-asked) approval card.
+The only owner decisions are the Vertex escalation ceiling and the board redirects, gated on
+this PVR's (re-asked) approval card.
 
 ## Requirements
 
@@ -255,19 +292,26 @@ Acceptance:
 - Given the pipeline, when it runs, then it writes no biological number of its own and no
   DrugBank record content.
 
-### R2: Boltz-2 LBM feature arm and fine-tuning on Vertex AI within the spend ceiling
+### R2: Boltz-2 LBM feature arm and fine-tuning — molab-first, Vertex AI on escalation
 Story: As the experimenter, I want Boltz-2 occupancy/affinity features per compound and any
-surrogate fine-tuning produced on Vertex AI within the approved ceiling, so that the LBM arm
-exists at a known, bounded cost and no Modal is used.
+surrogate fine-tuning produced on the molab 32 GB GPU runner wherever it is sufficient, and on
+Vertex AI only where it is not, so that the LBM arm exists at the lowest cost that works, with
+every escalation justified in writing and no Modal used.
 Acceptance:
-- Given the sanity case (5 compounds), when the Boltz-2 arm runs on a Vertex AI GPU job, then
-  the measured per-compound GPU cost is recorded before any full-corpus pass.
-- Given the full corpus, when the Boltz-2 feature pass and any fine-tune job run on Vertex AI,
-  then total Vertex AI spend stays ≤ $300 and features are cached once per compound for reuse
-  across surrogate trials.
+- Given any GPU leg, when a runner is chosen, then molab is attempted first; Vertex AI is used
+  only after an insufficiency finding (fit / finish / availability, §Agent assumptions) is
+  measured and written to the ledger with its evidence.
+- Given the sanity case (5 compounds), when the Boltz-2 arm runs, then the measured
+  per-compound GPU time and cost are recorded on the runner actually used, before any
+  full-corpus pass.
+- Given the full corpus, when the Boltz-2 feature pass and any fine-tune job run, then features
+  are cached once per compound for reuse across surrogate trials, and total Vertex AI spend
+  across all escalated legs stays ≤ $300.
+- Given a leg that completes on molab, when the run is accounted, then Vertex AI spend for that
+  leg is $0 and no Vertex job was created.
 - Given a spend that would exceed $300, when the cap check runs, then the pass halts and asks.
-- Given the build, when the compute runner is chosen, then it is Vertex AI (Google Cloud),
-  never Modal.
+- Given the build, when the compute runner is chosen, then it is molab or Vertex AI (Google
+  Cloud), never Modal.
 
 ### R3: Named non-LBM fallback arm
 Story: As the experimenter, I want a cheap RDKit physicochemical-descriptor arm, so that the
@@ -333,18 +377,22 @@ Acceptance:
 - Given a resumed run, when it restarts, then it continues from the last checkpoint and does
   not re-issue a paid Boltz-2/Vertex AI call for a compound already cached.
 
-### R9: molab marimo notebook as the presentative/illustrative first runner (board redirect)
-Story: As the owner, I want a molab 32 GB GPU marimo notebook I can follow along, so that the
-ML POC is demonstrable and educational before any heavy full-corpus Vertex AI spend.
+### R9: molab marimo notebook as the default GPU runner and the owner-followable surface
+Story: As the owner, I want the GPU work to run on the molab 32 GB GPU marimo notebook I can
+follow along, so that the POC costs nothing to run wherever molab is capable and I can watch
+it happen, with Vertex AI reached only when molab demonstrably cannot carry a leg.
 Acceptance:
-- Given the 5-compound sanity case, when the illustrative pass runs, then it runs on the molab
-  32 GB GPU marimo notebook (`MOLAB_M8_URL` / `MOLAB_M8_TOKEN` from Infisical `/dev/molab`) as
-  a readable, owner-followable surface, not only a batch job.
-- Given the illustrative pass is agreed, when the heavy full-corpus Boltz-2 pass and any
-  fine-tuning run, then they run on Vertex AI under the $300 ceiling (molab is the
-  first/illustrative runner, not a swap; Vertex replaces Modal).
+- Given any GPU leg (sanity case, full-corpus feature pass, or fine-tuning), when it runs,
+  then it runs on the molab 32 GB GPU marimo notebook (`MOLAB_M8_URL` / `MOLAB_M8_TOKEN` from
+  Infisical `/dev/molab`) unless an insufficiency finding for that leg is recorded first.
+- Given the molab notebook, when a leg runs on it, then it is a readable, owner-followable
+  surface — cells, intermediate output and figures — not only a batch job.
+- Given a recorded insufficiency finding for a leg, when that leg escalates, then it runs on
+  Vertex AI under the $300 escalation ceiling, and the ledger row names the finding, the
+  evidence and the Vertex cost actually incurred.
 - Given the molab notebook, when it is referenced from a tracked file, then only the Infisical
-  ref is written — never the literal marimo-pair token from the directive.
+  ref is written — never the literal marimo-pair token, sandbox URL or notebook id from the
+  directive.
 
 ## Open questions
 
