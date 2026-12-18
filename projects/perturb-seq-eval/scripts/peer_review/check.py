@@ -1318,10 +1318,12 @@ def pdf_strings_text(data: bytes) -> list[str]:
     or as `\\376\\377`), as text: UTF-16 when it opens with a BOM, UTF-8 with the UTF-8 BOM,
     else Latin-1. A plain literal string's escapes are decoded by pdf_streams_text."""
     found = [_pdf_text_string(_pdf_hex(m.group(1))) for m in _PDF_HEX_RE.finditer(data)]
-    found += [
-        _pdf_text_string(_pdf_literal(data, m.start() + 1))
-        for m in _PDF_BOM_LITERAL_RE.finditer(data)
-    ]
+    # The next search starts where the literal ended, so each byte is read once (QG SEC-1): a
+    # BOM inside a literal is part of that literal's text, already decoded with it.
+    pos = 0
+    while m := _PDF_BOM_LITERAL_RE.search(data, pos):
+        body, pos = _pdf_literal(data, m.start() + 1)
+        found.append(_pdf_text_string(body))
     return [s for s in found if s.strip()]
 
 
@@ -1331,10 +1333,10 @@ def _pdf_hex(digits: bytes) -> bytes:
     return bytes.fromhex((digits + b"0" * (len(digits) % 2)).decode("ascii"))
 
 
-def _pdf_literal(data: bytes, i: int) -> bytes:
-    """The bytes of the literal string whose `(` is at i - 1 (PDF 32000-1 7.3.4.2): escapes
-    decoded, a backslash before an end of line dropped with it, balanced parentheses kept. An
-    unterminated string is read to _PDF_LITERAL_MAX bytes."""
+def _pdf_literal(data: bytes, i: int) -> tuple[bytes, int]:
+    """The bytes of the literal string whose `(` is at i - 1 (PDF 32000-1 7.3.4.2), and the
+    index just past it: escapes decoded, a backslash before an end of line dropped with it,
+    balanced parentheses kept. An unterminated string is read to _PDF_LITERAL_MAX bytes."""
     out = bytearray()
     depth = 1
     stop = min(len(data), i + _PDF_LITERAL_MAX)
@@ -1362,7 +1364,7 @@ def _pdf_literal(data: bytes, i: int) -> bytes:
             if depth == 0:
                 break
         out.append(c)
-    return bytes(out)
+    return bytes(out), i
 
 
 def _pdf_text_string(b: bytes) -> str:
