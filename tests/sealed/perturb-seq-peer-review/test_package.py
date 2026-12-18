@@ -13,10 +13,11 @@ Fixture conventions (readings, stated so a failure can be traced to one of them)
   `package/tmlr/`, and a valid evidence index for `tmlr` (T5.1), so that `check.py all` has nothing else to fail
   on. A breach is asserted on `check.py all` only: C9 fixes that `all` runs every deliverable present, and the
   contract does not name the package subcommand.
-- AND.md does not name the manuscript PDF's file (T4.1, C4: "the manuscript PDF"). The suite writes the same
-  bytes to each name a reading could give it: `package/tmlr/manuscript.pdf` and `package/tmlr/paper.pdf`, and C7's
-  `projects/perturb-seq-eval/build/anon/paper.pdf`. For a double-blind venue the anonymised PDF is those bytes. A
-  test of the missing PDF removes every copy.
+- The package's manuscript PDF is `package/<slug>/manuscript.pdf` (CR17, ruled on CONA-207; T4.1 and C4 said
+  only "the manuscript PDF"). The suite writes the PDF there and, for C7, the same bytes to
+  `projects/perturb-seq-eval/build/anon/paper.pdf`; for a double-blind venue the anonymised PDF is those bytes.
+  The missing-PDF test removes only the package's `manuscript.pdf` (the build copy is not part of the package),
+  and a package that holds the PDF under another name (`paper.pdf`) fails T4.1.
 - The five T4.1 statement keys are `data_and_code_availability`, `prior_versions`, `preregistration`,
   `language_model_assistance` and `competing_interests`; each holds a mapping whose `text` is the statement.
   A key whose value is empty, or whose `text` is empty, is empty.
@@ -113,7 +114,7 @@ def evidence_index(venue: dict) -> dict:
 
 def pdf_paths(repo) -> list[Path]:
     pkg = repo.pr / "package" / SLUG
-    return [pkg / "manuscript.pdf", pkg / "paper.pdf", repo.project / "build" / "anon" / "paper.pdf"]
+    return [pkg / "manuscript.pdf", repo.project / "build" / "anon" / "paper.pdf"]
 
 
 def write_pdf(repo, data: bytes) -> None:
@@ -182,11 +183,17 @@ def test_t4_3_single_blind_venue_may_name_the_author(repo):
 def test_t4_1_missing_package_file_fails(repo, name):
     """T4.1: the package directory has the manuscript PDF, cover_letter.md, statements.yaml and form_guide.md."""
     phase4(repo)
-    if name == "manuscript.pdf":
-        for path in pdf_paths(repo):
-            path.unlink()
-    else:
-        (repo.pr / "package" / SLUG / name).unlink()
+    (repo.pr / "package" / SLUG / name).unlink()
+    assert_fails(repo.check("all"))
+
+
+def test_t4_1_package_pdf_under_another_name_fails(repo):
+    """T4.1 with CR17: the package's manuscript PDF is `package/<slug>/manuscript.pdf`; a package that holds the
+    PDF only as `paper.pdf` (C7's build copy still present) does not have it."""
+    phase4(repo)
+    pkg = repo.pr / "package" / SLUG
+    (pkg / "manuscript.pdf").rename(pkg / "paper.pdf")
+    assert (repo.project / "build" / "anon" / "paper.pdf").is_file()
     assert_fails(repo.check("all"))
 
 
