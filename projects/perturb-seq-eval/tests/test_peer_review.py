@@ -3208,3 +3208,149 @@ def test_p4_every_statement_awaits_the_authors_confirmation():
 def test_p4_files_that_go_with_the_submission_are_anonymous(name):
     text = (REAL_PACKAGE / name).read_text()
     assert check.anon_violations(text, name, check.anon_terms(ROOT)) == []
+
+
+# ---------------------------------------------------------------- quality gate (pr-prep) findings
+
+
+def test_qg_s1_the_anonymised_build_withholds_every_commit_hash_macro():
+    """A lock commit printed in the anonymised PDF can be searched to the named repository."""
+    gen = (ROOT / "paper" / "sections" / "generated_numbers.tex").read_text()
+    commits = set(re.findall(r"\\newcommand\{\\(res\w*Commit)\}", gen))
+    assert commits, "no commit macro found"
+    src = (ROOT / "paper" / "paper.tex").read_text()
+    block = src[src.index(r"\input{sections/generated_exploratory}") :]
+    block = block[block.index(r"\ifanon") : block.index(r"\fi")]
+    for name in commits:
+        assert rf"\renewcommand{{\{name}}}" in block, name
+
+
+def test_qg_t4_anon_does_not_apply_to_a_single_blind_venue(repo, tmp_path, monkeypatch):
+    (repo / PROJ / "CITATION.cff").write_text(ANON_CFF)
+    _chosen(repo, blind="single")
+    pdf = pr(repo) / "package" / "tmlr" / "manuscript.pdf"
+    pdf.parent.mkdir(parents=True)
+    pdf.write_bytes(b"%PDF-1.5 fake")
+    _fake_tools(tmp_path, monkeypatch, CLEAN_TEXT + "by Ada-Lou Example\n")
+    _, lines = run(repo, "all")
+    assert not any("T4.3" in ln for ln in lines), lines
+    # the same package for a double-blind venue fails T4.3 under `all`
+    _chosen(repo, blind="double")
+    _, lines = run(repo, "all")
+    assert any("T4.3" in ln for ln in lines), lines
+
+
+def test_qg_t4_anon_named_for_a_single_blind_venue_says_it_does_not_apply(
+    repo, tmp_path, monkeypatch
+):
+    (repo / PROJ / "CITATION.cff").write_text(ANON_CFF)
+    _chosen(repo, blind="single")
+    _fake_tools(tmp_path, monkeypatch, CLEAN_TEXT)
+    code, lines = run(repo, "anon")
+    assert code == 0 and lines == [], lines
+
+
+def test_qg_t1_a_clean_merge_across_a_rename_needs_no_change(repo):
+    text = "".join(f"line {i}\n" for i in range(1, 30))
+    commit_files(repo, {"paper/sections/a.tex": text})
+    base_sha = _git(repo, "rev-parse", "HEAD").strip()
+    trunk = _git(repo, "rev-parse", "--abbrev-ref", "HEAD").strip()
+    _git(repo, "checkout", "-q", "-b", "side")
+    _git(repo, "mv", f"{PROJ}/paper/sections/a.tex", f"{PROJ}/paper/sections/b.tex")
+    side = commit_files(repo, {}, "rename")
+    _git(repo, "checkout", "-q", trunk)
+    ours = commit_files(repo, {"paper/sections/a.tex": text.replace("line 8", "L8")}, "edit")
+    _git(repo, "merge", "-q", "--no-edit", "side")
+    merge = _git(repo, "rev-parse", "HEAD").strip()
+    rep = report()
+    changes = []
+    for i, (fid, sha, f) in enumerate(
+        [
+            ("F01", base_sha, "paper/sections/a.tex"),
+            ("F02", side, "paper/sections/a.tex"),
+            ("F03", ours, "paper/sections/a.tex"),
+        ],
+        start=1,
+    ):
+        rep["findings"][i - 1].update(status="fixed", change_ids=[f"CH{i:02d}"])
+        files = [f, "paper/sections/b.tex"] if sha == side else [f]
+        changes.append(change(i, fid, sha, files))
+    code, lines = run_changes(repo, rep, change_doc(*changes))
+    assert not any(merge[:8] in ln for ln in lines), lines
+    assert code == 0, lines
+
+
+def test_qg_s4_a_merge_that_reverts_the_manuscript_to_a_pre_base_parent_is_seen(repo):
+    """A merge whose side parent is at or before v0.6.3 and whose result takes that parent's
+    manuscript undoes in-range edits; the merge is charged with them."""
+    old = _git(repo, "rev-parse", "v0.6.3").strip()
+    sha = commit_files(repo, {"paper/sections/intro.tex": "edited\n"})
+    # git will not merge an ancestor, so the merge commit is made by hand (commit-tree)
+    (repo / PROJ / "paper/sections/intro.tex").write_text("paper/sections/intro.tex\n")
+    _git(repo, "add", "-A")
+    tree = _git(repo, "write-tree").strip()
+    merge = _git(
+        repo, "commit-tree", tree, "-p", "HEAD", "-p", old, "-m", "revert by merge"
+    ).strip()
+    _git(repo, "update-ref", "HEAD", merge)
+    assert len(_git(repo, "rev-list", "--parents", "-n", "1", merge).split()) == 3
+    rep = report()
+    rep["findings"][0].update(status="fixed", change_ids=["CH01"])
+    code, lines = run_changes(
+        repo, rep, change_doc(change(1, "F01", sha, ["paper/sections/intro.tex"]))
+    )
+    assert code == 1 and any(merge[:8] in ln and "intro.tex" in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize("cff", ["", "cff-version: 1.2.0\nauthors: []\n"])
+def test_qg_s3_anon_fails_closed_without_author_terms(repo, tmp_path, monkeypatch, cff):
+    pdf = tmp_path / "anon.pdf"
+    pdf.write_bytes(b"%PDF-1.5 fake")
+    if cff:
+        (repo / PROJ / "CITATION.cff").write_text(cff)
+    _fake_tools(tmp_path, monkeypatch, CLEAN_TEXT + "by Ada-Lou Example\n")
+    lines: list[str] = []
+    code = check.main(["anon", "--root", str(repo), "--pdf", str(pdf)], out=lines.append)
+    assert code == 1 and any("CITATION.cff" in ln and "T4.3" in ln for ln in lines), lines
+
+
+def test_qg_t3_evidence_fails_when_the_chosen_venue_has_no_domains(repo):
+    items = [
+        evidence_item(repo, "policy", "2026-12-17T02:13:47Z", host="evil.example"),
+        evidence_item(repo, "board", "2026-12-17T02:13:47Z", host="evil.example"),
+    ]
+    write_yaml(
+        pr(repo) / "venues.yaml",
+        {"shortlist": [{"slug": "other", "domains": ["x.org"]}], "chosen": {"slug": "tmlr"}},
+    )
+    write_yaml(pr(repo) / "evidence" / "tmlr" / "index.yaml", {"items": items})
+    code, lines = run(repo, "evidence")
+    assert code == 1 and any("domains" in ln and "T5.1" in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize("value", [["x"], 0, False, {"author_confirmation": "awaiting"}])
+def test_qg_t10_a_statement_that_is_not_text_is_empty(repo, value):
+    d = make_package(repo)
+    doc = yaml.safe_load((d / "statements.yaml").read_text())
+    doc["competing_interests"] = value
+    write_yaml(d / "statements.yaml", doc)
+    code, lines = run(repo, "package")
+    assert code == 1 and any("competing_interests" in ln for ln in lines), lines
+
+
+def test_qg_t10_statements_as_plain_strings_pass(repo):
+    d = make_package(repo)
+    doc = {k: f"{k} text" for k in STATEMENT_KEYS}
+    doc["prior_versions"] = "Archived as 10.5281/ZENODO.19716140."
+    write_yaml(d / "statements.yaml", doc)
+    code, lines = run(repo, "package")
+    assert (code, lines) == (0, []), lines
+
+
+def test_qg_t9_prior_versions_with_only_another_works_doi_fails(repo):
+    d = make_package(repo)
+    doc = yaml.safe_load((d / "statements.yaml").read_text())
+    doc["prior_versions"]["text"] = "Archived as 10.5281/zenodo.99999999."
+    write_yaml(d / "statements.yaml", doc)
+    code, lines = run(repo, "package")
+    assert code == 1 and any("gives no DOI of the paper" in ln for ln in lines), lines
