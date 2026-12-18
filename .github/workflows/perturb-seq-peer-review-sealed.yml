@@ -20,6 +20,12 @@ name: perturb-seq-peer-review-sealed
 # Referee change (AIR-4491, the note above the referee lines in agency.yaml): this file is under
 # .github/workflows/, so a diff to it is reviewed as a change to the referee. Its concurrency group is
 # its own (perturb-seq-peer-review-sealed-*), never sealed-dir-guard's.
+#
+# Daily schedule (CONA-214): two changes start no push or pull_request run here, an update to the
+# sealed branch test/perturb-seq-peer-review-sealed (the referee line fetches it) and the date-bound
+# citations tests turning from skip to run once their date passes. The daily run on main catches either
+# within a day. GitHub runs schedules on the default branch only, and pauses them after 60 days with
+# no repository activity.
 
 on:
   push:
@@ -35,6 +41,9 @@ on:
       - "projects/perturb-seq-eval/**"
       - "agency.yaml"
       - ".github/workflows/perturb-seq-peer-review-sealed.yml"
+  schedule:
+    # 06:17 UTC daily, off the top of the hour when GitHub's scheduler is busiest.
+    - cron: "17 6 * * *"
   workflow_dispatch:
 
 permissions:
@@ -78,7 +87,8 @@ jobs:
           v = (yaml.safe_load(open("agency.yaml")) or {}).get("tests", {}).get("referee_command_perturb-seq-eval")
           sys.exit("tests.referee_command_perturb-seq-eval is not set in agency.yaml") if not isinstance(v, str) or not v.strip() else print(v)
           ')"
-          echo "commit=$(git rev-parse HEAD) sealed=$(git ls-remote origin refs/heads/test/perturb-seq-peer-review-sealed | cut -f1)"
+          sealed="$(git ls-remote origin refs/heads/test/perturb-seq-peer-review-sealed | cut -f1)"
+          echo "commit=$(git rev-parse HEAD) sealed=${sealed}"
           out="$RUNNER_TEMP/referee.out"
           # As tools/referee does: eval from the repository root, stdout and stderr together.
           (cd "$(git rev-parse --show-toplevel)" && eval "$cmd") >"$out" 2>&1 || true
@@ -96,6 +106,8 @@ jobs:
 
           {
             echo "### perturb-seq-peer-review sealed suite"
+            echo ""
+            echo "event ${GITHUB_EVENT_NAME} · commit $(git rev-parse --short HEAD) · sealed ${sealed:0:8}"
             echo ""
             echo "PLAN ${plan:-missing} · ${results} results · ${pass} pass · ${fail} fail · ${skip} skip"
             echo ""
