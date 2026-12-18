@@ -3,7 +3,7 @@
 
     check.py <deliverable> [--root DIR] [--pr-dir DIR] [--approvals FILE] [--today YYYY-MM-DD]
 
-Deliverables: lock, venues, review, changes, citations, caltech, all.
+Deliverables: lock, venues, review, changes, citations, caltech, anon, all.
 Exit 0 when the deliverable meets its contract; exit 1 with one line per violation on stdout.
 A named deliverable whose file is missing fails; `all` skips deliverables whose file is absent and
 always runs the lock check and the commit rule of `changes` (T2.3).
@@ -17,8 +17,10 @@ import datetime as dt
 import hashlib
 import json
 import re
+import shutil
 import subprocess
 import sys
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -62,6 +64,7 @@ class Ctx:
     pr_dir: Path
     approvals: Path
     today: dt.date
+    pdf: Path | None = None  # `anon --pdf`: the PDF T4.3 reads instead of the package manuscript
 
     def rel(self, path: Path) -> str:
         try:
@@ -1083,6 +1086,109 @@ def _caltech_citations(ctx: Ctx) -> list[str]:
     return errs
 
 
+# ---------------------------------------------------------------- anonymised copy (R4: T4.3)
+
+# The manuscript file of a venue package (C4); T4.3 reads it for a double-blind venue.
+MANUSCRIPT_PDF = "manuscript.pdf"
+_HYPHENS = "-\u00ad\u2010\u2011\u2012\u2013"
+
+
+def _anon_norm(text: str) -> str:
+    """Compare text as pdftotext may break it: compatibility forms (ligatures), case, every
+    whitespace and every hyphen dropped, so "Mang-\\nyin" and "MANG-YIN" both read "mangyin"."""
+    text = unicodedata.normalize("NFKC", text).casefold()
+    return "".join(ch for ch in text if not ch.isspace() and ch not in _HYPHENS)
+
+
+def anon_terms(project: Path) -> dict[str, str]:
+    """T4.3: what the anonymised PDF must not hold, each with a label for the report. Read from
+    CITATION.cff (every author's full name in both orders, affiliation, e-mail and ORCID; the
+    repository URL and the GitHub handle in it) and the paper's DOIs (CR8). A family name alone
+    is not a term: it would match ordinary words."""
+    terms: dict[str, str] = {d: "a paper DOI" for d in paper_dois(project)}
+    cff = project / "CITATION.cff"
+    doc = yaml.safe_load(cff.read_text()) if cff.is_file() else None
+    doc = doc if isinstance(doc, dict) else {}
+    for a in doc.get("authors") or []:
+        if not isinstance(a, dict):
+            continue
+        given, family = a.get("given-names"), a.get("family-names")
+        if filled(given) and filled(family):
+            terms[f"{given} {family}"] = "the author's name"
+            terms[f"{family}, {given}"] = "the author's name"
+        for key, label in (("affiliation", "the affiliation"), ("email", "the e-mail")):
+            if filled(a.get(key)):
+                terms[str(a[key])] = label
+        if filled(a.get("orcid")):
+            terms[str(a["orcid"]).rstrip("/").rsplit("/", 1)[-1]] = "the ORCID"
+    repo_url = doc.get("repository-code")
+    if filled(repo_url):
+        terms[str(repo_url)] = "the repository URL"
+        parts = urlsplit(str(repo_url))
+        path = [x for x in parts.path.split("/") if x]
+        terms[f"{parts.hostname}/{'/'.join(path)}"] = "the repository URL"
+        if path:
+            terms[f"{parts.hostname}/{path[0]}"] = "the GitHub handle"
+            terms[path[0]] = "the GitHub handle"
+    return {t: label for t, label in terms.items() if _anon_norm(t)}
+
+
+def anon_violations(text: str, where: str, terms: dict[str, str]) -> list[str]:
+    """T4.3 on one text (the PDF's text or its metadata): one line per term found."""
+    body = _anon_norm(text)
+    found = sorted({label for t, label in terms.items() if _anon_norm(t) in body})
+    return [f"anon: {where} holds {label} (T4.3)" for label in found]
+
+
+def chosen_slug(ctx: Ctx) -> str | None:
+    """venues.yaml's chosen slug; None while there is no file, no choice or a stopped one."""
+    if not (ctx.pr_dir / "venues.yaml").is_file():
+        return None
+    doc, errs = load_yaml(ctx.pr_dir / "venues.yaml")
+    chosen = doc.get("chosen") if not errs and isinstance(doc, dict) else None
+    slug = chosen.get("slug") if isinstance(chosen, dict) else None
+    return str(slug) if filled(slug) else None
+
+
+def anon_pdf(ctx: Ctx) -> Path | None:
+    """The PDF T4.3 reads: `--pdf`, else the chosen venue's package manuscript."""
+    if ctx.pdf is not None:
+        return ctx.pdf
+    slug = chosen_slug(ctx)
+    return ctx.pr_dir / "package" / slug / MANUSCRIPT_PDF if slug else None
+
+
+def check_anon(ctx: Ctx) -> list[str]:
+    """T4.3: the anonymised PDF's text (pdftotext) and metadata (pdfinfo) hold none of the terms.
+    A missing tool fails closed; it is never skipped."""
+    pdf = anon_pdf(ctx)
+    if pdf is None:
+        return ["anon: venues.yaml names no chosen venue, so there is no package manuscript (T4.3)"]
+    if not pdf.is_file():
+        return [f"anon: {ctx.rel(pdf)} missing; T4.3 reads the built anonymised PDF"]
+    missing = [t for t in ("pdftotext", "pdfinfo") if shutil.which(t) is None]
+    if missing:
+        return [f"anon: {t} not found on PATH; T4.3 cannot read {ctx.rel(pdf)}" for t in missing]
+    terms = anon_terms(ctx.project)
+    errs: list[str] = []
+    for what, cmd in (
+        ("text", ["pdftotext", "-enc", "UTF-8", str(pdf), "-"]),
+        ("metadata", ["pdfinfo", "-enc", "UTF-8", str(pdf)]),
+    ):
+        r = subprocess.run(cmd, capture_output=True, check=False)
+        if r.returncode:
+            errs.append(f"anon: {cmd[0]} failed on {ctx.rel(pdf)} (exit {r.returncode}) (T4.3)")
+            continue
+        out = r.stdout.decode("utf-8", "replace")
+        errs += anon_violations(out, f"{ctx.rel(pdf)} {what}", terms)
+    return errs
+
+
+def anon_present(ctx: Ctx) -> bool:
+    pdf = anon_pdf(ctx)
+    return pdf is not None and pdf.is_file()
+
+
 # ---------------------------------------------------------------- dispatch
 
 
@@ -1092,6 +1198,7 @@ class Deliverable:
     files: tuple[str, ...]  # PR-dir-relative files that make the deliverable present
     run: Callable[[Ctx], list[str]]
     named_files: tuple[str, ...] = ()  # files required only when the deliverable is named
+    present: Callable[[Ctx], bool] | None = None  # for `all`, in place of `files`
 
 
 def deliverables() -> dict[str, Deliverable]:
@@ -1102,6 +1209,7 @@ def deliverables() -> dict[str, Deliverable]:
         "changes": Deliverable("changes", (), check_changes, ("change_list.yaml",)),
         "citations": Deliverable("citations", ("citations.yaml",), check_citations),
         "caltech": Deliverable("caltech", (), check_caltech),
+        "anon": Deliverable("anon", (), check_anon, present=anon_present),
     }
 
 
@@ -1113,6 +1221,7 @@ def main(argv: list[str] | None = None, out: Callable[[str], None] = print) -> i
     ap.add_argument("--pr-dir", type=Path, help="peer-review directory")
     ap.add_argument("--approvals", type=Path, help="approvals.md of the workstream")
     ap.add_argument("--today", type=dt.date.fromisoformat, help="date the check runs as")
+    ap.add_argument("--pdf", type=Path, help="anon: the PDF to read (default: the package's)")
     args = ap.parse_args(argv)
 
     if args.root is None:
@@ -1128,6 +1237,7 @@ def main(argv: list[str] | None = None, out: Callable[[str], None] = print) -> i
         pr_dir=(args.pr_dir or project / PR_REL).resolve(),
         approvals=(args.approvals or root / APPROVALS_REL).resolve(),
         today=args.today or dt.datetime.now(dt.timezone.utc).date(),
+        pdf=args.pdf.resolve() if args.pdf else None,
     )
 
     def run(d: Deliverable) -> list[str]:
@@ -1141,7 +1251,10 @@ def main(argv: list[str] | None = None, out: Callable[[str], None] = print) -> i
     errs: list[str] = []
     if args.deliverable == "all":
         for d in table.values():
-            if all((ctx.pr_dir / f).exists() for f in d.files) or not d.files:
+            if d.present is not None:
+                if d.present(ctx):
+                    errs += run(d)
+            elif all((ctx.pr_dir / f).exists() for f in d.files) or not d.files:
                 errs += run(d)
     else:
         d = table[args.deliverable]
