@@ -7,12 +7,18 @@
 # Nothing in this file goes into the anonymised PDF or its supplementary material.
 data_and_code_availability:
   text: >-
-    The code, the run files and the pre-registration are in the anonymised supplementary material (a ZIP file,
-    within TMLR's 100 MB limit), under the Apache-2.0 licence. The named repository is not linked from the
-    submission (review finding F42). The anonymised supplementary material is NOT YET BUILT: it needs an anonymous
-    copy of projects/perturb-seq-eval, which the agent was told not to create.
+    The code, the run files and the pre-registration are in the anonymised supplementary material, a ZIP file of
+    9.1 MB (within TMLR's 100 MB limit), under the Apache-2.0 licence. The named repository is not linked from the
+    submission (review finding F42). The ZIP leaves out the third-party Perturb-seq data (Adamson et al. 2016),
+    which its scripts download from the public source; the manuscript sources, which the submitted PDF replaces;
+    and the project's internal notes, its release and archive-deposit records and its peer-review tooling, which
+    name the author or the archive DOIs. In the files it ships, the repository's commit hashes, its name and local
+    paths are replaced by neutral names, as the anonymised paper withholds its commit hashes.
   author_confirmation: awaiting
-  source: paper.tex Code and data paragraph (\ifanon branch); TMLR author guide (supplementary material)
+  note: >-
+    Built by scripts/paper/build_supplement.py and checked by check.py supplement (T4.6); supplementary.yaml
+    records its sha256, size, the command and each file left out with the reason.
+  source: paper.tex Code and data paragraph (\ifanon branch); TMLR author guide (supplementary material); supplementary.yaml
 prior_versions:
   text: >-
     Versions of this manuscript are archived on Zenodo (concept DOI 10.5281/zenodo.19716140; version 0.6.3 is
