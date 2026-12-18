@@ -11,6 +11,7 @@ import datetime as dt
 import hashlib
 import html as _html
 import importlib.util
+import os
 import re
 import shutil
 import subprocess
@@ -2264,6 +2265,23 @@ def test_t21_is_not_checked_by_all_while_no_change_list_exists(repo):
     assert any("F02" in ln and "open" in ln and "T2.1" in ln for ln in lines), lines
 
 
+@pytest.mark.parametrize("text", ["base: [\n", yaml.safe_dump([1, 2])])
+def test_t21_is_not_reported_while_the_change_list_does_not_load(repo, text):
+    """CR16: a change list that does not load, or is not a mapping, fails on that error and T2.1
+    is not reported until it is fixed."""
+    rep = report()
+    rep["findings"][1].update(severity="major", status="open")
+    write_yaml(pr(repo) / "review_report.yaml", rep)
+    (pr(repo) / "change_list.yaml").write_text(text)
+    for deliverable in ("all", "changes"):
+        code, lines = run(repo, deliverable)
+        assert code == 1 and any("change_list.yaml" in ln for ln in lines), lines
+        assert not any("T2.1" in ln for ln in lines), lines
+    write_yaml(pr(repo) / "change_list.yaml", change_doc())
+    code, lines = run(repo, "changes")
+    assert code == 1 and any("F02" in ln and "T2.1" in ln for ln in lines), lines
+
+
 def test_changes_named_without_a_change_list_fails(repo):
     write_yaml(pr(repo) / "review_report.yaml", report())
     code, lines = run(repo, "changes")
@@ -2382,6 +2400,20 @@ def test_t23_an_unnamed_manuscript_file_with_a_quoted_name_still_fails(repo, nam
     # and unlisted, the same commit is reported as touching the manuscript source
     code, lines = run_changes(repo, report(), change_doc())
     assert code == 1 and any(rel in ln and "no change lists it" in ln for ln in lines), lines
+
+
+def test_t23_an_unnamed_manuscript_file_whose_name_is_not_utf8_still_fails(repo):
+    """With -z git prints a name's raw bytes; one that is not UTF-8 is reported, not a crash."""
+    raw = os.fsencode(repo / PROJ / "paper/sections") + b"/r\xe9.tex"
+    with open(raw, "wb") as fh:
+        fh.write(b"b\n")
+    sha = commit_files(repo, {"paper/paper.tex": "a\n"})
+    rep = report()
+    rep["findings"][0].update(status="fixed", change_ids=["CH01"])
+    code, lines = run_changes(repo, rep, change_doc(change(1, "F01", sha, ["paper/paper.tex"])))
+    assert code == 1, lines
+    assert not any("malformed input" in ln for ln in lines), lines
+    assert any("paper/sections/r\\xe9.tex" in ln and "T2.3" in ln for ln in lines), lines
 
 
 def test_t23_a_generated_file_in_a_listed_commit_is_left_to_the_lock_check(repo):
