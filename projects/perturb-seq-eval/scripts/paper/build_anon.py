@@ -25,6 +25,7 @@ and is named; nothing is built another way.
 from __future__ import annotations
 
 import argparse
+import html
 import importlib.util
 import json
 import math
@@ -32,7 +33,6 @@ import re
 import shutil
 import subprocess
 import sys
-import xml.etree.ElementTree as ET
 from collections import Counter
 from pathlib import Path
 
@@ -91,28 +91,27 @@ TOP_SKIP = 0.02
 MARGIN = 0.10
 
 
+_PAGE_RE = re.compile(r'<page\b[^>]*?\bheight="(?P<h>[\d.]+)"[^>]*>(?P<body>.*?)</page>', re.DOTALL)
+_LINE_RE = re.compile(
+    r'<line\b[^>]*?\byMin="(?P<y0>[\d.]+)"[^>]*?\byMax="(?P<y1>[\d.]+)"[^>]*>(?P<body>.*?)</line>',
+    re.DOTALL,
+)
+_WORD_RE = re.compile(r"<word\b[^>]*>(.*?)</word>", re.DOTALL)
+
+
 def _lines(bbox: str) -> list[list[tuple[str, float, float]]] | None:
     """Per page, the (text, yMin, yMax) of each line in `pdftotext -bbox-layout` output, with the
     running header and footer (a line in the top or bottom tenth of the page that recurs on half
     the pages or more, or is only a page number) left out. None when the output is not that."""
-    try:
-        root = ET.fromstring(bbox.encode("utf-8"))
-    except ET.ParseError:
-        return None
+    # Read with patterns, not an XML parser: pdftotext writes word text as it finds it, and one
+    # control character in a word makes the whole document ill-formed XML.
     pages: list[tuple[float, list[tuple[str, float, float]]]] = []
-    for page in root.iter():
-        if page.tag.rsplit("}", 1)[-1] != "page":
-            continue
-        height = float(page.get("height", "0"))
+    for pm in _PAGE_RE.finditer(bbox):
         lines = []
-        for line in page.iter():
-            if line.tag.rsplit("}", 1)[-1] != "line":
-                continue
-            words = [w.text or "" for w in line if w.tag.rsplit("}", 1)[-1] == "word"]
-            lines.append(
-                (" ".join(words).strip(), float(line.get("yMin")), float(line.get("yMax")))
-            )
-        pages.append((height, lines))
+        for lm in _LINE_RE.finditer(pm.group("body")):
+            words = [html.unescape(w) for w in _WORD_RE.findall(lm.group("body"))]
+            lines.append((" ".join(words).strip(), float(lm.group("y0")), float(lm.group("y1"))))
+        pages.append((float(pm.group("h")), lines))
     if not pages:
         return None
 
@@ -243,9 +242,10 @@ def main(argv: list[str] | None = None) -> int:
         capture_output=True,
         check=False,
     )
-    line, measure = page_report(
-        text, bbox.stdout.decode("utf-8", "replace") if bbox.returncode == 0 else None
-    )
+    bbox_text = bbox.stdout.decode("utf-8", "replace") if bbox.returncode == 0 else None
+    if bbox_text is not None:
+        (out / "paper.bbox.html").write_text(bbox_text)
+    line, measure = page_report(text, bbox_text)
     (out / "page_count.json").write_text(json.dumps(measure, indent=2) + "\n")
     print(f"built {pdf} ({args.style} stylefile)")
     print(line)
