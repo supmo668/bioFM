@@ -20,6 +20,20 @@ under approvals row 211: this ticket carries the pivot, not a widening of HACA-1
   curation-heavy) and C (null-validation-first). The board did not invoke the
   custom-answer escape, so the "time-evolving transport sandbox over a learned surrogate"
   reading of "multi-molecular dynamic simulation" stands (not literal molecular dynamics).
+- 2026-12-18 — Board redirect at the PVR approval gate (paperclip interaction `30d9ceb4` on
+  master HACA-158, **Reject with a run directive**, verbatim): *"Run (with save progression
+  checkpoint, and weave logging at wildcard-ml (a new project) using molab as presentative &
+  illustrative 32Gb GPU runner first … [marimo pair launch command + token] … ( /feedback
+  always use molab notebook as presentative as well for education or walkthrough of ML
+  projects for owner to follow along, document this as stack use case)"*. The board did not
+  approve the PVR as written; it asked for the run to add three things — **(i)** a W&B
+  **Weave** trace/observability leg into a new project `wildcard-ml`; **(ii)** a
+  **save-progression checkpoint** discipline so a run can resume; **(iii)** a **molab**
+  (marimo cloud) **32 GB GPU notebook as the presentative/illustrative first runner** so the
+  owner can follow the ML work along, with Modal remaining the heavy full-corpus path. Folded
+  into R7–R9 below and re-asked. The marimo-pair launch token in the directive is a
+  credential and is **not** copied into this tracked file; it resolves from Infisical
+  (`/dev/molab` `MOLAB_M8_TOKEN` / `MOLAB_M8_URL`). The /feedback is filed as a stack use case.
 
 ## Agent assumptions
 
@@ -34,6 +48,14 @@ under approvals row 211: this ticket carries the pivot, not a widening of HACA-1
   any full-corpus pass; the board approves the ceiling, not the estimate. (Assumption — CTO.)
 - The named non-LBM fallback is an RDKit physicochemical-descriptor model (a cheap, no-spend
   baseline). (Assumption — CTO; a modelling choice, confirmable at /design.)
+- `wildcard-ml` is read as a **W&B Weave project namespace** (where traces land), not a new
+  Paperclip project — "weave logging at wildcard-ml" reads as the Weave project name. The
+  `WANDB_API_KEY` to write it is in Infisical (`/dev/AI`, bindable by the CTO). (Assumption —
+  CTO; flagged on the re-ask for the board to correct if `wildcard-ml` means a Paperclip project.)
+- molab is the **presentative/illustrative first runner** (a demonstrable, owner-followable UI
+  surface — the marimo notebook), not a replacement for Modal: the heavy full-corpus Boltz-2
+  pass still runs on Modal under the $300 ceiling once the molab illustrative pass is agreed.
+  (Assumption — CTO; "first" reads as sequence, not substitution.)
 
 ## Vision
 
@@ -153,6 +175,9 @@ reward/termination) do not — only M6–M8 carry over, cited below.
    null bar, leakage-free across the scaffold split (R5, covers ml-lens M6–M8).
 5. Publishable PoC evidence in which the intestinal→lung transfer risk is stated as an
    explicit limitation and a null finding is an accepted, publishable outcome (R6).
+6. The ML run is observable and resumable and the owner can follow it along: W&B Weave traces
+   to project `wildcard-ml`, save-progression checkpoints, and a molab 32 GB GPU marimo
+   notebook as the presentative/illustrative first runner (R7, R8, R9 — board redirect).
 
 ## Out of scope
 
@@ -176,6 +201,11 @@ reward/termination) do not — only M6–M8 carry over, cited below.
   (share-alike) — out of scope here, flagged for /design if framing ever widens.
 - **Transfer risk.** Caco-2 is an intestinal source domain, not the lung target; no claim
   may erase that gap.
+- **Observability & resumability (board redirect).** Every ML run traces to W&B Weave project
+  `wildcard-ml` and checkpoints its progress; a presentative molab 32 GB GPU marimo notebook is
+  the illustrative first runner for the owner to follow along (R7–R9). Credential values
+  (`WANDB_API_KEY`, `MOLAB_M8_TOKEN`, the directive's marimo-pair token) are bound from
+  Infisical and never written into a tracked file.
 
 ## Inputs held / missing
 
@@ -187,9 +217,14 @@ reward/termination) do not — only M6–M8 carry over, cited below.
 | Modal GPU compute | environment | — (infra for the LBM arm) | held | Modal; `MODAL_TOKEN_ID` in env; `MODAL_TOKEN_SECRETS` in Infisical `/dev/hackathon` (bindable by CTO) | R2 |
 | RDKit | cli | PVR (fallback arm) | held | pip (project extra) | R3 |
 | Modal spend ceiling ($300) | quota | this PVR §4 | waived→gated | board-approved on this PVR's approval card (approval-log row at approval) | R2 |
+| W&B Weave (`WANDB_API_KEY`) | api | board redirect 2026-12-18 | held | Infisical `/dev/AI/WANDB_API_KEY` (companySecretId `91be8aa2…`), bindable by CTO/Worktree Agent; `weave-integration` skill | R7 |
+| Weave project `wildcard-ml` | config | board redirect 2026-12-18 | held | created on first trace under the W&B account; name per directive | R7 |
+| molab 32 GB GPU runner | environment | board redirect 2026-12-18 | held | Infisical `/dev/molab` `MOLAB_M8_TOKEN` + `MOLAB_M8_URL`, bindable by CTO/Worktree Agent; `marimo-pair` skill | R9 |
 
-No input is `missing` or `owner-only`: the data is public, the Modal credential is bindable
-by the CTO, and the only owner decision is the spend ceiling, gated on this PVR's approval.
+No input is `missing` or `owner-only`: the data is public; the Modal, W&B/Weave and molab
+credentials are all in Infisical and bindable by the CTO/Worktree Agent (no human credential
+ask). The only owner decisions are the spend ceiling and the board redirect, both gated on
+this PVR's (re-asked) approval card.
 
 ## Requirements
 
@@ -258,6 +293,37 @@ Acceptance:
   contribution, not a failure to hide.
 - Given any unratified finding, when it reaches the trunk, then it is labelled unratified in
   place (project standing constraint, lung approvals rows 104/110).
+
+### R7: W&B Weave observability into project `wildcard-ml` (board redirect)
+Story: As the owner, I want every ML run traced to W&B Weave project `wildcard-ml`, so that
+token/latency/cost and the run's steps are visible and auditable while it happens.
+Acceptance:
+- Given a training/evaluation or Boltz-2 feature run, when it executes, then its calls and
+  metrics are traced to Weave project `wildcard-ml` using `WANDB_API_KEY` (Infisical `/dev/AI`).
+- Given a run with no reachable Weave backend, when it starts, then it fails loud (never
+  silently drops traces) and no biological number and no credential value is written to a
+  tracked file.
+
+### R8: Save-progression checkpointing (board redirect)
+Story: As the experimenter, I want each run to checkpoint its progress, so that an
+interrupted or capped run resumes without repeating finished work or re-spending.
+Acceptance:
+- Given a multi-step run (corpus feature pass, surrogate fit, sandbox sweep), when a step
+  completes, then its state is checkpointed to a resumable location.
+- Given a resumed run, when it restarts, then it continues from the last checkpoint and does
+  not re-issue a paid Boltz-2/Modal call for a compound already cached.
+
+### R9: molab marimo notebook as the presentative/illustrative first runner (board redirect)
+Story: As the owner, I want a molab 32 GB GPU marimo notebook I can follow along, so that the
+ML POC is demonstrable and educational before any heavy full-corpus Modal spend.
+Acceptance:
+- Given the 5-compound sanity case, when the illustrative pass runs, then it runs on the molab
+  32 GB GPU marimo notebook (`MOLAB_M8_URL` / `MOLAB_M8_TOKEN` from Infisical `/dev/molab`) as
+  a readable, owner-followable surface, not only a batch job.
+- Given the illustrative pass is agreed, when the heavy full-corpus Boltz-2 pass runs, then it
+  runs on Modal under the $300 ceiling (molab is the first/illustrative runner, not a swap).
+- Given the molab notebook, when it is referenced from a tracked file, then only the Infisical
+  ref is written — never the literal marimo-pair token from the directive.
 
 ## Open questions
 
