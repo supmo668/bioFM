@@ -13,6 +13,7 @@ import hashlib
 import html as _html
 import importlib.util
 import io as _io
+import math
 import os
 import re
 import shutil
@@ -3739,3 +3740,41 @@ def test_supp_build_refuses_a_zip_that_names_the_author(tmp_path, capsys):
     msg = capsys.readouterr().out
     assert "b.py" in msg and "the author's name" in msg
     assert not out.exists()
+
+
+TMLR_PKG = ROOT / "paper" / "peer_review" / "package" / "tmlr"
+
+
+def test_supp_committed_manuscript_matches_its_build_record():
+    """The committed manuscript.pdf is the bytes the CI run built: its sha256 and size are the
+    ones manuscript.provenance.yaml records, with the run URL and the commit it built."""
+    rec = yaml.safe_load((TMLR_PKG / "manuscript.provenance.yaml").read_text())
+    pdf = (TMLR_PKG / "manuscript.pdf").read_bytes()
+    assert pdf.startswith(b"%PDF")
+    assert hashlib.sha256(pdf).hexdigest() == rec["sha256"]
+    assert len(pdf) == rec["bytes"]
+    assert re.fullmatch(r"https://github\.com/[^/]+/[^/]+/actions/runs/\d+", rec["run_url"])
+    assert re.fullmatch(r"[0-9a-f]{40}", rec["commit"])
+    assert rec["t4_3"] == "clean"
+    pc = rec["main_body"]
+    assert pc["tmlr_pages"] == math.ceil(pc["pages"] - 0.02) and pc["references_page"] >= 1
+
+
+def test_supp_build_record_names_the_command_the_size_and_the_sha256():
+    rec = yaml.safe_load((TMLR_PKG / "supplementary.yaml").read_text())
+    assert "scripts/paper/build_supplement.py" in rec["command"]
+    assert re.fullmatch(r"[0-9a-f]{64}", rec["sha256"])
+    assert 0 < rec["bytes"] <= check.SUPPLEMENT_MAX_BYTES
+    assert rec["check"] == "clean"
+    assert re.fullmatch(r"https://github\.com/[^/]+/[^/]+/actions/runs/\d+", rec["run_url"])
+    left = rec["left_out"]
+    assert {e["path"] for e in left} == {p for p, _ in build_supplement.EXCLUDED}
+    assert all(e["reason"] for e in left)
+    assert not (TMLR_PKG / "supplementary.zip").exists()  # built, not committed
+
+
+def test_supp_checklist_reports_the_main_body_as_the_build_record_does():
+    doc = yaml.safe_load((TMLR_PKG / "checklist.yaml").read_text())
+    rec = yaml.safe_load((TMLR_PKG / "manuscript.provenance.yaml").read_text())
+    assert doc["main_body"]["tmlr_pages"] == rec["main_body"]["tmlr_pages"]
+    assert doc["main_body"]["pages"] == rec["main_body"]["pages"]
