@@ -3128,3 +3128,9 @@ def test_t51_all_runs_evidence_once_the_index_exists(repo):
     write_yaml(pr(repo) / "evidence" / "tmlr" / "index.yaml", {"items": []})
     code, lines = run(repo, "all")
     assert code == 1 and any("T5.1" in ln for ln in lines), lines
+
+
+def test_p4_committed_tmlr_evidence_passes_its_check():
+    lines: list[str] = []
+    code = check.main(["evidence", "--root", str(REAL_ROOT)], out=lines.append)
+    assert code == 0, lines
