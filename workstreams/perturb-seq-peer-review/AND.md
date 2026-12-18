@@ -172,7 +172,7 @@ editorial_board: <capture>}}`, where a capture is `{url, captured_at, file, sha2
 desk-rejected or whose fee was declined, with the date and reason; R3's last line).
 
 `evidence/<slug>/index.yaml`: `items: [{kind: policy|board|receipt|editor|review|decision|other, source_url,
-captured_at, file, sha256, wayback_url?}]`. `file` exists and its sha256 matches.
+captured_at, date?, file, sha256, wayback_url?}]`. `file` exists and its sha256 matches.
 
 `preprint.yaml`: `{server, reason, standing_row, archive_version, status: proposed|posted|not_posted|stopped, url?,
 doi?, date?, zenodo_related_identifiers_file?, preprint_page_capture?, not_posted_reason?}`. The two evidence files are
@@ -268,20 +268,30 @@ exactly one paper, and a `manuscript` block that gives both a DOI and a title mu
 - CR17. T4.1 and C4, the name of the manuscript PDF (CTO ruling on CONA-207, 2026-12-18). The package's manuscript
   PDF is `PR/package/<venue-slug>/manuscript.pdf`. C7's `build/anon/paper.pdf` is the build output it is copied
   from.
-- CR18. T2.3, what a merge commit touches (CTO ruling on CONA-207, 2026-12-18). A merge commit touches the files
-  where its tree differs from the clean merge of its two parents.
+- CR18. T2.3, what a merge commit touches (CTO ruling on CONA-207, amended on CONA-209, 2026-12-18). A merge commit
+  touches the files where its tree differs from the clean merge of its two parents.
   - A clean merge of commits that are each listed passes with no entry of its own.
   - An edit made during the merge, or a conflict resolved to new text, on a manuscript-source file needs a change
     entry that names that file.
   - An unlisted commit on the merged branch still fails.
-- CR19. T4.1, the five statement keys (CTO ruling on CONA-207, 2026-12-18). They are the snake_case names of the
-  five statements: `data_and_code_availability`, `prior_versions`, `preregistration`, `language_model_assistance`
-  and `competing_interests`. These are the keys `check.py` reads and the keys in `package/tmlr/statements.yaml`. A
-  statement whose `text` is empty counts as empty.
+  - A conflict resolved by keeping one parent's hunks, with no new text, touches nothing.
+  - A merge whose result takes an older parent's version of a file (one at or before the merge base) touches that
+    file.
+  - For a merge with more than two parents, or where git cannot compute the clean merge (`git merge-tree
+    --write-tree` is not available), the merge touches the files whose combined diff (`--cc`) has a hunk taken from
+    no parent.
+- CR19. T4.1, the five statement keys (CTO ruling on CONA-207, amended on CONA-209, 2026-12-18). They are the
+  snake_case names of the five statements: `data_and_code_availability`, `prior_versions`, `preregistration`,
+  `language_model_assistance` and `competing_interests`. These are the keys `check.py` reads and the keys in
+  `package/tmlr/statements.yaml`. A statement whose `text` is empty counts as empty. A statement is a plain string,
+  or a mapping whose `text` is the statement. `prior_versions` must give at least one of the paper's DOIs. Other keys
+  in `statements.yaml` (`funding`, `licence`, `authorship`) are not checked.
 - CR20. T5.1, "one" (CTO ruling on CONA-207, 2026-12-18). "One `policy` and one `board` item" means at least one of
   each.
-- CR21. T5.2, date order (CTO ruling on CONA-207, 2026-12-18). An item's date is its `captured_at` (CR14 applies),
-  and items are in ascending `captured_at` order.
+- CR21. T5.2, date order (CTO ruling on CONA-207, amended on CONA-209, 2026-12-18). An item's date is its `date`
+  field when it has one; otherwise it is the calendar day of its `captured_at` (CR14 applies). A `receipt`,
+  `editor`, `review` or `decision` item must have a `date`. Dates are compared by calendar day and must not
+  decrease: two items on the same day pass in either order. An item with no date is left out of the order check.
 
 ## Failure handling
 
