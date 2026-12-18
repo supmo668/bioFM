@@ -3533,7 +3533,9 @@ def test_p4_a_confirmed_statement_names_the_card_and_date_that_confirmed_it():
         if value["author_confirmation"] == "confirmed":
             by = value.get("confirmed_by")
             assert isinstance(by, str) and re.search(r"\bcard [0-9a-f]{8}\b", by), key
-            assert re.search(r"\b\d{4}-\d{2}-\d{2}\b", by), key
+            day = re.search(r"\b\d{4}-\d{2}-\d{2}\b", by)
+            assert day, key
+            dt.date.fromisoformat(day.group())  # a real date, not just its shape
 
 
 def test_p4_the_authors_answers_on_card_cf7ef6a7_are_recorded():
@@ -3547,9 +3549,29 @@ def test_p4_the_authors_answers_on_card_cf7ef6a7_are_recorded():
         assert "cf7ef6a7" in doc[key]["confirmed_by"], key
     assert doc["language_model_assistance"]["author_confirmation"] == "confirmed"
     assert "a956ccd6" in doc["language_model_assistance"]["confirmed_by"]
+    assert "no Broader Impact Statement" in doc["broader_impact"]["text"]
     parallel = doc["no_parallel_submission"]
     assert parallel["author_confirmation"] == "awaiting"
     assert "Zenodo" in parallel["text"] and "Figshare" in parallel["text"]
+    assert doc["human_subjects"]["author_confirmation"] == "awaiting"
+
+
+def test_p4_a_checklist_item_is_met_exactly_when_its_statements_are_confirmed():
+    """The checklist and statements.yaml agree: an item backed by statements in the author's name
+    is met when, and only when, every one of them is confirmed."""
+    statements = yaml.safe_load((REAL_PACKAGE / "statements.yaml").read_text())
+    items = yaml.safe_load((REAL_PACKAGE / "checklist.yaml").read_text())["items"]
+    backed_by = {
+        "Language-model use is stated": ("language_model_assistance",),
+        "Funding and competing-interests information": ("funding", "competing_interests"),
+        "Human-subjects reporting (IRB)": ("human_subjects",),
+        "Broader Impact Statement": ("broader_impact",),
+        "Original contribution, not submitted in parallel": ("no_parallel_submission",),
+    }
+    for prefix, keys in backed_by.items():
+        (item,) = [it for it in items if it["item"].startswith(prefix)]
+        confirmed = all(statements[k]["author_confirmation"] == "confirmed" for k in keys)
+        assert item["met"] is confirmed, prefix
 
 
 def test_p4_items_awaiting_the_author_stay_unmet():
