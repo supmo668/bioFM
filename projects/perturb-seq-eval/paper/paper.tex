@@ -5,7 +5,9 @@
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
 \usepackage{microtype}
-\usepackage[margin=1in]{geometry}
+% A venue build (scripts/paper/build_anon.py) defines \venuepreamble to load the venue's stylefile,
+% which sets its own page layout; the named build keeps the article layout.
+\ifdefined\venuepreamble\venuepreamble\else\usepackage[margin=1in]{geometry}\fi
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
 \usepackage{graphicx}
@@ -748,7 +750,7 @@ rater is not yet validated.
 
 % =====================================================================
 \small
-\bibliographystyle{plainnat}
+\ifdefined\venuebst\bibliographystyle{\venuebst}\else\bibliographystyle{plainnat}\fi
 \bibliography{references}
 
 \normalsize
