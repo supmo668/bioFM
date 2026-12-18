@@ -8,14 +8,19 @@ Each test builds a small fixture repository in tmp_path (a git repo with the pro
 from __future__ import annotations
 
 import datetime as dt
+import gzip as _gzip
 import hashlib
 import html as _html
 import importlib.util
+import io as _io
+import json
+import math
 import os
 import re
 import shutil
 import subprocess
 import sys
+import zipfile as _zipfile
 from pathlib import Path
 
 import pytest
@@ -2851,8 +2856,183 @@ def test_c7_paper_tex_reads_the_switch_and_drops_the_author_block():
         ("No bibliography here\n\fAt all\n", None),
     ],
 )
-def test_c7_main_body_pages_is_the_page_where_the_references_begin(text, pages):
-    assert build_anon.main_body_pages(text) == pages
+def test_c7_references_page_is_the_page_where_the_references_begin(text, pages):
+    assert build_anon.references_page(text) == pages
+    assert not hasattr(_Lazy.mod, "main_body_pages")  # the CONA-200 name measured nothing
+
+
+def _bbox(*pages: list[tuple[str, float]], height: float = 792.0) -> str:
+    """pdftotext -bbox-layout output: one page per argument, each a list of (line text, yMin).
+    Every page carries the running header and a page number, as the TMLR stylefile sets them."""
+    out = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        (
+            '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" '
+            '"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">'
+        ),
+        '<html xmlns="http://www.w3.org/1999/xhtml"><head><title></title></head><body><doc>',
+    ]
+    for n, lines in enumerate(pages, start=1):
+        out.append(f'<page width="612.0" height="{height}"><flow><block>')
+        for text, y in [("Under review as submission to TMLR", 40.0), *lines, (str(n), 740.0)]:
+            words = "".join(
+                f'<word xMin="100" yMin="{y}" xMax="140" yMax="{y + 10}">{w}</word>'
+                for w in text.split()
+            )
+            out.append(f'<line xMin="100" yMin="{y}" xMax="500" yMax="{y + 10}">{words}</line>')
+        out.append("</block></flow></page>")
+    out.append("</doc></body></html>")
+    return "\n".join(out)
+
+
+FULL = [("Body text first line", 90.0), ("Body text last line", 690.0)]
+
+
+@pytest.mark.parametrize(
+    "pages, expected",
+    [
+        # The References open page 3 at the top of the text area: two full pages of main body.
+        ((FULL, FULL, [("References", 90.0), ("A. B. 2020.", 110.0)]), (3, 0.0)),
+        # They begin partway down page 3. The text area is measured on a full body page, from the
+        # top of its first line (90) to the foot of its last (700), header and page number left out.
+        ((FULL, FULL, [("Conclusion ends", 90.0), ("References", 390.0)]), (3, 300 / 610)),
+        # Near the foot of page 2.
+        ((FULL, [("Text", 90.0), ("References", 660.0)]), (2, 570 / 610)),
+        # A line that only mentions the References is not the heading.
+        ((FULL, [("See the References below.", 300.0)]), None),
+    ],
+)
+def test_c7_references_position_is_the_page_and_the_fraction_of_it_above_the_heading(
+    pages, expected
+):
+    got = build_anon.references_position(_bbox(*pages))
+    if expected is None:
+        assert got is None
+    else:
+        assert got[0] == expected[0] and got[1] == pytest.approx(expected[1], abs=0.01)
+
+
+@pytest.mark.parametrize(
+    "page, fraction, length, tmlr_pages",
+    [
+        (13, 0.0, 12.0, 12),  # References open page 13: 12 pages, within TMLR's 12
+        (13, 0.4, 12.4, 13),  # they begin 40% down page 13: the main content runs onto page 13
+        (13, 0.01, 12.0, 12),  # a heading a line below the top margin is not a page of text
+        (1, 0.5, 0.5, 1),
+        (1, 0.0, 0.0, 1),  # a page that opens with the References still counts as one page
+    ],
+)
+def test_c7_main_body_measure_counts_only_the_part_of_the_references_page_above_them(
+    page, fraction, length, tmlr_pages
+):
+    got = build_anon.main_body_measure(page, fraction)
+    assert got["pages"] == pytest.approx(length, abs=0.01)
+    assert got["tmlr_pages"] == tmlr_pages
+    assert got["references_page"] == page
+    assert got["within_12"] is (tmlr_pages <= 12)
+
+
+def test_c7_references_position_reads_output_that_is_not_well_formed_xml():
+    """pdftotext writes word text as it finds it: a control character or a bare "&" in a word
+    must not lose the measure (CI run 50372393923 reported "not measured" on the real build)."""
+    bbox = _bbox(FULL, [("A & B \x0b ok", 90.0), ("References", 390.0)])
+    got = build_anon.references_position(bbox)
+    assert got is not None and got[0] == 2 and got[1] == pytest.approx(300 / 610, abs=0.01)
+
+
+@pytest.mark.parametrize(
+    "pages, expected",
+    [
+        # T1: References open page 1; a single page's running header is still left out.
+        (([("References", 90.0), ("x", 110.0)],), (1, 0.0)),
+        (
+            ([("Title", 90.0), ("Body", 300.0), ("References", 390.0), ("End", 690.0)],),
+            (1, 300 / 610),
+        ),
+        # T11: the page before holds only margin lines: the frame comes from the other body pages.
+        ((FULL, [], [("Text", 90.0), ("References", 390.0)]), (3, 300 / 610)),
+        # C6: a short page (a float page with one caption) before the References page does not
+        # set the frame; the median body page does.
+        ((FULL, FULL, [("Caption", 300.0)], [("References", 390.0)]), (4, 300 / 610)),
+        # The clamp: a heading above the frame's first line is the top of the page.
+        ((FULL, [("References", 70.0)]), (2, 0.0)),
+        # C4: a body line that is exactly "References" before the bibliography heading does not
+        # end the main body; the last such heading does.
+        (
+            (FULL, [("References", 200.0), ("Text", 300.0)], [("x", 90.0), ("References", 390.0)]),
+            (3, 300 / 610),
+        ),
+    ],
+)
+def test_c7_references_position_edge_cases(pages, expected):
+    got = build_anon.references_position(_bbox(*pages))
+    assert got is not None and got[0] == expected[0]
+    assert got[1] == pytest.approx(expected[1], abs=0.002)
+
+
+def test_c7_a_non_recurring_margin_line_is_kept_in_the_frame():
+    """T12: a title in the top tenth of page 1 only is body text, not a running header; the
+    frame starts at it (y=60), so the heading at 390 sits 330/640 down."""
+    pages = ([("Title", 60.0), ("Body text last line", 690.0)], [("References", 390.0)])
+    got = build_anon.references_position(_bbox(*pages))
+    assert got == (2, pytest.approx(330 / 640, abs=0.002))
+
+
+def test_c7_bbox_attributes_in_any_order_and_negative_coordinates():
+    """C5: yMax may come before yMin, and a coordinate may be negative."""
+    bbox = _bbox(FULL, [("Text", 90.0), ("References", 390.0)])
+    swapped = re.sub(
+        r'<line xMin="100" yMin="([\d.]+)" xMax="500" yMax="([\d.]+)">',
+        r'<line yMax="\2" xMax="500" yMin="\1" xMin="-3.5">',
+        bbox,
+    )
+    assert swapped != bbox
+    got = build_anon.references_position(swapped)
+    assert got is not None and got[0] == 2 and got[1] == pytest.approx(300 / 610, abs=0.002)
+
+
+def test_c7_page_report_measured_line_and_measure():
+    """T10: the measured branch of page_report."""
+    line, m = build_anon.page_report("", _bbox(FULL, FULL, [("x", 90.0), ("References", 390.0)]))
+    assert m["tmlr_pages"] == 3 and m["within_12"] is True
+    assert "main body: 3 pages" in line and "within TMLR's 12" in line and "49%" in line
+    long = [FULL] * 13 + [[("x", 90.0), ("References", 390.0)]]
+    line, m = build_anon.page_report("", _bbox(*long))
+    assert m["tmlr_pages"] == 14 and "over TMLR's 12" in line
+    line, m = build_anon.page_report("x\n\fReferences\n", None)
+    assert m is None and "not measured on the page" in line
+
+
+def test_c7_end_to_end_writes_the_page_count_and_the_bbox(tmp_path, monkeypatch, capsys):
+    """T10: with a stand-in pdftotext that answers -bbox-layout, the build writes the measure to
+    page_count.json and keeps the bbox output; when -bbox-layout fails, neither is measured."""
+    bbox = _bbox(FULL, [("x", 90.0), ("References", 390.0)])
+    _stand_in_build(tmp_path, monkeypatch, "Anonymous\n\fReferences\n")
+    (tmp_path / "fake.bbox").write_text(bbox)
+    pt = tmp_path / "fakebin" / "pdftotext"
+    pt.write_text(
+        '#!/bin/sh\ncase "$*" in *-bbox-layout*) '
+        f"cat '{tmp_path / 'fake.bbox'}';; *) cat '{tmp_path / 'fake.txt'}';; esac\n"
+    )
+    out = tmp_path / "out"
+    assert build_anon.main(["--out", str(out)]) == 0, capsys.readouterr().out
+    m = json.loads((out / "page_count.json").read_text())
+    assert m["references_page"] == 2 and m["tmlr_pages"] == 2
+    assert (out / "paper.bbox.html").read_text() == bbox
+    pt.write_text(
+        '#!/bin/sh\ncase "$*" in *-bbox-layout*) exit 4;; *) '
+        f"cat '{tmp_path / 'fake.txt'}';; esac\n"
+    )
+    out2 = tmp_path / "out2"
+    assert build_anon.main(["--out", str(out2)]) == 0
+    assert json.loads((out2 / "page_count.json").read_text()) is None
+    assert not (out2 / "paper.bbox.html").exists()
+    assert "not measured on the page" in capsys.readouterr().out
+
+
+def test_c7_unparseable_bbox_output_is_no_position():
+    assert build_anon.references_position("References\n") is None
+    assert build_anon.references_position("") is None
 
 
 def test_c7_missing_tectonic_or_pdftotext_stops_and_names_each(tmp_path, monkeypatch, capsys):
@@ -2882,7 +3062,10 @@ def test_c7_end_to_end_with_stand_in_tools(tmp_path, monkeypatch, capsys):
     assert code == 0, msg
     assert (out / "paper.pdf").read_bytes().startswith(b"%PDF")
     assert (out / "src" / "paper_anon.tex").is_file() and (out / "src" / "tmlr.sty").is_file()
-    assert "main body: 3 pages" in msg
+    # The stand-in pdftotext prints plain text for -bbox-layout too, so the position on the page
+    # is not measured and the report says so rather than counting the References page as body.
+    assert "main body: not measured on the page" in msg and "References begin on page 3" in msg
+    assert "main body: 3 pages" not in msg
 
 
 def test_c7_tmlr_stylefile_is_vendored_unedited():
@@ -3451,3 +3634,612 @@ def test_qg_t8_a_listed_merge_whose_resolution_edits_an_unnamed_file_fails(repo)
     code, lines = run_changes(repo, rep, doc)
     assert code == 1, lines
     assert any(merge[:8] in ln and "intro.tex" in ln and "T2.3" in ln for ln in lines), lines
+
+
+# ---------------------------------------------------------------- 4.x anonymised supplementary ZIP (CONA-206)
+
+
+def _zip(path: Path, members: dict[str, bytes]) -> Path:
+    with _zipfile.ZipFile(path, "w") as z:
+        for name, data in members.items():
+            z.writestr(name, data)
+    return path
+
+
+def run_supplement(repo: Path, zpath: Path) -> tuple[int, list[str]]:
+    (repo / PROJ / "CITATION.cff").write_text(ANON_CFF)
+    lines: list[str] = []
+    code = check.main(["supplement", "--root", str(repo), "--zip", str(zpath)], out=lines.append)
+    return code, lines
+
+
+CLEAN_MEMBERS = {
+    "supplementary/README.txt": b"Anonymised supplementary material.\n",
+    "supplementary/src/a.py": b"print('hello')\n",
+    "supplementary/paper/PREREGISTRATION.md": b"# Pre-registration\n",
+}
+
+
+def test_supp_a_clean_zip_passes(repo, tmp_path):
+    code, lines = run_supplement(repo, _zip(tmp_path / "s.zip", CLEAN_MEMBERS))
+    assert code == 0, lines
+
+
+@pytest.mark.parametrize(
+    "planted, label",
+    [
+        (b"# by Ada-Lou Example\n", "the author's name"),
+        (b"contact: ada@fictional.example\n", "the e-mail"),
+        (b"orcid 0000-0002-1825-0097\n", "the ORCID"),
+        (b"see github.com/ada-handle for more\n", "the GitHub handle"),
+        (b"url = 'https://github.com/ada-handle/some-repo'\n", "the repository URL"),
+        (b"doi: 10.5281/zenodo.19716140\n", "a paper DOI"),
+        (b"https://doi.org/10.6084/m9.figshare.32086920\n", "a paper DOI"),
+    ],
+)
+def test_supp_a_planted_author_term_fails_with_its_label(repo, tmp_path, planted, label):
+    members = {**CLEAN_MEMBERS, "supplementary/src/b.py": planted}
+    code, lines = run_supplement(repo, _zip(tmp_path / "s.zip", members))
+    assert code == 1
+    assert any("src/b.py" in ln and label in ln for ln in lines), lines
+
+
+def test_supp_a_git_directory_fails(repo, tmp_path):
+    members = {**CLEAN_MEMBERS, "supplementary/.git/config": b"[core]\n"}
+    code, lines = run_supplement(repo, _zip(tmp_path / "s.zip", members))
+    assert code == 1 and any(".git" in ln for ln in lines), lines
+
+
+def test_supp_a_term_in_a_member_name_fails(repo, tmp_path):
+    members = {**CLEAN_MEMBERS, "supplementary/ada-handle/notes.txt": b"x\n"}
+    code, lines = run_supplement(repo, _zip(tmp_path / "s.zip", members))
+    assert code == 1 and any("name" in ln and "GitHub handle" in ln for ln in lines), lines
+
+
+def test_supp_a_term_inside_a_gzip_member_or_a_nested_zip_fails(repo, tmp_path):
+    inner = _io.BytesIO()
+    with _zipfile.ZipFile(inner, "w") as z:
+        z.writestr("deep.txt", "ada@fictional.example")
+    members = {
+        **CLEAN_MEMBERS,
+        "supplementary/artifacts/log.txt.gz": _gzip.compress(b"Ada-Lou Example ran this\n"),
+        "supplementary/artifacts/bundle.zip": inner.getvalue(),
+    }
+    code, lines = run_supplement(repo, _zip(tmp_path / "s.zip", members))
+    assert code == 1
+    assert any("log.txt.gz" in ln and "the author's name" in ln for ln in lines), lines
+    assert any("bundle.zip" in ln and "the e-mail" in ln for ln in lines), lines
+
+
+def test_supp_a_zip_over_100_mb_fails(repo, tmp_path, monkeypatch):
+    monkeypatch.setattr(check, "SUPPLEMENT_MAX_BYTES", 10)
+    code, lines = run_supplement(repo, _zip(tmp_path / "s.zip", CLEAN_MEMBERS))
+    assert code == 1 and any("100 MB" in ln or "limit" in ln for ln in lines), lines
+
+
+def test_supp_a_missing_zip_or_unreadable_zip_fails_closed(repo, tmp_path):
+    code, lines = run_supplement(repo, tmp_path / "absent.zip")
+    assert code == 1 and any("missing" in ln for ln in lines), lines
+    bad = tmp_path / "bad.zip"
+    bad.write_bytes(b"not a zip")
+    code, lines = run_supplement(repo, bad)
+    assert code == 1 and any("not a readable ZIP" in ln for ln in lines), lines
+
+
+def test_supp_check_fails_closed_without_author_terms(repo, tmp_path):
+    z = _zip(tmp_path / "s.zip", CLEAN_MEMBERS)
+    (repo / PROJ / "CITATION.cff").write_text("cff-version: 1.2.0\n")
+    lines: list[str] = []
+    code = check.main(["supplement", "--root", str(repo), "--zip", str(z)], out=lines.append)
+    assert code == 1 and any("names no author" in ln for ln in lines), lines
+
+
+def _pdf(*streams: bytes, broken: bool = False) -> bytes:
+    """A minimal PDF whose content streams are FlateDecode-compressed (or, with broken=True, a
+    stream that claims FlateDecode and does not inflate)."""
+    import zlib
+
+    parts = [b"%PDF-1.5\n"]
+    for i, data in enumerate(streams, start=1):
+        body = b"not deflate data" if broken else zlib.compress(data)
+        parts.append(
+            b"%d 0 obj\n<< /Length %d /Filter /FlateDecode >>\nstream\n" % (i, len(body))
+            + body
+            + b"\nendstream\nendobj\n"
+        )
+    parts.append(b"%%EOF\n")
+    return b"".join(parts)
+
+
+def _nest(depth: int, inner_name: str, inner: bytes) -> bytes:
+    """A ZIP nested `depth` deep, the innermost holding inner_name."""
+    data, name = inner, inner_name
+    for _ in range(depth):
+        buf = _io.BytesIO()
+        with _zipfile.ZipFile(buf, "w") as z:
+            z.writestr(name, data)
+        data, name = buf.getvalue(), "inner.zip"
+    return data
+
+
+def test_supp_rule_tag_is_t46(repo, tmp_path):
+    members = {**CLEAN_MEMBERS, "supplementary/src/b.py": b"# Ada-Lou Example\n"}
+    code, lines = run_supplement(repo, _zip(tmp_path / "s.zip", members))
+    assert code == 1 and lines and all(ln.endswith("(T4.6)") for ln in lines), lines
+    assert not any("T4.3" in ln for ln in lines), lines
+
+
+def _short_hash(sha: str) -> str:
+    """The shortest prefix of `sha` (7 characters or more) that commit_tokens counts as a hash:
+    a prefix of digits only counts from 12 characters, so the fixture's random commit hash
+    cannot make the short cases pass unreported."""
+    n = 7
+    while sha[:n].isdigit() and n < 12:
+        n += 1
+    return sha[:n]
+
+
+def test_supp_short_hash_of_an_all_digit_prefix_is_still_found():
+    """QG F1: a hash whose first 7 characters are digits is found from its first letter, or from
+    12 digits; the 7-digit prefix alone is not taken for a hash."""
+    for sha in ("2018531" + "78c446eb0221b61bfd7d0fb5b1abbdf43", "123456789012" + "a" * 28):
+        assert check.commit_tokens(f"amended in {sha[:7]}\n", {sha}) == []
+        assert check.commit_tokens(f"amended in {_short_hash(sha)}\n", {sha}) == [_short_hash(sha)]
+
+
+def test_supp_a_shallow_clone_cannot_be_checked(repo, tmp_path):
+    """QG F5 (T4.6): a shallow clone hides commits, so the check fails instead of passing."""
+    (repo / PROJ / "second.txt").write_text("2\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "second")
+    shallow = tmp_path / "shallow"
+    subprocess.run(
+        ["git", "clone", "-q", "--depth", "1", f"file://{repo}", str(shallow)],
+        check=True,
+        capture_output=True,
+    )
+    assert _git(shallow, "rev-parse", "--is-shallow-repository").strip() == "true"
+    code, lines = run_supplement(shallow, _zip(tmp_path / "s.zip", CLEAN_MEMBERS))
+    assert code == 1 and any("shallow" in ln and "T4.6 cannot check" in ln for ln in lines), lines
+
+
+def test_supp_a_root_that_is_not_a_repository_cannot_be_checked(repo, tmp_path, monkeypatch):
+    """QG F5 (T4.6): when git cannot read the commits, the check fails."""
+    bare = tmp_path / "notgit"
+    shutil.copytree(repo, bare, ignore=shutil.ignore_patterns(".git"))
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+    code, lines = run_supplement(bare, _zip(tmp_path / "s.zip", CLEAN_MEMBERS))
+    assert code == 1 and any("could not be read" in ln for ln in lines), lines
+
+
+def test_supp_a_commit_hash_of_the_repository_fails(repo, tmp_path):
+    """S1: a commit hash resolves to the named repository on a public host."""
+    sha = _git(repo, "rev-parse", "HEAD").strip()
+    short = _short_hash(sha)
+    for members in (
+        {**CLEAN_MEMBERS, "supplementary/configs/run.json": f'{{"commit": "{sha}"}}'.encode()},
+        {**CLEAN_MEMBERS, "supplementary/notes.md": f"amended in {short}\n".encode()},
+        {**CLEAN_MEMBERS, f"supplementary/configs/runs/2026-{short}.json": b"{}"},
+    ):
+        code, lines = run_supplement(repo, _zip(tmp_path / "s.zip", members))
+        assert code == 1 and any("a commit hash of the repository" in ln for ln in lines), lines
+    # a hex string that is not one of the repository's commits is not a violation
+    other = "0123456789abcdef0123456789abcdef01234567"
+    assert not _git(repo, "rev-list", "--all").count(other)
+    members = {**CLEAN_MEMBERS, "supplementary/x.json": f'{{"sha": "{other}"}}'.encode()}
+    code, lines = run_supplement(repo, _zip(tmp_path / "s.zip", members))
+    assert code == 0, lines
+
+
+@pytest.mark.parametrize(
+    "planted, label",
+    [
+        (b"see some-repo for details\n", "the repository name"),
+        (b'{"probes_path": "/home/ada/projects/x/data.json"}\n', "a home-directory path"),
+        (b"cd /Users/ada/work\n", "a home-directory path"),
+    ],
+)
+def test_supp_repository_name_and_home_paths_fail(repo, tmp_path, planted, label):
+    """S2: the repository's own name, and a local home-directory path."""
+    members = {**CLEAN_MEMBERS, "supplementary/artifacts/r.json": planted}
+    code, lines = run_supplement(repo, _zip(tmp_path / "s.zip", members))
+    assert code == 1 and any(label in ln for ln in lines), lines
+
+
+def _bz2(b: bytes) -> bytes:
+    import bz2
+
+    return bz2.compress(b)
+
+
+def _tgz(name: str, data: bytes) -> bytes:
+    import tarfile
+
+    buf = _io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as t:
+        info = tarfile.TarInfo(name)
+        info.size = len(data)
+        t.addfile(info, _io.BytesIO(data))
+    return buf.getvalue()
+
+
+NAME = b"Ada-Lou Example"
+
+
+@pytest.mark.parametrize(
+    "member, data, expect",
+    [
+        # C1/S3: content is read by what it is, not by its file name.
+        ("run.npz", _nest(1, "arr.txt", NAME), "the author's name"),
+        ("table.docx", _nest(1, "word/document.xml", NAME), "the author's name"),
+        ("log.bz2", _bz2(NAME), "the author's name"),
+        ("notes.txt", "Ada-Lou Example".encode("utf-16"), "the author's name"),
+        ("fig.pdf", _pdf(b"BT (" + NAME + b") Tj ET"), "the author's name"),
+        ("bundle.zip.gz", _gzip.compress(_nest(1, "a.txt", NAME)), "the author's name"),
+        # Formats the check cannot read fail closed.
+        ("archive.tgz", _tgz("a.txt", b"harmless"), "not read"),
+        ("blob.bin", b"\x00\x01\x02\xff\xfe\x00\x9c", "not read"),
+        ("fig.pdf", _pdf(b"x", broken=True), "could not be read"),
+        # C2: a gzip that does not decode is a violation, not raw bytes.
+        ("log.gz", _gzip.compress(NAME * 50)[:-12], "could not be read"),
+        ("log2.gz", _gzip.compress(b"fine") + b"trailing garbage", "could not be read"),
+    ],
+)
+def test_supp_content_is_read_by_kind_and_unreadable_content_fails(
+    repo, tmp_path, member, data, expect
+):
+    members = {**CLEAN_MEMBERS, f"supplementary/artifacts/{member}": data}
+    code, lines = run_supplement(repo, _zip(tmp_path / "s.zip", members))
+    assert code == 1 and any(member in ln and expect in ln for ln in lines), lines
+
+
+def test_supp_a_clean_pdf_member_passes(repo, tmp_path):
+    members = {**CLEAN_MEMBERS, "supplementary/fig.pdf": _pdf(b"BT (Figure 1) Tj ET")}
+    code, lines = run_supplement(repo, _zip(tmp_path / "s.zip", members))
+    assert code == 0, lines
+
+
+def test_supp_nesting_depth_and_git_inside_a_nested_zip(repo, tmp_path):
+    """C3/T4/T5: a term two levels down is found; past the depth limit the member is a violation
+    (not read), never passed; a .git directory inside a nested ZIP fails."""
+    two = {**CLEAN_MEMBERS, "supplementary/b.zip": _nest(2, "deep.txt", b"ada@fictional.example")}
+    code, lines = run_supplement(repo, _zip(tmp_path / "s.zip", two))
+    assert any("b.zip!inner.zip!deep.txt" in ln and "the e-mail" in ln for ln in lines), lines
+    deep = {**CLEAN_MEMBERS, "supplementary/b.zip": _nest(5, "deep.txt", b"harmless")}
+    code, lines = run_supplement(repo, _zip(tmp_path / "s.zip", deep))
+    assert code == 1 and any("nested deeper" in ln for ln in lines), lines
+    git = {**CLEAN_MEMBERS, "supplementary/b.zip": _nest(1, ".git/config", b"[core]\n")}
+    code, lines = run_supplement(repo, _zip(tmp_path / "s.zip", git))
+    assert code == 1 and any(".git" in ln for ln in lines), lines
+
+
+def test_supp_archive_and_member_comments_are_read(repo, tmp_path):
+    z = tmp_path / "s.zip"
+    with _zipfile.ZipFile(z, "w") as f:
+        f.writestr("supplementary/a.txt", b"x")
+        f.comment = b"built by Ada-Lou Example"
+    code, lines = run_supplement(repo, z)
+    assert code == 1 and any("comment" in ln and "the author's name" in ln for ln in lines)
+    z2 = tmp_path / "s2.zip"
+    with _zipfile.ZipFile(z2, "w") as f:
+        info = _zipfile.ZipInfo("supplementary/a.txt")
+        info.comment = b"ada@fictional.example"
+        f.writestr(info, b"x")
+    code, lines = run_supplement(repo, z2)
+    assert code == 1 and any("comment" in ln and "the e-mail" in ln for ln in lines), lines
+
+
+def test_supp_gzip_inflate_cap_and_member_size_cap(repo, tmp_path, monkeypatch):
+    """T3/S7: a gzip member that inflates past the cap, and a member larger than the per-member
+    cap, are violations; one exactly at the cap is read."""
+    monkeypatch.setattr(check, "_SUPP_INFLATE_MAX", 100)
+    big = {**CLEAN_MEMBERS, "supplementary/x.gz": _gzip.compress(b"a" * 1000)}
+    code, lines = run_supplement(repo, _zip(tmp_path / "s.zip", big))
+    assert code == 1 and any("x.gz" in ln and "inflates past" in ln for ln in lines), lines
+    at = {**CLEAN_MEMBERS, "supplementary/x.gz": _gzip.compress(b"a" * 100)}
+    code, lines = run_supplement(repo, _zip(tmp_path / "s.zip", at))
+    assert code == 0, lines
+    monkeypatch.setattr(check, "_SUPP_MEMBER_MAX", 10)
+    code, lines = run_supplement(repo, _zip(tmp_path / "s.zip", CLEAN_MEMBERS))
+    assert code == 1 and any("not read" in ln and "larger than" in ln for ln in lines), lines
+
+
+def test_supp_all_runs_supplement_only_when_a_zip_is_named(repo, tmp_path):
+    """D6/T6: `all` checks the ZIP named with --zip; a stale local build is not read."""
+    (repo / PROJ / "CITATION.cff").write_text(ANON_CFF)
+    bad = {**CLEAN_MEMBERS, "supplementary/b.py": b"# Ada-Lou Example\n"}
+    default = repo / PROJ / "build" / "supplement" / "supplementary.zip"
+    default.parent.mkdir(parents=True)
+    _zip(default, bad)
+    lines: list[str] = []
+    assert check.main(["all", "--root", str(repo)], out=lines.append) == 0, lines
+    z = _zip(tmp_path / "s.zip", bad)
+    lines = []
+    code = check.main(["all", "--root", str(repo), "--zip", str(z)], out=lines.append)
+    assert code == 1 and any(ln.startswith("supplement:") for ln in lines), lines
+
+
+def test_t43_reads_link_targets_and_compressed_streams_of_the_pdf(repo, tmp_path, monkeypatch):
+    """S4: a link whose target is the repository URL renders as other text; T4.3 reads the PDF's
+    inflated streams too, so it is found."""
+    (repo / PROJ / "CITATION.cff").write_text(ANON_CFF)
+    pdf = tmp_path / "anon.pdf"
+    pdf.write_bytes(_pdf(b"<< /S /URI /URI (https://github.com/ada-handle/some-repo) >>"))
+    _fake_tools(tmp_path, monkeypatch, CLEAN_TEXT)
+    lines: list[str] = []
+    code = check.main(["anon", "--root", str(repo), "--pdf", str(pdf)], out=lines.append)
+    assert code == 1 and any("the repository URL" in ln for ln in lines), lines
+
+
+def test_package_fails_when_the_manuscript_does_not_match_its_build_record(repo):
+    """D5: the package manuscript is the bytes its build record names."""
+    d = make_package(repo)
+    good = hashlib.sha256((d / "manuscript.pdf").read_bytes()).hexdigest()
+    write_yaml(d / "manuscript.provenance.yaml", {"sha256": good})
+    code, lines = run(repo, "package")
+    assert code == 0, lines
+    write_yaml(d / "manuscript.provenance.yaml", {"sha256": "0" * 64})
+    code, lines = run(repo, "package")
+    assert code == 1 and any("manuscript.provenance.yaml" in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize(
+    "body, says",
+    [
+        ("base: [\n", "not valid YAML"),
+        ("- 1\n- 2\n", "is not a mapping"),
+        ("run: x\n", "has no sha256"),
+    ],
+)
+def test_package_fails_on_a_build_record_it_cannot_read(repo, body, says):
+    """QG F4: a build record that does not load, is not a mapping or has no sha256 fails T4.1
+    and says why, instead of comparing the PDF with None."""
+    d = make_package(repo)
+    (d / "manuscript.provenance.yaml").write_text(body)
+    code, lines = run(repo, "package")
+    hits = [ln for ln in lines if "manuscript.provenance.yaml" in ln]
+    assert code == 1 and hits and all(ln.endswith("(T4.1)") for ln in hits), lines
+    assert any(says in ln for ln in hits), lines
+
+
+class _LazySupp:
+    mod = None
+
+    def __getattr__(self, name):
+        if _LazySupp.mod is None:
+            _LazySupp.mod = _load("scripts/paper/build_supplement.py", "build_supplement")
+        return getattr(_LazySupp.mod, name)
+
+
+build_supplement = _LazySupp()
+
+
+def test_supp_select_keeps_code_runs_and_preregistration_and_gives_a_reason_for_each_left_out():
+    paths = [
+        "src/perturb_eval/a.py",
+        "scripts/local/run.py",
+        "configs/runs/r.json",
+        "artifacts/v0.6.0/results.json",
+        "tests/test_core.py",
+        "pyproject.toml",
+        "paper/PREREGISTRATION.md",
+        "paper/paper.tex",
+        "paper/peer_review/package/tmlr/manuscript.pdf",
+        "CITATION.cff",
+        "README.md",
+        "CHANGELOG.md",
+        "publish.yml",
+        "publish.state.v063.json",
+        "docs/DESIGN.md",
+        "scripts/peer_review/check.py",
+        "scripts/publish/build_deposit.py",
+        "tests/test_peer_review.py",
+        "tests/test_publish_deposit.py",
+        "data/Adamson2016_pilot.h5ad",
+    ]
+    kept, left = build_supplement.select(paths)
+    assert kept == [
+        "src/perturb_eval/a.py",
+        "scripts/local/run.py",
+        "configs/runs/r.json",
+        "artifacts/v0.6.0/results.json",
+        "tests/test_core.py",
+        "pyproject.toml",
+        "paper/PREREGISTRATION.md",
+    ]
+    assert set(left) == set(paths) - set(kept)
+    assert all(isinstance(r, str) and len(r) > 20 for r in left.values()), left
+
+
+def _fake_project(tmp_path: Path) -> Path:
+    root = tmp_path / "repo"
+    proj = root / PROJ
+    files = {
+        "CITATION.cff": ANON_CFF,
+        "README.md": "By Ada-Lou Example\n",
+        "src/perturb_eval/a.py": "x = 1\n",
+        "pyproject.toml": '[project]\nname = "x"\nlicense = { text = "Apache-2.0" }\n',
+        "artifacts/v0.6.0/results.json": "{}\n",
+        "paper/PREREGISTRATION.md": "# Pre-registration\n",
+        "paper/paper.tex": "\\author{Ada-Lou Example}\n",
+    }
+    for rel, text in files.items():
+        f = proj / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text)
+    _git(root, "init", "-q")
+    _git(root, "add", "-A")
+    return proj
+
+
+def test_supp_build_writes_an_anonymous_reproducible_zip(tmp_path, capsys):
+    proj = _fake_project(tmp_path)
+    out = tmp_path / "out" / "s.zip"
+    assert build_supplement.main(["--project", str(proj), "--out", str(out)]) == 0
+    msg = capsys.readouterr().out
+    with _zipfile.ZipFile(out) as z:
+        names = z.namelist()
+        readme = z.read("supplementary/README.txt").decode()
+    # The paper says the supplement is under the Apache-2.0 licence: its README says so too.
+    assert "Licence: Apache-2.0" in readme
+    assert "supplementary/src/perturb_eval/a.py" in names
+    assert "supplementary/paper/PREREGISTRATION.md" in names
+    assert "supplementary/README.txt" in names
+    assert not any("paper.tex" in n or "CITATION" in n or n.endswith("README.md") for n in names)
+    assert "sha256" in msg and "left out" in msg and "CITATION.cff" in msg
+    first = hashlib.sha256(out.read_bytes()).hexdigest()
+    assert build_supplement.main(["--project", str(proj), "--out", str(out)]) == 0
+    assert hashlib.sha256(out.read_bytes()).hexdigest() == first  # same files, same bytes
+
+
+def test_supp_build_refuses_without_an_author_to_look_for(tmp_path, capsys):
+    """T2: no author in CITATION.cff, no ZIP."""
+    proj = _fake_project(tmp_path)
+    (proj / "CITATION.cff").write_text("cff-version: 1.2.0\n")
+    _git(proj.parents[1], "add", "-A")
+    out = tmp_path / "out" / "s.zip"
+    assert build_supplement.main(["--project", str(proj), "--out", str(out)]) == 1
+    assert "names no author" in capsys.readouterr().out
+    assert not out.exists()
+
+
+@pytest.mark.parametrize(
+    "pyproject, expected",
+    [
+        (None, None),
+        ('[project]\nlicense = "MIT"\n', "MIT"),
+        ('[project]\nlicense = { text = "Apache-2.0" }\n', "Apache-2.0"),
+        ('[project]\nlicense = { file = "LICENSE" }\n', None),
+        ('[project]\nlicense = ""\n', None),
+    ],
+)
+def test_supp_licence_read_from_pyproject(tmp_path, pyproject, expected):
+    """T7."""
+    if pyproject is not None:
+        (tmp_path / "pyproject.toml").write_text(pyproject)
+    assert build_supplement.licence(tmp_path) == expected
+    text = build_supplement.readme([], {}, expected)
+    if expected is None:
+        assert "Licence: not declared in pyproject.toml." in text and "None" not in text
+    else:
+        assert f"Licence: {expected} (pyproject.toml)." in text
+
+
+def test_supp_build_ships_the_index_not_the_working_tree(tmp_path, capsys):
+    """T8/C7: the ZIP holds the tracked files as git has them: an untracked file is not shipped,
+    and an edit not added to git does not reach the ZIP (so its sha256 is the record's)."""
+    proj = _fake_project(tmp_path)
+    (proj / "src" / "perturb_eval" / "scratch.py").write_text("y = 2\n")  # untracked
+    (proj / "src" / "perturb_eval" / "a.py").write_text("x = 'edited, not added'\n")
+    out = tmp_path / "out" / "s.zip"
+    assert build_supplement.main(["--project", str(proj), "--out", str(out)]) == 0
+    with _zipfile.ZipFile(out) as z:
+        assert "supplementary/src/perturb_eval/scratch.py" not in z.namelist()
+        assert z.read("supplementary/src/perturb_eval/a.py") == b"x = 1\n"
+
+
+def test_supp_build_bytes_do_not_depend_on_file_times_or_modes(tmp_path):
+    """T9."""
+    proj = _fake_project(tmp_path)
+    out = tmp_path / "out" / "s.zip"
+    assert build_supplement.main(["--project", str(proj), "--out", str(out)]) == 0
+    first = hashlib.sha256(out.read_bytes()).hexdigest()
+    for i, f in enumerate(sorted(proj.rglob("*"))):
+        if f.is_file() and ".git" not in f.parts:
+            os.utime(f, (1_700_000_000 + i * 977, 1_700_000_000 + i * 977))
+    (proj / "src" / "perturb_eval" / "a.py").chmod(0o755)
+    assert build_supplement.main(["--project", str(proj), "--out", str(out)]) == 0
+    assert hashlib.sha256(out.read_bytes()).hexdigest() == first
+    with _zipfile.ZipFile(out) as z:
+        for info in z.infolist():
+            assert info.date_time == (1980, 1, 1, 0, 0, 0)
+            assert info.external_attr >> 16 == 0o644
+
+
+def test_supp_build_replaces_the_repository_identifiers(tmp_path, capsys):
+    """S1/S2: the shipped copy has the repository's commit hashes, its name and home-directory
+    paths replaced, consistently in content and file names, and the check passes on it."""
+    proj = _fake_project(tmp_path)
+    root = proj.parents[1]
+    _git(root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base")
+    sha = _git(root, "rev-parse", "HEAD").strip()
+    files = {
+        f"configs/runs/2026-{sha[:7]}.json": f'{{"commit": "{sha}", "short": "{sha[:7]}"}}\n',
+        "artifacts/v0.6.0/paths.json": '{"p": "/home/ada/src/some-repo/projects/x/data.json"}\n',
+        "src/perturb_eval/some_repo_tools.py": "import some_repo  # Some-Repo tools\n",
+        "artifacts/v0.6.0/other.json": '{"sha": "0123456789abcdef0123456789abcdef01234567"}\n',
+    }
+    for rel, text in files.items():
+        (proj / rel).parent.mkdir(parents=True, exist_ok=True)
+        (proj / rel).write_text(text)
+    _git(root, "add", "-A")
+    out = tmp_path / "out" / "s.zip"
+    code = build_supplement.main(["--project", str(proj), "--out", str(out)])
+    msg = capsys.readouterr().out
+    assert code == 0, msg
+    with _zipfile.ZipFile(out) as z:
+        names = z.namelist()
+        body = {n: z.read(n).decode() for n in names}
+    assert "supplementary/configs/runs/2026-anoncommit1.json" in names
+    run = body["supplementary/configs/runs/2026-anoncommit1.json"]
+    assert sha not in run and sha[:7] not in run and run.count("anoncommit1") == 2
+    paths = body["supplementary/artifacts/v0.6.0/paths.json"]
+    assert "/home/ada" not in paths and "some-repo" not in paths
+    assert (
+        "0123456789abcdef0123456789abcdef01234567"
+        in body["supplementary/artifacts/v0.6.0/other.json"]
+    )  # not one of the repository's commits: left as it is
+    readme = body["supplementary/README.txt"]
+    assert "anoncommit" in readme and "anonrepo" in readme  # the README says what was replaced
+    assert all("some-repo" not in t.lower() for t in body.values())
+
+
+def test_supp_build_refuses_a_zip_that_names_the_author(tmp_path, capsys):
+    proj = _fake_project(tmp_path)
+    (proj / "src" / "perturb_eval" / "b.py").write_text("# Ada-Lou Example\n")
+    _git(proj.parents[1], "add", "-A")
+    out = tmp_path / "out" / "s.zip"
+    assert build_supplement.main(["--project", str(proj), "--out", str(out)]) == 1
+    msg = capsys.readouterr().out
+    assert "b.py" in msg and "the author's name" in msg
+    assert not out.exists()
+
+
+TMLR_PKG = ROOT / "paper" / "peer_review" / "package" / "tmlr"
+
+
+def test_supp_committed_manuscript_matches_its_build_record():
+    """The committed manuscript.pdf is the bytes the CI run built: its sha256 and size are the
+    ones manuscript.provenance.yaml records, with the run URL and the commit it built."""
+    rec = yaml.safe_load((TMLR_PKG / "manuscript.provenance.yaml").read_text())
+    pdf = (TMLR_PKG / "manuscript.pdf").read_bytes()
+    assert pdf.startswith(b"%PDF")
+    assert hashlib.sha256(pdf).hexdigest() == rec["sha256"]
+    assert len(pdf) == rec["bytes"]
+    assert re.fullmatch(r"https://github\.com/[^/]+/[^/]+/actions/runs/\d+", rec["run_url"])
+    assert re.fullmatch(r"[0-9a-f]{40}", rec["commit"])
+    assert rec["t4_3"] == "clean"
+    pc = rec["main_body"]
+    again = build_anon.main_body_measure(pc["references_page"], pc["fraction_of_references_page"])
+    assert pc == again
+    assert pc["references_page"] - 1 == math.floor(pc["pages"])
+
+
+def test_supp_build_record_names_the_command_the_size_and_the_sha256():
+    rec = yaml.safe_load((TMLR_PKG / "supplementary.yaml").read_text())
+    assert "scripts/paper/build_supplement.py" in rec["command"]
+    assert re.fullmatch(r"[0-9a-f]{64}", rec["sha256"])
+    assert 0 < rec["bytes"] <= check.SUPPLEMENT_MAX_BYTES
+    assert rec["check"] == "clean"
+    assert re.fullmatch(r"https://github\.com/[^/]+/[^/]+/actions/runs/\d+", rec["run_url"])
+    left = rec["left_out"]
+    assert {e["path"] for e in left} == {p for p, _ in build_supplement.EXCLUDED}
+    assert all(e["reason"] for e in left)
+    assert not (TMLR_PKG / "supplementary.zip").exists()  # built, not committed
+
+
+def test_supp_checklist_reports_the_main_body_as_the_build_record_does():
+    doc = yaml.safe_load((TMLR_PKG / "checklist.yaml").read_text())
+    rec = yaml.safe_load((TMLR_PKG / "manuscript.provenance.yaml").read_text())
+    assert doc["main_body"]["tmlr_pages"] == rec["main_body"]["tmlr_pages"]
+    assert doc["main_body"]["pages"] == rec["main_body"]["pages"]

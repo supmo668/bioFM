@@ -90,12 +90,13 @@ All new files are under `projects/perturb-seq-eval/` unless noted. `PR/` below m
 | C1 | `PR/review_report.yaml` + `PR/review_report.md` | R1 findings and their R2 status | R1, R2 | manuscript 0.6.3 (tag `v0.6.3`) |
 | C2 | `PR/change_list.yaml` | R2 changes, one per edit, each tied to a finding | R2, R4 | C1 |
 | C3 | `PR/venues.yaml` + `PR/venues.md` | R3 shortlist, exclusions, the chosen venue and its card | R3, R4, R5, R7 | research q1 |
-| C4 | `PR/package/<venue-slug>/` | R4 package: manuscript in venue format (`manuscript.pdf`, CR17), `cover_letter.md`, `statements.yaml`, `form_guide.md`, `checklist.yaml`, `receipt.yaml` | R4 | C2, C3, C7 |
+| C4 | `PR/package/<venue-slug>/` | R4 package: manuscript in venue format (`manuscript.pdf`, CR17) with its build record `manuscript.provenance.yaml` (CI run, commit, sha256), `cover_letter.md`, `statements.yaml`, `form_guide.md`, `checklist.yaml`, `supplementary.yaml` (the supplementary ZIP's build record; the ZIP itself is rebuilt, not committed), `receipt.yaml` | R4 | C2, C3, C7, C7a |
 | C5 | `PR/evidence/<venue-slug>/index.yaml` + captured files | R5 dated proof and venue correspondence | R5 | C3 |
 | C6 | `PR/preprint.yaml` | R7 server, reason, link, date, cross-links | R7 | C3, the archived version |
-| C7 | `paper.tex` `\ifanon` switch and `scripts/paper/build_anon.py` | builds `build/anon/paper.pdf` for a double-blind venue | R4 | D4 |
+| C7 | `paper.tex` `\ifanon` switch and `scripts/paper/build_anon.py` | builds `build/anon/paper.pdf` for a double-blind venue and measures the main body in TMLR's measure (`page_count.json`); run in CI by `.github/workflows/peer-review-anon.yml` (CONA-206) | R4 | D4 |
+| C7a | `scripts/paper/build_supplement.py` | builds `build/supplement/supplementary.zip` (code, run files, pre-registration) from git's index, leaves out the files it names with reasons, and replaces the repository's commit hashes, name and home paths in the shipped copy (CONA-206) | R4 | C9 |
 | C8 | `PR/citations.yaml` + `scripts/peer_review/citations.py` | R8 log; `citations.py collect --month YYYY-MM` appends one entry per tracked paper from open sources, "not read" on any failure | R8 | open APIs (resource `citation-apis`) |
-| C9 | `scripts/peer_review/check.py` | the checker: `check.py <deliverable>` exits 0 when that file meets its contract, 1 with one line per violation; `check.py all` runs every deliverable present | every test | C1 to C8 |
+| C9 | `scripts/peer_review/check.py` | the checker: `check.py <deliverable>` exits 0 when that file meets its contract, 1 with one line per violation; `check.py all` runs every deliverable present (`supplement` only when `--zip` names the ZIP) | every test | C1 to C8, C7a |
 | C10 | `tests/test_peer_review.py` | unit tests of C9 and C8 on fixtures; the sealed suite tests the same contract | quality gate | C9 |
 | C11 | `workstreams/perturb-seq-peer-review/approvals.md` (existing) | each card's answer as an approvals row (`tools/approval-log`) | R2 to R7 | cards |
 | C12 | `paper/SUBMISSION.md` (existing) | updated to point at C6 and the new archive version; no new runbook | R7 | C6 |
@@ -320,7 +321,7 @@ Each check below is a C9 rule or a test in C10, and the sealed suite tests the s
 | R1 | C1, C9 | D1, D2, Q4 | none | 1–2 |
 | R2 | C1, C2, C9, C13, manuscript | D2, D3, Q2, Q6 | K2 | 3 |
 | R3 | C3, C9 | D1, D2, Q7, Q4 | K1 | 1 |
-| R4 | C4, C7, C9 | D2, D4, Q7, Q2 | K1b, K3 | 4 |
+| R4 | C4, C7, C7a, C9 | D2, D4, Q7, Q2 | K1b, K3 | 4 |
 | R5 | C5, C9 | D2, Q5 | K3 | 4 |
 | R6 | C9 | none | none (row 6) | 1 |
 | R7 | C6, C12, C9 | D5, Q2, Q3 | K4 | 5 |
@@ -347,11 +348,12 @@ Each check below is a C9 rule or a test in C10, and the sealed suite tests the s
 - T3.5 A double-blind venue is in `shortlist` only with `anonymised_copy_with_public_version: allows`; otherwise it is excluded with that reason.
 - T3.6 A venue is in `shortlist` only with `prior_publication: allows` and a `prior_publication_source` URL; `forbids` or `not read` puts it in `excluded` with that reason.
 
-### R4: package (C4, C7)
-- T4.1 The package directory has the manuscript PDF in the venue's format (`manuscript.pdf`, CR17), `cover_letter.md`, `statements.yaml` (data and code availability, prior versions with their DOIs, pre-registration, language-model assistance, competing interests: all five keys non-empty) and `form_guide.md`.
+### R4: package (C4, C7, C7a)
+- T4.1 The package directory has the manuscript PDF in the venue's format (`manuscript.pdf`, CR17), `cover_letter.md`, `statements.yaml` (data and code availability, prior versions with their DOIs, pre-registration, language-model assistance, competing interests: all five keys non-empty) and `form_guide.md`. When the build record `manuscript.provenance.yaml` is present (CONA-206), it must load as a mapping whose `sha256` is the manuscript PDF's; a package with no build record is not checked for one.
 - T4.2 `checklist.yaml` lists each author-guideline item with its source URL and `met: true`; any `false` fails.
-- T4.3 For a double-blind venue, the anonymised PDF's text and metadata contain none of: the author's name, ORCID, affiliation, GitHub handle, repository URL, or any of the paper's Zenodo or Figshare DOIs.
+- T4.3 For a double-blind venue, the anonymised PDF's text and metadata contain none of: the author's name, ORCID, affiliation, GitHub handle, repository URL, or any of the paper's Zenodo or Figshare DOIs. Since CONA-206 the PDF's objects and inflated streams (link targets, XMP) are read too, and the repository's name is a term.
 - T4.4 After K3: `receipt.yaml` holds the manuscript number, the date, the `manuscript_version` and an evidence item in C5.
+- T4.6 The anonymised supplementary ZIP (C7a; CONA-206) is at most 100 MB, holds no `.git` directory at any depth, and no member name, comment or content holds a T4.3 term, a home-directory path or a commit hash of the repository. Members are read by their content (nested ZIPs, gzip, bzip2, xz, PDF streams, UTF-16); a member the check cannot read fails, and so does a shallow clone (its commits cannot all be read).
 - T4.5 Archive before submit: with `manuscript_version: "0.6.4"`, the receipt date is on or after the publish date in `publish.state.v064.json`, unless `archive_timing: after`, an approvals row records it and the chosen venue is double-blind. With `"0.6.3"`, a K2 no-go approvals row exists.
 
 ### R5: evidence (C5)
