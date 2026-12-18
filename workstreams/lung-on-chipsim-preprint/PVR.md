@@ -77,13 +77,16 @@ simulator is described as built and unrun.
 
 ## Goals & success metrics
 
-| Goal | Measured by |
-|---|---|
-| Every reported number is reproducible | 100% of numerals in the results sections resolve to a value derived by code from a tracked file; a changed input changes the PDF or fails the build |
-| Every citation is real and read | 100% of bibliography entries carry a DOI that already appears in a tracked, ratified evidence file; 0 new sources |
-| Nothing unratified reads as ratified | 0 unlabelled occurrences of unratified material |
-| The bundle is submittable | the arXiv packaging job is green and emits a bundle with a `.bbl` and the metadata file |
-| A reviewer can evaluate it without the repository | one HACP review page, a deck and the figures |
+<!-- 2026-12-16 (HACA-158): the table became a numbered list so the review-page tool can read it.
+     Wording unchanged; the requirement trace in brackets is added. Goal 5 has no requirement of
+     its own (the CTO delivers it, not the build); R7 is the nearest, since the review material
+     must say what was executed and what was not. -->
+
+1. Every reported number is reproducible. Measured by: 100% of numerals in the results sections resolve to a value derived by code from a tracked file; a changed input changes the PDF or fails the build (R1, R5, R6).
+2. Every citation is real and read. Measured by: 100% of bibliography entries carry a DOI that already appears in a tracked, ratified evidence file; 0 new sources (R2).
+3. Nothing unratified reads as ratified. Measured by: 0 unlabelled occurrences of unratified material (R3, R4).
+4. The bundle is submittable. Measured by: the arXiv packaging job is green and emits a bundle with a `.bbl` and the metadata file (R8).
+5. A reviewer can evaluate it without the repository. Measured by: one HACP review page, a deck and the figures (R7).
 
 ## Out of scope
 
