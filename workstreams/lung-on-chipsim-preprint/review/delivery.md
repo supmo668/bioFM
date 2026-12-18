@@ -74,7 +74,7 @@ Source: [the paper's claims file](../../../projects/lung-on-chipsim/paper/data/c
 
 <!-- infographic: workstreams/lung-on-chipsim-preprint/review/figures/evidence-bars.ig -->
 ![Roster rows by the evidence bar their own citation reaches](evidence-bars.svg)
-Source: the 6 and the 2 are in [the paper's claims file](../../../projects/lung-on-chipsim/paper/data/claims.json). The 18 is in [the re-audit ledger](../../lung-on-chipsim/findings-staging/2026-11-02-roster-26-reaudit.md), whose per-row verdicts are unratified; it equals 26 − 6 − 2
+Source: the 6 and the 2 are in [the paper's claims file](../../../projects/lung-on-chipsim/paper/data/claims.json). The 18 is in [the re-audit ledger](../../lung-on-chipsim/findings-staging/2026-11-02-roster-26-reaudit.md), whose per-row verdicts are unratified; it equals 26 minus 6 minus 2
 
 | Evidence bar the row's own citation reaches | Roster rows |
 |---|---|
@@ -82,13 +82,15 @@ Source: the 6 and the 2 are in [the paper's claims file](../../../projects/lung-
 | Relevant source, no target-site measurement | 18 |
 | Wrong source, kept as a disclosed defect | 2 |
 
+6 of 26 rest on measured target-site exposure — three of them from one 12-volunteer cohort (`10.1111/bph.15621`), two more from a single formulation study. The 2 wrong-source rows are kept by ruling, not by evidence.
+
 ## Limits
 
 - **Nothing was run.** 0 simulation, fit or evaluation runs. The paper reports what documents support, not a model result.
 - **The FDA verdicts are off-tissue.** Each was made in Caco-2 or transfected cells, not lung tissue. The paper makes no claim about P-gp in the lung.
 - **The FDA source was added after the literature result was known.** The paper reports both results side by side; it does not yet label the second one as post hoc. That is in the version 2 scope ([HACA-493](https://paperclip.syntropyhealth.bio/HACA/issues/HACA-493)).
 - **The paper is a draft by its own title page.** It says the text was drafted by a coding agent and is unratified. Accepting here publishes it with that label; it does not ratify the text.
-- **Two sections are unratified and labelled so:** the per-row audit verdicts (only the count of 6 is ruled) and the whole OCT1 section.
+- **Two sections are unratified and labelled so:** the per-row audit verdicts (only the count of 6 and the retention of the 2 are ruled) and the whole OCT1 section.
 - **One adjudicator, no search protocol reported, no uncertainty intervals.** All three are version 2 scope.
 - **Zenodo:** the sandbox rehearsal was skipped (no sandbox token). Figshare was only dry-run; nothing is deposited there.
 - **The draft's contents were read back by the Worktree Agent, not by me.** I hashed the CI-built PDF (`4486c759…97e826`, 6 pages) and it equals the hash recorded for the draft. I did not query Zenodo myself.
