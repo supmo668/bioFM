@@ -26,11 +26,12 @@
 \graphicspath{{figures/}}
 
 % ---- Double-blind switch (D4) ----
-% \anontrue builds the anonymised copy for a double-blind venue. So far only the Code and data
-% paragraph uses it (review finding F42); the anonymised build itself, with the author block and
-% the check of the built PDF, is PLAN task 4.1.
+% The anonymised copy for a double-blind venue is built by scripts/paper/build_anon.py, which
+% defines \paperanon before it inputs this file (\anontrue). It drops the author block below and
+% the repository link of the Code and data paragraph (review finding F42); check.py anon (T4.3)
+% checks the built PDF. The named build defines nothing and is unchanged.
 \newif\ifanon
-\anonfalse
+\ifdefined\paperanon\anontrue\else\anonfalse\fi
 
 % ---- Result values ----
 % Every result value is a macro generated from artifacts/v0.6.0 (no number is typed by hand):
@@ -50,12 +51,16 @@
 \hypersetup{pdftitle={Does Multi-Agent Confidence Predict Task Difficulty, or
   Only React to It? A Pre-registered Test on Perturb-seq}}
 
+\ifanon
+\author{Anonymous authors}
+\else
 \author{%
   Mang-yin Mo\\
   Carnegie Mellon University\\
   \texttt{mangyinm@alumni.cmu.edu}\\
   ORCID: 0009-0009-5233-3142%
 }
+\fi
 
 \date{}
 
