@@ -2541,3 +2541,130 @@ def test_t23_the_real_range_passes():
     assert check.check_commits(ctx, changes) == []
     for sha in ("e680e642", "f7175101", "80f2944f"):
         assert _git(REAL_ROOT, "merge-base", "--is-ancestor", "v0.6.3", sha) == ""
+
+
+# ---------------------------------------------------------------- 4 (CONA-192 carry): T2.3 sees merges
+
+
+def _merge(repo: Path, side: dict[str, str], ours: dict[str, str], resolved: dict[str, str] | None):
+    """Branch from HEAD, commit `side` there and `ours` on the trunk, then merge the side branch.
+    With `resolved`, the merge stops (a conflict, or --no-commit) and those files are its content.
+    Returns (side sha, ours sha, merge sha)."""
+    trunk = _git(repo, "rev-parse", "--abbrev-ref", "HEAD").strip()
+    _git(repo, "checkout", "-q", "-b", "side")
+    side_sha = commit_files(repo, side, "side")
+    _git(repo, "checkout", "-q", trunk)
+    ours_sha = commit_files(repo, ours, "ours")
+    if resolved is None:
+        _git(repo, "merge", "-q", "--no-edit", "side")
+    else:
+        subprocess.run(
+            ["git", "-C", str(repo), "merge", "-q", "--no-commit", "side"],
+            capture_output=True,
+            check=False,
+        )
+        commit_files(repo, resolved, "merge side")
+    merge_sha = _git(repo, "rev-parse", "HEAD").strip()
+    assert len(_git(repo, "rev-list", "--parents", "-n", "1", merge_sha).split()) == 3
+    return side_sha, ours_sha, merge_sha
+
+
+TEX = "".join(f"line {i}\n" for i in range(1, 9))
+
+
+def _listed(*pairs: tuple[str, str]) -> tuple[dict, dict]:
+    """A report with F01.. fixed, and a change per (finding id, sha) naming paper/paper.tex."""
+    rep = report()
+    changes = []
+    for i, (fid, sha) in enumerate(pairs, start=1):
+        f = next(f for f in rep["findings"] if f["id"] == fid)
+        f.update(status="fixed", change_ids=[*f.get("change_ids", []), f"CH{i:02d}"])
+        changes.append(change(i, fid, sha, ["paper/paper.tex"]))
+    return rep, change_doc(*changes)
+
+
+def test_t23_a_merge_whose_resolution_edits_the_manuscript_and_is_unlisted_fails(repo):
+    """CONA-192 carry: a conflict resolution that edits paper/*.tex inside a merge is seen."""
+    commit_files(repo, {"paper/paper.tex": TEX})
+    base_sha = _git(repo, "rev-parse", "HEAD").strip()
+    side, ours, merge = _merge(
+        repo,
+        {"paper/paper.tex": TEX.replace("line 1", "side 1")},
+        {"paper/paper.tex": TEX.replace("line 1", "ours 1")},
+        {"paper/paper.tex": TEX.replace("line 1", "resolved anew 1")},
+    )
+    rep, doc = _listed(("F01", base_sha), ("F02", side), ("F03", ours))
+    code, lines = run_changes(repo, rep, doc)
+    assert code == 1, lines
+    assert any(merge[:8] in ln and "paper/paper.tex" in ln and "T2.3" in ln for ln in lines), lines
+
+
+def test_t23_a_merge_resolution_edit_listed_in_a_change_passes(repo):
+    commit_files(repo, {"paper/paper.tex": TEX})
+    base_sha = _git(repo, "rev-parse", "HEAD").strip()
+    side, ours, merge = _merge(
+        repo,
+        {"paper/paper.tex": TEX.replace("line 1", "side 1")},
+        {"paper/paper.tex": TEX.replace("line 1", "ours 1")},
+        {"paper/paper.tex": TEX.replace("line 1", "resolved anew 1")},
+    )
+    rep, doc = _listed(("F01", base_sha), ("F02", side), ("F03", ours), ("F04", merge))
+    code, lines = run_changes(repo, rep, doc)
+    assert code == 0, lines
+
+
+def test_t23_an_evil_merge_that_adds_a_manuscript_line_is_seen(repo):
+    """A merge with no conflict whose result holds a line neither parent has is an edit too."""
+    commit_files(repo, {"paper/paper.tex": TEX})
+    base_sha = _git(repo, "rev-parse", "HEAD").strip()
+    side, ours, merge = _merge(
+        repo,
+        {"paper/paper.tex": TEX.replace("line 1", "side 1")},
+        {"paper/paper.tex": TEX.replace("line 8", "ours 8")},
+        {"paper/paper.tex": TEX.replace("line 1", "side 1").replace("line 8", "ours 8") + "extra\n"},
+    )
+    rep, doc = _listed(("F01", base_sha), ("F02", side), ("F03", ours))
+    code, lines = run_changes(repo, rep, doc)
+    assert code == 1 and any(merge[:8] in ln and "T2.3" in ln for ln in lines), lines
+
+
+def test_t23_a_clean_merge_of_listed_commits_needs_no_change(repo):
+    """A merge whose result takes each hunk from one parent edits nothing itself."""
+    commit_files(repo, {"paper/paper.tex": TEX})
+    base_sha = _git(repo, "rev-parse", "HEAD").strip()
+    side, ours, merge = _merge(
+        repo,
+        {"paper/paper.tex": TEX.replace("line 1", "side 1")},
+        {"paper/paper.tex": TEX.replace("line 8", "ours 8")},
+        None,
+    )
+    rep, doc = _listed(("F01", base_sha), ("F02", side), ("F03", ours))
+    code, lines = run_changes(repo, rep, doc)
+    assert code == 0, lines
+    assert not any(merge[:8] in ln for ln in lines), lines
+
+
+def test_t23_a_merge_resolution_that_takes_one_side_needs_no_change(repo):
+    commit_files(repo, {"paper/paper.tex": TEX})
+    base_sha = _git(repo, "rev-parse", "HEAD").strip()
+    side, ours, _ = _merge(
+        repo,
+        {"paper/paper.tex": TEX.replace("line 1", "side 1")},
+        {"paper/paper.tex": TEX.replace("line 1", "ours 1")},
+        {"paper/paper.tex": TEX.replace("line 1", "ours 1")},
+    )
+    rep, doc = _listed(("F01", base_sha), ("F02", side), ("F03", ours))
+    code, lines = run_changes(repo, rep, doc)
+    assert code == 0, lines
+
+
+def test_t23_a_merge_resolution_outside_the_manuscript_source_needs_no_change(repo):
+    commit_files(repo, {"paper/SUBMISSION.md": TEX})
+    side, ours, _ = _merge(
+        repo,
+        {"paper/SUBMISSION.md": TEX.replace("line 1", "side 1")},
+        {"paper/SUBMISSION.md": TEX.replace("line 1", "ours 1")},
+        {"paper/SUBMISSION.md": TEX.replace("line 1", "resolved anew 1")},
+    )
+    code, lines = run_changes(repo, report(), change_doc())
+    assert code == 0, lines
