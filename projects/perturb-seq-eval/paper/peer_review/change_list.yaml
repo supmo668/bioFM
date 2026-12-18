@@ -448,3 +448,15 @@ changes:
     searchable to the named repository
   after: under \ifanon the seven commit macros read "withheld for review"; the locked generated files are not edited and the
     named build is unchanged (pr-prep quality-gate finding S1)
+- id: CH48
+  finding: F42
+  location: paper.tex preamble (\anonhash), the amendments table (results.tex) and the corrections appendix (corrections.tex)
+  files:
+  - paper/paper.tex
+  - paper/sections/results.tex
+  - paper/sections/corrections.tex
+  commit: a500878bc477c4973130cca4fd10802b9f5d346e
+  before: CH47 withheld the seven commit hashes by redefining their result macros under \ifanon, which the v0.6.0
+    invariant forbids (a result macro is defined only by the locked generator)
+  after: each of the seven use sites is wrapped in \anonhash, which prints the hash in the named build and "withheld for
+    review" in the anonymised one; no result macro is redefined and the named build is unchanged (pr-prep finding S1)

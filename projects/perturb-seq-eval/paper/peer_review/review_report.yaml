@@ -872,6 +872,7 @@ findings:
   - CH41
   - CH45
   - CH47
+  - CH48
   needs_new_experiment_or_locked_change: false
   venue_criteria: [SR2]
 - id: F43
