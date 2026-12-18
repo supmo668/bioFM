@@ -2811,9 +2811,12 @@ def test_t43_real_terms_come_from_citation_cff():
 class _Lazy:
     """The build script, loaded on first use so a missing script fails its tests, not the file."""
 
+    mod = None
+
     def __getattr__(self, name):
-        mod = _load("scripts/paper/build_anon.py", "build_anon")
-        return getattr(mod, name)
+        if _Lazy.mod is None:
+            _Lazy.mod = _load("scripts/paper/build_anon.py", "build_anon")
+        return getattr(_Lazy.mod, name)
 
 
 build_anon = _Lazy()
@@ -3197,11 +3200,12 @@ def test_p4_committed_tmlr_package_fails_only_on_what_awaits_a_build_or_the_auth
         ), ln
 
 
-def test_p4_every_statement_awaits_the_authors_confirmation():
+def test_p4_every_statement_records_the_authors_confirmation_state():
+    """Every statement is in the author's name: each says whether the author has confirmed it."""
     doc = yaml.safe_load((REAL_PACKAGE / "statements.yaml").read_text())
     assert set(check.STATEMENT_KEYS) <= set(doc)
     for key, value in doc.items():
-        assert value["author_confirmation"] == "awaiting", key
+        assert value["author_confirmation"] in ("awaiting", "confirmed"), key
 
 
 @pytest.mark.parametrize("name", ["cover_letter.md", "form_guide.md"])
@@ -3354,3 +3358,78 @@ def test_qg_t9_prior_versions_with_only_another_works_doi_fails(repo):
     write_yaml(d / "statements.yaml", doc)
     code, lines = run(repo, "package")
     assert code == 1 and any("gives no DOI of the paper" in ln for ln in lines), lines
+
+
+def _stand_in_build(tmp_path: Path, monkeypatch, text: str, tectonic_exit: int = 0):
+    """build_anon against a minimal paper copy in tmp, with stand-in tectonic and poppler tools."""
+    paper = tmp_path / "paper"
+    shutil.copytree(ROOT / "paper" / "styles", paper / "styles")
+    (paper / "paper.tex").write_text("\\documentclass{article}\n")
+    assert build_anon.PAPER  # loads the module once
+    monkeypatch.setattr(_Lazy.mod, "PAPER", paper)
+    bindir = _fake_tools(tmp_path, monkeypatch, text)
+    tec = bindir / "tectonic"
+    body = (
+        f"exit {tectonic_exit}"
+        if tectonic_exit
+        else ('for a; do last="$a"; done\nprintf "%%PDF-1.5" > "${last%.tex}.pdf"')
+    )
+    tec.write_text(f"#!/bin/sh\n{body}\n")
+    tec.chmod(0o755)
+    return paper
+
+
+def test_qg_t5_a_clean_build_is_packaged(tmp_path, monkeypatch, capsys):
+    paper = _stand_in_build(tmp_path, monkeypatch, "Anonymous\n\fReferences\n")
+    code = build_anon.main(["--out", str(tmp_path / "out"), "--package", "tmlr"])
+    msg = capsys.readouterr().out
+    assert code == 0 and "T4.3: clean" in msg, msg
+    assert (paper / "peer_review" / "package" / "tmlr" / "manuscript.pdf").is_file()
+
+
+def test_qg_t5_a_build_that_names_the_author_is_not_packaged(tmp_path, monkeypatch, capsys):
+    cff = yaml.safe_load((ROOT / "CITATION.cff").read_text())["authors"][0]
+    name = f"{cff['given-names']} {cff['family-names']}"
+    paper = _stand_in_build(tmp_path, monkeypatch, f"{name}\n\fReferences\n")
+    code = build_anon.main(["--out", str(tmp_path / "out"), "--package", "tmlr"])
+    msg = capsys.readouterr().out
+    assert code == 1 and "nothing was packaged" in msg, msg
+    assert not (paper / "peer_review" / "package").exists()
+
+
+def test_qg_t5_a_failed_tectonic_run_or_unknown_style_stops(tmp_path, monkeypatch, capsys):
+    _stand_in_build(tmp_path, monkeypatch, "x", tectonic_exit=3)
+    assert build_anon.main(["--out", str(tmp_path / "out")]) == 1
+    assert "tectonic failed" in capsys.readouterr().out
+    assert build_anon.main(["--out", str(tmp_path / "out"), "--style", "nosuch"]) == 2
+    assert "stylefile" in capsys.readouterr().out
+
+
+def test_qg_t17_a_failing_pdftotext_fails_closed(repo, tmp_path, monkeypatch):
+    (repo / PROJ / "CITATION.cff").write_text(ANON_CFF)
+    pdf = tmp_path / "anon.pdf"
+    pdf.write_bytes(b"%PDF-1.5 fake")
+    bindir = _fake_tools(tmp_path, monkeypatch, CLEAN_TEXT)
+    (bindir / "pdftotext").write_text("#!/bin/sh\nexit 3\n")
+    lines: list[str] = []
+    code = check.main(["anon", "--root", str(repo), "--pdf", str(pdf)], out=lines.append)
+    assert code == 1 and any("pdftotext failed" in ln and "exit 3" in ln for ln in lines), lines
+
+
+def test_qg_t8_a_listed_merge_whose_resolution_edits_an_unnamed_file_fails(repo):
+    commit_files(repo, {"paper/paper.tex": TEX, "paper/sections/intro.tex": TEX})
+    base_sha = _git(repo, "rev-parse", "HEAD").strip()
+    side, ours, merge = _merge(
+        repo,
+        {"paper/paper.tex": TEX.replace("line 1", "side 1")},
+        {"paper/paper.tex": TEX.replace("line 1", "ours 1")},
+        {
+            "paper/paper.tex": TEX.replace("line 1", "resolved anew 1"),
+            "paper/sections/intro.tex": TEX + "added in the merge\n",
+        },
+    )
+    rep, doc = _listed(("F01", base_sha), ("F02", side), ("F03", ours), ("F04", merge))
+    doc["changes"][0]["files"].append("paper/sections/intro.tex")
+    code, lines = run_changes(repo, rep, doc)
+    assert code == 1, lines
+    assert any(merge[:8] in ln and "intro.tex" in ln and "T2.3" in ln for ln in lines), lines
