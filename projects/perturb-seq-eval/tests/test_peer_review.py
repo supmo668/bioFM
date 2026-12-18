@@ -2873,7 +2873,7 @@ def _bbox(*pages: list[tuple[str, float]], height: float = 792.0) -> str:
         out.append(f'<page width="612.0" height="{height}"><flow><block>')
         for text, y in [("Under review as submission to TMLR", 40.0), *lines, (str(n), 740.0)]:
             words = "".join(
-                f'<word xMin="100" yMin="{y}" xMax="140" yMax="{y + 10}">{_html.escape(w)}</word>'
+                f'<word xMin="100" yMin="{y}" xMax="140" yMax="{y + 10}">{w}</word>'
                 for w in text.split()
             )
             out.append(f'<line xMin="100" yMin="{y}" xMax="500" yMax="{y + 10}">{words}</line>')
@@ -2926,6 +2926,14 @@ def test_c7_main_body_length_counts_only_the_part_of_the_references_page_above_t
     assert got["tmlr_pages"] == tmlr_pages
     assert got["references_page"] == page
     assert got["within_12"] is (tmlr_pages <= 12)
+
+
+def test_c7_references_position_reads_output_that_is_not_well_formed_xml():
+    """pdftotext writes word text as it finds it: a control character or a bare "&" in a word
+    must not lose the measure (CI run 50372393923 reported "not measured" on the real build)."""
+    bbox = _bbox(FULL, [("A & B \x0b ok", 90.0), ("References", 390.0)])
+    got = build_anon.references_position(bbox)
+    assert got is not None and got[0] == 2 and got[1] == pytest.approx(300 / 610, abs=0.01)
 
 
 def test_c7_unparseable_bbox_output_is_no_position():
