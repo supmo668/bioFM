@@ -1,6 +1,7 @@
 {
   "zenodo": {
     "deposit_id": 25265659,
+    "doi": "10.5281/zenodo.25265659",
     "files": [
       {
         "name": "paper.pdf",
@@ -43,11 +44,11 @@
         "sha256": "9d55ec57c192e60324b558ca70dfbe7d2ecc328ffa7ad45b85fd45a28eba2900"
       }
     ],
-    "published": false,
-    "recorded_at": 1797396979,
+    "published": true,
+    "recorded_at": 1797551207,
     "reserved_doi": "10.5281/zenodo.25265659",
     "sandbox": false,
-    "state": "unsubmitted",
-    "url": "https://zenodo.org/deposit/25265659"
+    "state": "done",
+    "url": "https://zenodo.org/record/25265659"
   }
 }
