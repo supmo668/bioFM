@@ -10,6 +10,10 @@ dependencies = [
     "PyYAML",
     "requests",
     "scikit-learn",
+    # Imported directly by eval/harness.py (scipy.stats.spearmanr). It would
+    # otherwise arrive only transitively via scikit-learn -- a dependency you
+    # cannot see, and one that disappears the day sklearn vendors or drops it.
+    "scipy",
     # Pinned for the same reason lung-on-chipsim pins it: rdkit performs the
     # Bemis-Murcko scaffold perception that the held-out split is built on, and
     # scaffold perception changes across releases. An unpinned rdkit can silently
