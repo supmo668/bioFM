@@ -48,7 +48,10 @@ language_model_assistance:
   confirmed_by: card a956ccd6 on CONA-146, 2026-12-18 (the author confirmed the footnote as written)
   note: >-
     The author confirmed the footnote unchanged, its second sentence (the author's responsibility) included, which
-    the Reviewer had left for the author on CONA-192. It names no author in the anonymised build.
+    the Reviewer had left for the author on CONA-192. It names no author in the anonymised build. The LaTeX comment
+    above the footnote in paper.tex still reads "AWAITS THE AUTHOR'S CONFIRMATION"; it is not in the PDF, and
+    paper.tex was left unchanged in CONA-217 (the manuscript and its recorded hashes stay as built), so the comment
+    is updated with the next change to paper.tex.
   source: paper.tex F43 footnote; TMLR FAQ (first-page footnote) and editorial policies (LLM use)
 competing_interests:
   text: The author declares no competing interests.
