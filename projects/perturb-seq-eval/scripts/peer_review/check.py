@@ -1257,8 +1257,8 @@ _PDF_STREAM_RE = re.compile(rb">>\s*stream\r?\n")
 
 
 def pdf_streams_text(data: bytes) -> tuple[str, list[str]]:
-    """A PDF's bytes as text with each FlateDecode stream replaced by its inflated content and its
-    hex, UTF-16 and escaped literal strings decoded after it, and one line per FlateDecode
+    """A PDF's bytes as text with each FlateDecode stream replaced by its inflated content, then
+    its hex, UTF-16 and escaped literal strings decoded and appended, and one line per FlateDecode
     stream that does not inflate (read nothing from it: fail closed). Other filters (ASCII85,
     ASCIIHex, LZW, RunLength, DCT and the rest) are read as their raw bytes."""
     out: list[bytes] = []
@@ -1313,7 +1313,7 @@ def _pdf_unescape(m: re.Match[bytes]) -> bytes:
 
 
 def pdf_strings_text(data: bytes) -> list[str]:
-    """T4.3 (CONA-212): the PDF strings a byte search cannot read, decoded. Every hex string
+    """T4.3 and T4.6 (CONA-212): the PDF strings a byte search cannot read, decoded. Every hex string
     (`<4164...>`), and every literal string that opens with a UTF-16 byte-order mark (FEFF, raw
     or as `\\376\\377`), as text: UTF-16 when it opens with a BOM, UTF-8 with the UTF-8 BOM,
     else Latin-1. A plain literal string's escapes are decoded by pdf_streams_text."""
@@ -1456,8 +1456,9 @@ def supplement_text_violations(
 def _supp_read(name: str, data: bytes, depth: int) -> tuple[list[tuple[str, bytes]], list[str]]:
     """What a member holds, read by its content, not its name: [(name, text bytes)] and the
     reasons a part could not be read (each one a violation). A ZIP is opened (up to
-    _SUPP_MAX_DEPTH levels), gzip, bzip2 and xz are inflated, a PDF has its FlateDecode streams
-    inflated, UTF-16 with a byte-order mark is decoded; other bytes that are not UTF-8 are not
+    _SUPP_MAX_DEPTH levels), gzip, bzip2 and xz are inflated, a PDF is read as T4.3 reads it
+    (pdf_streams_text: FlateDecode streams inflated, hex, UTF-16 and escaped literal strings
+    decoded), UTF-16 with a byte-order mark is decoded; other bytes that are not UTF-8 are not
     read."""
     if data[:4] == b"PK\x03\x04" or data[:4] == b"PK\x05\x06":
         if depth >= _SUPP_MAX_DEPTH:
