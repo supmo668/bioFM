@@ -321,7 +321,7 @@ Each check below is a C9 rule or a test in C10, and the sealed suite tests the s
 | R1 | C1, C9 | D1, D2, Q4 | none | 1–2 |
 | R2 | C1, C2, C9, C13, manuscript | D2, D3, Q2, Q6 | K2 | 3 |
 | R3 | C3, C9 | D1, D2, Q7, Q4 | K1 | 1 |
-| R4 | C4, C7, C9 | D2, D4, Q7, Q2 | K1b, K3 | 4 |
+| R4 | C4, C7, C7a, C9 | D2, D4, Q7, Q2 | K1b, K3 | 4 |
 | R5 | C5, C9 | D2, Q5 | K3 | 4 |
 | R6 | C9 | none | none (row 6) | 1 |
 | R7 | C6, C12, C9 | D5, Q2, Q3 | K4 | 5 |
@@ -348,7 +348,7 @@ Each check below is a C9 rule or a test in C10, and the sealed suite tests the s
 - T3.5 A double-blind venue is in `shortlist` only with `anonymised_copy_with_public_version: allows`; otherwise it is excluded with that reason.
 - T3.6 A venue is in `shortlist` only with `prior_publication: allows` and a `prior_publication_source` URL; `forbids` or `not read` puts it in `excluded` with that reason.
 
-### R4: package (C4, C7)
+### R4: package (C4, C7, C7a)
 - T4.1 The package directory has the manuscript PDF in the venue's format (`manuscript.pdf`, CR17), `cover_letter.md`, `statements.yaml` (data and code availability, prior versions with their DOIs, pre-registration, language-model assistance, competing interests: all five keys non-empty) and `form_guide.md`.
 - T4.2 `checklist.yaml` lists each author-guideline item with its source URL and `met: true`; any `false` fails.
 - T4.3 For a double-blind venue, the anonymised PDF's text and metadata contain none of: the author's name, ORCID, affiliation, GitHub handle, repository URL, or any of the paper's Zenodo or Figshare DOIs. Since CONA-206 the PDF's objects and inflated streams (link targets, XMP) are read too, and the repository's name is a term.
