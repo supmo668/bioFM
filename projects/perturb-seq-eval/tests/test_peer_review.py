@@ -2875,3 +2875,255 @@ def test_c7_tmlr_stylefile_is_vendored_unedited():
     for name, digest in src["files"].items():
         assert hashlib.sha256((d / name).read_bytes()).hexdigest() == digest, name
     assert {"tmlr.sty", "tmlr.bst", "fancyhdr.sty"} <= set(src["files"])
+
+
+# ---------------------------------------------------------------- 4.2 package (T4.1, T4.2)
+
+STATEMENT_KEYS = (
+    "data_and_code_availability",
+    "prior_versions",
+    "preregistration",
+    "language_model_assistance",
+    "competing_interests",
+)
+PACKAGE_FILES = ("manuscript.pdf", "cover_letter.md", "statements.yaml", "form_guide.md", "checklist.yaml")
+
+
+def _chosen(repo: Path, slug: str = "tmlr", blind: str = "double") -> None:
+    write_yaml(
+        pr(repo) / "venues.yaml",
+        {
+            "shortlist": [{"slug": slug, "domains": ["jmlr.org", "openreview.net"], "blind": blind}],
+            "chosen": {"slug": slug, "approvals_row": 14, "date": "2026-12-17"},
+        },
+    )
+
+
+def make_package(repo: Path, slug: str = "tmlr") -> Path:
+    _chosen(repo, slug)
+    d = pr(repo) / "package" / slug
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "manuscript.pdf").write_bytes(b"%PDF-1.5 fake")
+    (d / "cover_letter.md").write_text("Dear editors,\n")
+    (d / "form_guide.md").write_text("| Field | Value |\n")
+    statements = {k: {"text": f"{k} text", "author_confirmation": "awaiting"} for k in STATEMENT_KEYS}
+    statements["prior_versions"]["text"] = "Archived as 10.5281/zenodo.19716140 (concept DOI)."
+    write_yaml(d / "statements.yaml", statements)
+    write_yaml(
+        d / "checklist.yaml",
+        {
+            "items": [
+                {"item": "PDF in the TMLR stylefile", "source_url": "https://jmlr.org/tmlr/author-guide.html", "met": True},
+                {"item": "anonymised", "source_url": "https://jmlr.org/tmlr/author-guide.html", "met": True},
+            ]
+        },
+    )
+    return d
+
+
+def test_t41_a_complete_package_passes(repo):
+    make_package(repo)
+    code, lines = run(repo, "package")
+    assert (code, lines) == (0, []), lines
+
+
+@pytest.mark.parametrize("name", PACKAGE_FILES)
+def test_t41_a_missing_package_file_fails(repo, name):
+    d = make_package(repo)
+    (d / name).unlink()
+    code, lines = run(repo, "package")
+    assert code == 1 and any(name in ln and "T4.1" in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize("key", STATEMENT_KEYS)
+@pytest.mark.parametrize("how", ["missing", "empty"])
+def test_t41_a_missing_or_empty_statement_key_fails(repo, key, how):
+    d = make_package(repo)
+    doc = yaml.safe_load((d / "statements.yaml").read_text())
+    if how == "missing":
+        del doc[key]
+    else:
+        doc[key] = {"text": "  ", "author_confirmation": "awaiting"}
+    write_yaml(d / "statements.yaml", doc)
+    code, lines = run(repo, "package")
+    assert code == 1 and any(key in ln and "T4.1" in ln for ln in lines), lines
+
+
+def test_t41_prior_versions_must_give_a_paper_doi(repo):
+    d = make_package(repo)
+    doc = yaml.safe_load((d / "statements.yaml").read_text())
+    doc["prior_versions"] = {"text": "Archived on Zenodo.", "author_confirmation": "awaiting"}
+    write_yaml(d / "statements.yaml", doc)
+    code, lines = run(repo, "package")
+    assert code == 1 and any("prior_versions" in ln and "DOI" in ln for ln in lines), lines
+
+
+def test_t41_an_empty_cover_letter_fails(repo):
+    d = make_package(repo)
+    (d / "cover_letter.md").write_text("\n")
+    code, lines = run(repo, "package")
+    assert code == 1 and any("cover_letter.md" in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize("met", [False, None, "yes"])
+def test_t42_an_item_not_met_fails(repo, met):
+    d = make_package(repo)
+    doc = yaml.safe_load((d / "checklist.yaml").read_text())
+    if met is None:
+        del doc["items"][1]["met"]
+    else:
+        doc["items"][1]["met"] = met
+    write_yaml(d / "checklist.yaml", doc)
+    code, lines = run(repo, "package")
+    assert code == 1 and any("anonymised" in ln and "T4.2" in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize("url", [None, "http://jmlr.org/tmlr/x", "not a url"])
+def test_t42_an_item_needs_an_https_source_url(repo, url):
+    d = make_package(repo)
+    doc = yaml.safe_load((d / "checklist.yaml").read_text())
+    doc["items"][0]["source_url"] = url
+    write_yaml(d / "checklist.yaml", doc)
+    code, lines = run(repo, "package")
+    assert code == 1 and any("source_url" in ln and "T4.2" in ln for ln in lines), lines
+
+
+def test_t42_an_empty_checklist_fails(repo):
+    d = make_package(repo)
+    write_yaml(d / "checklist.yaml", {"items": []})
+    code, lines = run(repo, "package")
+    assert code == 1 and any("checklist.yaml" in ln and "T4.2" in ln for ln in lines), lines
+
+
+def test_t41_package_without_a_chosen_venue_fails(repo):
+    code, lines = run(repo, "package")
+    assert code == 1 and any("chosen" in ln for ln in lines), lines
+
+
+def test_t41_all_runs_package_only_once_its_directory_exists(repo):
+    _chosen(repo)
+    code, lines = run(repo, "all")
+    assert not any("T4.1" in ln or "T4.2" in ln for ln in lines), lines
+    (pr(repo) / "package" / "tmlr").mkdir(parents=True)
+    code, lines = run(repo, "all")
+    assert code == 1 and any("T4.1" in ln for ln in lines), lines
+
+
+# ---------------------------------------------------------------- 4.3 evidence (T5.1, T5.2)
+
+
+def evidence_item(repo: Path, kind: str, at: str, host: str = "jmlr.org", **over) -> dict:
+    rel = f"evidence/tmlr/{kind}-{at.replace(':', '')}.html"
+    f = pr(repo) / rel
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(f"<html>{kind} {at}</html>")
+    item = {
+        "kind": kind,
+        "source_url": f"https://{host}/tmlr/{kind}.html",
+        "captured_at": at,
+        "file": rel,
+        "sha256": hashlib.sha256(f.read_bytes()).hexdigest(),
+    }
+    item.update(over)
+    return item
+
+
+def run_evidence(repo: Path, items: list) -> tuple[int, list[str]]:
+    _chosen(repo)
+    write_yaml(pr(repo) / "evidence" / "tmlr" / "index.yaml", {"items": items})
+    return run(repo, "evidence")
+
+
+def test_t51_policy_and_board_items_pass(repo):
+    items = [
+        evidence_item(repo, "policy", "2026-12-17T02:13:47Z"),
+        evidence_item(repo, "board", "2026-12-17T02:13:47Z"),
+    ]
+    code, lines = run_evidence(repo, items)
+    assert (code, lines) == (0, []), lines
+
+
+@pytest.mark.parametrize("missing", ["policy", "board"])
+def test_t51_a_missing_policy_or_board_item_fails(repo, missing):
+    kinds = [k for k in ("policy", "board") if k != missing]
+    items = [evidence_item(repo, k, "2026-12-17T02:13:47Z") for k in kinds]
+    code, lines = run_evidence(repo, items)
+    assert code == 1 and any(missing in ln and "T5.1" in ln for ln in lines), lines
+
+
+def test_t51_a_capture_whose_sha256_does_not_match_fails(repo):
+    items = [
+        evidence_item(repo, "policy", "2026-12-17T02:13:47Z", sha256="0" * 64),
+        evidence_item(repo, "board", "2026-12-17T02:13:47Z"),
+    ]
+    code, lines = run_evidence(repo, items)
+    assert code == 1 and any("sha256" in ln and "T5.1" in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize("field", ["source_url", "captured_at", "file"])
+def test_t51_a_policy_item_needs_url_time_and_file(repo, field):
+    p = evidence_item(repo, "policy", "2026-12-17T02:13:47Z")
+    del p[field]
+    items = [p, evidence_item(repo, "board", "2026-12-17T02:13:47Z")]
+    code, lines = run_evidence(repo, items)
+    assert code == 1 and any("T5.1" in ln for ln in lines), lines
+
+
+def test_t51_a_capture_off_the_venues_domains_fails(repo):
+    items = [
+        evidence_item(repo, "policy", "2026-12-17T02:13:47Z", host="evil.example"),
+        evidence_item(repo, "board", "2026-12-17T02:13:47Z"),
+    ]
+    code, lines = run_evidence(repo, items)
+    assert code == 1 and any("evil.example" in ln for ln in lines), lines
+
+
+def test_t52_venue_messages_in_date_order_pass(repo):
+    items = [
+        evidence_item(repo, "policy", "2026-12-17T02:13:47Z"),
+        evidence_item(repo, "board", "2026-12-17T09:54:17Z"),
+        evidence_item(repo, "receipt", "2027-01-05T10:00:00Z", host="openreview.net", date="2027-01-05"),
+        evidence_item(repo, "editor", "2027-01-12T10:00:00Z", host="openreview.net", date="2027-01-12"),
+    ]
+    code, lines = run_evidence(repo, items)
+    assert (code, lines) == (0, []), lines
+
+
+def test_t52_items_out_of_date_order_fail(repo):
+    items = [
+        evidence_item(repo, "policy", "2026-12-17T02:13:47Z"),
+        evidence_item(repo, "board", "2026-12-17T09:54:17Z"),
+        evidence_item(repo, "editor", "2027-01-12T10:00:00Z", host="openreview.net", date="2027-01-12"),
+        evidence_item(repo, "receipt", "2027-01-05T10:00:00Z", host="openreview.net", date="2027-01-05"),
+    ]
+    code, lines = run_evidence(repo, items)
+    assert code == 1 and any("order" in ln and "T5.2" in ln for ln in lines), lines
+
+
+def test_t52_a_venue_message_needs_its_date(repo):
+    items = [
+        evidence_item(repo, "policy", "2026-12-17T02:13:47Z"),
+        evidence_item(repo, "board", "2026-12-17T09:54:17Z"),
+        evidence_item(repo, "decision", "2027-03-01T10:00:00Z", host="openreview.net"),
+    ]
+    code, lines = run_evidence(repo, items)
+    assert code == 1 and any("decision" in ln and "date" in ln and "T5.2" in ln for ln in lines), lines
+
+
+def test_t52_an_unknown_kind_fails(repo):
+    items = [
+        evidence_item(repo, "policy", "2026-12-17T02:13:47Z"),
+        evidence_item(repo, "board", "2026-12-17T09:54:17Z"),
+        evidence_item(repo, "rumour", "2026-12-18T09:54:17Z"),
+    ]
+    code, lines = run_evidence(repo, items)
+    assert code == 1 and any("rumour" in ln for ln in lines), lines
+
+
+def test_t51_all_runs_evidence_once_the_index_exists(repo):
+    _chosen(repo)
+    code, lines = run(repo, "all")
+    assert not any("T5.1" in ln for ln in lines), lines
+    write_yaml(pr(repo) / "evidence" / "tmlr" / "index.yaml", {"items": []})
+    code, lines = run(repo, "all")
+    assert code == 1 and any("T5.1" in ln for ln in lines), lines
