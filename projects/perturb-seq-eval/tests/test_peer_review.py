@@ -3696,6 +3696,7 @@ def _fake_project(tmp_path: Path) -> Path:
         "CITATION.cff": ANON_CFF,
         "README.md": "By Ada-Lou Example\n",
         "src/perturb_eval/a.py": "x = 1\n",
+        "pyproject.toml": '[project]\nname = "x"\nlicense = { text = "Apache-2.0" }\n',
         "artifacts/v0.6.0/results.json": "{}\n",
         "paper/PREREGISTRATION.md": "# Pre-registration\n",
         "paper/paper.tex": "\\author{Ada-Lou Example}\n",
@@ -3716,6 +3717,9 @@ def test_supp_build_writes_an_anonymous_reproducible_zip(tmp_path, capsys):
     msg = capsys.readouterr().out
     with _zipfile.ZipFile(out) as z:
         names = z.namelist()
+        readme = z.read("supplementary/README.txt").decode()
+    # The paper says the supplement is under the Apache-2.0 licence: its README says so too.
+    assert "Licence: Apache-2.0" in readme
     assert "supplementary/src/perturb_eval/a.py" in names
     assert "supplementary/paper/PREREGISTRATION.md" in names
     assert "supplementary/README.txt" in names
