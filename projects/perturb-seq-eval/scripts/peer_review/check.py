@@ -1246,7 +1246,7 @@ def check_anon(ctx: Ctx) -> list[str]:
         out = r.stdout.decode("utf-8", "replace")
         errs += anon_violations(out, f"{ctx.rel(pdf)} {what}", terms)
     # Link targets, XMP and other objects pdftotext does not print: the PDF's own bytes with
-    # every FlateDecode stream inflated.
+    # every FlateDecode stream inflated and every hex and UTF-16 string decoded.
     raw, bad = pdf_streams_text(pdf.read_bytes())
     errs += [f"anon: {ctx.rel(pdf)} {b} (T4.3)" for b in bad]
     errs += anon_violations(raw, f"{ctx.rel(pdf)} objects and streams", terms)
@@ -1257,8 +1257,10 @@ _PDF_STREAM_RE = re.compile(rb">>\s*stream\r?\n")
 
 
 def pdf_streams_text(data: bytes) -> tuple[str, list[str]]:
-    """A PDF's bytes as text with each FlateDecode stream replaced by its inflated content, and
-    one line per FlateDecode stream that does not inflate (read nothing from it: fail closed)."""
+    """A PDF's bytes as text with each FlateDecode stream replaced by its inflated content and its
+    hex and UTF-16 strings decoded after it (pdf_strings_text), and one line per FlateDecode
+    stream that does not inflate (read nothing from it: fail closed). Other filters (ASCII85,
+    ASCIIHex, LZW, RunLength, DCT and the rest) are read as their raw bytes."""
     out: list[bytes] = []
     bad: list[str] = []
     pos = 0
@@ -1281,7 +1283,81 @@ def pdf_streams_text(data: bytes) -> tuple[str, list[str]]:
             out.append(body)
         pos = end
     out.append(data[pos:])
-    return b"".join(out).decode("latin-1"), bad
+    joined = b"".join(out)
+    strings = pdf_strings_text(joined)
+    return joined.decode("latin-1") + ("\n" + "\n".join(strings) if strings else ""), bad
+
+
+# A hex string: `<` (not a dictionary's `<<`), hex digits and white space, `>`.
+_PDF_HEX_RE = re.compile(rb"(?<!<)<([0-9A-Fa-f\s]*[0-9A-Fa-f][0-9A-Fa-f\s]*)>")
+# A literal string that opens with a byte-order mark, as raw bytes or as octal escapes.
+_PDF_BOM_LITERAL_RE = re.compile(rb"\((?:\xfe\xff|\xff\xfe|\\376\\377|\\377\\376)")
+_PDF_LITERAL_MAX = 1 << 16  # a literal string is read up to this many bytes of the file
+_PDF_ESCAPES = {ord("n"): 10, ord("r"): 13, ord("t"): 9, ord("b"): 8, ord("f"): 12}
+
+
+def pdf_strings_text(data: bytes) -> list[str]:
+    """T4.3 (CONA-212): the PDF strings a byte search cannot read, decoded. Every hex string
+    (`<4164...>`), and every literal string that opens with a UTF-16 byte-order mark (FEFF, raw
+    or as `\\376\\377`), as text: UTF-16 when it opens with a BOM, UTF-8 with the UTF-8 BOM,
+    else Latin-1. A plain literal string is already read as bytes."""
+    found = [_pdf_text_string(_pdf_hex(m.group(1))) for m in _PDF_HEX_RE.finditer(data)]
+    found += [
+        _pdf_text_string(_pdf_literal(data, m.start() + 1))
+        for m in _PDF_BOM_LITERAL_RE.finditer(data)
+    ]
+    return [s for s in found if s.strip()]
+
+
+def _pdf_hex(digits: bytes) -> bytes:
+    """A hex string's bytes; an odd last digit takes an implied 0 (PDF 32000-1 7.3.4.3)."""
+    digits = re.sub(rb"\s+", b"", digits)
+    return bytes.fromhex((digits + b"0" * (len(digits) % 2)).decode("ascii"))
+
+
+def _pdf_literal(data: bytes, i: int) -> bytes:
+    """The bytes of the literal string whose `(` is at i - 1 (PDF 32000-1 7.3.4.2): escapes
+    decoded, a backslash before an end of line dropped with it, balanced parentheses kept. An
+    unterminated string is read to _PDF_LITERAL_MAX bytes."""
+    out = bytearray()
+    depth = 1
+    stop = min(len(data), i + _PDF_LITERAL_MAX)
+    while i < stop:
+        c = data[i]
+        i += 1
+        if c == 0x5C and i < stop:  # backslash
+            e = data[i]
+            i += 1
+            if 0x30 <= e <= 0x37:  # up to three octal digits
+                n, k = e - 0x30, 1
+                while k < 3 and i < stop and 0x30 <= data[i] <= 0x37:
+                    n, k, i = n * 8 + data[i] - 0x30, k + 1, i + 1
+                out.append(n & 0xFF)
+            elif e in (0x0A, 0x0D):  # line continuation
+                if e == 0x0D and i < stop and data[i] == 0x0A:
+                    i += 1
+            else:
+                out.append(_PDF_ESCAPES.get(e, e))
+            continue
+        if c == 0x28:
+            depth += 1
+        elif c == 0x29:
+            depth -= 1
+            if depth == 0:
+                break
+        out.append(c)
+    return bytes(out)
+
+
+def _pdf_text_string(b: bytes) -> str:
+    """A PDF text string's bytes as text, by its byte-order mark; Latin-1 without one."""
+    if b.startswith(b"\xfe\xff"):
+        return b[2:].decode("utf-16-be", "replace")
+    if b.startswith(b"\xff\xfe"):
+        return b[2:].decode("utf-16-le", "replace")
+    if b.startswith(b"\xef\xbb\xbf"):
+        return b[3:].decode("utf-8", "replace")
+    return b.decode("latin-1")
 
 
 def anon_present(ctx: Ctx) -> bool:
