@@ -438,3 +438,13 @@ changes:
   before: article layout (geometry, 1in margins) and plainnat in every build
   after: a venue build (build_anon.py) loads the venue's stylefile (TMLR, vendored unedited in paper/styles/tmlr) and its
     bibliography style, where F41's main-body length is re-measured; the named build is unchanged
+- id: CH47
+  finding: F42
+  location: paper.tex preamble, after the generated macros (amendments table and the corrections appendix)
+  files:
+  - paper/paper.tex
+  commit: 3183b9d9ae4d6de5f34318f555c54475effb1d11
+  before: the anonymised build printed the lock commit hashes of the six amendments and the 0.5.0 record commit, each
+    searchable to the named repository
+  after: under \ifanon the seven commit macros read "withheld for review"; the locked generated files are not edited and the
+    named build is unchanged (pr-prep quality-gate finding S1)
