@@ -85,6 +85,11 @@ jobs:
       - name: T4.3 on the built PDF (check.py anon)
         run: python scripts/peer_review/check.py anon --pdf build/anon/paper.pdf
 
+      # The committed package manuscript (a CI build downloaded and committed; CONA-206) is what the
+      # author uploads: T4.3 runs on it too, so a later edit to it cannot pass unchecked.
+      - name: T4.3 on the committed package manuscript (check.py anon)
+        run: python scripts/peer_review/check.py anon
+
       - name: Assert the page count was measured
         run: |
           set -euo pipefail
