@@ -445,3 +445,79 @@ def copy_scripts_into(repo: FixtureRepo) -> Path:
         shutil.rmtree(dst)
     shutil.copytree(REPO / SCRIPTS_REL, dst, ignore=shutil.ignore_patterns("__pycache__"))
     return dst
+
+
+# ---------------------------------------------------------------- phase 4: author identity and a built PDF
+# AND.md T4.3 names what an anonymised PDF may not hold. The values are the author's, as
+# projects/perturb-seq-eval/CITATION.cff records them (`authors`, `repository-code`); the GitHub handle is
+# the owner in the repository URL.
+AUTHOR_NAME = "Mang-yin Mo"
+AUTHOR_ORCID = "0009-0009-5233-3142"
+AUTHOR_AFFILIATION = "Carnegie Mellon University"
+GITHUB_HANDLE = "supmo668"
+REPOSITORY_URL = "https://github.com/supmo668/bioFM"
+
+
+def citation_cff_with_authors() -> str:
+    """CITATION.cff as the real one gives the identity T4.3 reads: authors and the repository URL."""
+    return (citation_cff_text()
+            + "authors:\n"
+            + '  - family-names: "Mo"\n'
+            + '    given-names: "Mang-yin"\n'
+            + f'    affiliation: "{AUTHOR_AFFILIATION}"\n'
+            + f'    orcid: "https://orcid.org/{AUTHOR_ORCID}"\n'
+            + f'repository-code: "{REPOSITORY_URL}"\n')
+
+
+def _pdf_escape(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+
+def build_pdf(lines: list[str], info: dict[str, str] | None = None) -> bytes:
+    """A one-page PDF whose page text is ``lines`` and whose document information is ``info``.
+
+    The page's content stream is Flate-compressed, as a TeX engine writes it, so the text is not in the file's
+    bytes: only a text extractor (pdftotext) sees it. ``info`` (Title, Author, Subject, Keywords, ...) is the
+    PDF metadata, written in the clear as every engine writes it."""
+    import zlib
+
+    ops = ["BT", "/F1 10 Tf", "12 TL", "72 720 Td"]
+    for ln in lines:
+        ops.append(f"({_pdf_escape(ln)}) Tj T*")
+    ops.append("ET")
+    content = zlib.compress("\n".join(ops).encode("latin-1"))
+    info = dict(info or {})
+    info.setdefault("Producer", "sealed-suite fixture")
+    info_dict = "<< " + " ".join(f"/{k} ({_pdf_escape(v)})" for k, v in info.items()) + " >>"
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+        b"/Resources << /Font << /F1 5 0 R >> >> >>",
+        b"<< /Length " + str(len(content)).encode() + b" /Filter /FlateDecode >>\nstream\n" + content
+        + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+        info_dict.encode("latin-1"),
+    ]
+    out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets = []
+    for i, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += f"{i} 0 obj\n".encode() + body + b"\nendobj\n"
+    xref = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
+    for off in offsets:
+        out += f"{off:010d} 00000 n \n".encode()
+    out += (f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R /Info {len(objects)} 0 R >>\n"
+            f"startxref\n{xref}\n%%EOF\n").encode()
+    return bytes(out)
+
+
+ANON_TEXT = [
+    "Does Multi-Agent Confidence Predict Task Difficulty, or Only React to It?",
+    "A Pre-registered Test on Perturb-seq",
+    "Anonymous authors. Paper under double-blind review.",
+    "Code and data are provided as anonymised supplementary material.",
+]
+ANON_INFO = {"Title": "Does Multi-Agent Confidence Predict Task Difficulty, or Only React to It?",
+             "Author": "Anonymous"}

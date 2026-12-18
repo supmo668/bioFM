@@ -29,6 +29,9 @@ _DELIVERABLE = {
     "test_venues": "venues",
     "test_review": "review",
     "test_changes": "changes",
+    "test_changes_merge": "changes",
+    "test_package": "package",
+    "test_evidence": "evidence",
     "test_caltech": "caltech",
     "test_citations": "citations",
 }
