@@ -1258,7 +1258,7 @@ _PDF_STREAM_RE = re.compile(rb">>\s*stream\r?\n")
 
 def pdf_streams_text(data: bytes) -> tuple[str, list[str]]:
     """A PDF's bytes as text with each FlateDecode stream replaced by its inflated content and its
-    hex and UTF-16 strings decoded after it (pdf_strings_text), and one line per FlateDecode
+    hex, UTF-16 and escaped literal strings decoded after it, and one line per FlateDecode
     stream that does not inflate (read nothing from it: fail closed). Other filters (ASCII85,
     ASCIIHex, LZW, RunLength, DCT and the rest) are read as their raw bytes."""
     out: list[bytes] = []
@@ -1285,6 +1285,8 @@ def pdf_streams_text(data: bytes) -> tuple[str, list[str]]:
     out.append(data[pos:])
     joined = b"".join(out)
     strings = pdf_strings_text(joined)
+    if b"\\" in joined:  # the escapes of every literal string decoded (`Ex\\141mple`, `Jos\\351`)
+        strings.append(_PDF_ESCAPE_RE.sub(_pdf_unescape, joined).decode("latin-1"))
     return joined.decode("latin-1") + ("\n" + "\n".join(strings) if strings else ""), bad
 
 
@@ -1295,13 +1297,26 @@ _PDF_HEX_RE = re.compile(rb"(?<!<)<([0-9A-Fa-f\s]+)>")
 _PDF_BOM_LITERAL_RE = re.compile(rb"\((?:\xfe\xff|\xff\xfe|\\376\\377|\\377\\376)")
 _PDF_LITERAL_MAX = 1 << 16  # a literal string is read up to this many bytes of the file
 _PDF_ESCAPES = {ord("n"): 10, ord("r"): 13, ord("t"): 9, ord("b"): 8, ord("f"): 12}
+# One escape of a literal string (PDF 32000-1 7.3.4.2): up to three octal digits, a line
+# continuation, or any other byte. Decoded over the whole file, not per string, so the pass is
+# linear and needs no parse of where each literal starts; the raw bytes are matched as well.
+_PDF_ESCAPE_RE = re.compile(rb"\\([0-7]{1,3}|\r\n|.)", re.DOTALL)
+
+
+def _pdf_unescape(m: re.Match[bytes]) -> bytes:
+    e = m.group(1)
+    if e[:1].isdigit():
+        return bytes([int(e, 8) & 0xFF])
+    if e in (b"\r\n", b"\r", b"\n"):
+        return b""
+    return bytes([_PDF_ESCAPES.get(e[0], e[0])])
 
 
 def pdf_strings_text(data: bytes) -> list[str]:
     """T4.3 (CONA-212): the PDF strings a byte search cannot read, decoded. Every hex string
     (`<4164...>`), and every literal string that opens with a UTF-16 byte-order mark (FEFF, raw
     or as `\\376\\377`), as text: UTF-16 when it opens with a BOM, UTF-8 with the UTF-8 BOM,
-    else Latin-1. A plain literal string is already read as bytes."""
+    else Latin-1. A plain literal string's escapes are decoded by pdf_streams_text."""
     found = [_pdf_text_string(_pdf_hex(m.group(1))) for m in _PDF_HEX_RE.finditer(data)]
     found += [
         _pdf_text_string(_pdf_literal(data, m.start() + 1))
