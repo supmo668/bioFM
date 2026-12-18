@@ -1,0 +1,45 @@
+# TMLR submission form guide
+
+For the author's Submit on OpenReview (PLAN task 4.2, rule T4.1; CONA-200). Read from TMLR's pages on 2026-12-18.
+The submission is the author's act: the agent created no account and uploaded nothing.
+
+## The OpenReview form fields: not read
+
+The fields of TMLR's OpenReview submission form could not be read on 2026-12-18, so no field is listed here by name.
+
+| What was tried | Result |
+|---|---|
+| `https://openreview.net/group?id=TMLR` | page drawn by JavaScript; the fetch returned the menu only: **not read** |
+| `https://openreview.net/invitation?id=TMLR/-/Submission` | "The Invitation TMLR/-/Submission was not found" for a reader who is not logged in: **not read** |
+| `https://api2.openreview.net/invitations?id=TMLR/-/Submission` | HTTP 404 NotFoundError: **not read** |
+| `https://api2.openreview.net/notes?invitation=TMLR/-/Submission` (the field names of public submissions) | HTTP 403 ChallengeRequiredError; reported, not retried: **not read** |
+
+The group record `https://api2.openreview.net/groups?id=TMLR` does name the submission invitation,
+`TMLR/-/Submission`. Every field name, whether it is required, and its allowed values: **not read**.
+
+## What TMLR's pages say the submission must give, and the value to use
+
+Each row cites the page it was read from (captures in `paper/peer_review/evidence/tmlr/`). Where the form asks for
+it, enter the value given. A value marked *awaits the author* is in `statements.yaml` and is confirmed on the card
+on CONA-146 first.
+
+| What TMLR asks for | Source | Value |
+|---|---|---|
+| Submission PDF made with the TMLR stylefile and template | author guide | `manuscript.pdf` in this folder, built by `scripts/paper/build_anon.py --package tmlr`. **Not built yet** (tectonic is not installed where the agent runs). |
+| Anonymised submission | author guide | the same `manuscript.pdf`; `check.py anon` (T4.3) must pass on it first. **Not checked yet** (no PDF; pdftotext not installed). |
+| Title | — (form field not read) | Does Multi-Agent Confidence Predict Task Difficulty, or Only React to It? A Pre-registered Test on Perturb-seq |
+| Abstract | — (form field not read) | the `abstract` environment of `paper/paper.tex`, as built |
+| Supplementary material (PDF or ZIP, up to 100 MB, anonymised) | author guide | the anonymised supplementary ZIP with the code, run files and pre-registration. **Not made** (needs an anonymous copy of the repository). |
+| Authors, each with a complete and active OpenReview profile | author guide; editorial policies (authorship) | the author's own profile; the set of authors cannot change after submission. *Awaits the author.* |
+| Competing interests | author guide | `statements.yaml` `competing_interests`: empty. *Awaits the author.* |
+| Funding | author guide | `statements.yaml` `funding`: empty. *Awaits the author.* |
+| Human-subjects reporting (IRB) | author guide | not stated in the repository. *Awaits the author.* |
+| Action editor recommendations | submissions page ("You will receive an email once your submission has been made, asking you to recommend potential Action Editors") | after Submit, by e-mail. *The author's choice.* |
+| Broader Impact Statement (required only for work with a significant risk of harm) | author guide; editorial policies | none in the manuscript. *Awaits the author's judgement.* |
+| Language-model use, as a footnote on the first page | FAQ | in the manuscript (F43 footnote); `statements.yaml` `language_model_assistance`. *Awaits the author.* |
+| Licence (CC BY 4.0 for all submissions; copyright stays with the authors) | author guide | `statements.yaml` `licence`. *Awaits the author.* |
+
+## Before Submit
+
+`uv run python scripts/peer_review/check.py package` and `uv run python scripts/peer_review/check.py anon` both exit 0 (from
+`projects/perturb-seq-eval`). Today `package` fails on the items above that are not met.
