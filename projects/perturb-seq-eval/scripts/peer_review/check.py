@@ -1288,8 +1288,9 @@ def pdf_streams_text(data: bytes) -> tuple[str, list[str]]:
     return joined.decode("latin-1") + ("\n" + "\n".join(strings) if strings else ""), bad
 
 
-# A hex string: `<` (not a dictionary's `<<`), hex digits and white space, `>`.
-_PDF_HEX_RE = re.compile(rb"(?<!<)<([0-9A-Fa-f\s]*[0-9A-Fa-f][0-9A-Fa-f\s]*)>")
+# A hex string: `<` (not a dictionary's `<<`), hex digits and white space, `>`. One character
+# class, so a long unclosed run backtracks linearly; an all-white-space match decodes to nothing.
+_PDF_HEX_RE = re.compile(rb"(?<!<)<([0-9A-Fa-f\s]+)>")
 # A literal string that opens with a byte-order mark, as raw bytes or as octal escapes.
 _PDF_BOM_LITERAL_RE = re.compile(rb"\((?:\xfe\xff|\xff\xfe|\\376\\377|\\377\\376)")
 _PDF_LITERAL_MAX = 1 << 16  # a literal string is read up to this many bytes of the file
