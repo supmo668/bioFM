@@ -3769,13 +3769,32 @@ def test_supp_rule_tag_is_t46(repo, tmp_path):
     assert not any("T4.3" in ln for ln in lines), lines
 
 
+def _short_hash(sha: str) -> str:
+    """The shortest prefix of `sha` (7 characters or more) that commit_tokens counts as a hash:
+    a prefix of digits only counts from 12 characters, so the fixture's random commit hash
+    cannot make the short cases pass unreported."""
+    n = 7
+    while sha[:n].isdigit() and n < 12:
+        n += 1
+    return sha[:n]
+
+
+def test_supp_short_hash_of_an_all_digit_prefix_is_still_found():
+    """QG F1: a hash whose first 7 characters are digits is found from its first letter, or from
+    12 digits; the 7-digit prefix alone is not taken for a hash."""
+    for sha in ("2018531" + "78c446eb0221b61bfd7d0fb5b1abbdf43", "123456789012" + "a" * 28):
+        assert check.commit_tokens(f"amended in {sha[:7]}\n", {sha}) == []
+        assert check.commit_tokens(f"amended in {_short_hash(sha)}\n", {sha}) == [_short_hash(sha)]
+
+
 def test_supp_a_commit_hash_of_the_repository_fails(repo, tmp_path):
     """S1: a commit hash resolves to the named repository on a public host."""
     sha = _git(repo, "rev-parse", "HEAD").strip()
+    short = _short_hash(sha)
     for members in (
         {**CLEAN_MEMBERS, "supplementary/configs/run.json": f'{{"commit": "{sha}"}}'.encode()},
-        {**CLEAN_MEMBERS, "supplementary/notes.md": f"amended in {sha[:7]}\n".encode()},
-        {**CLEAN_MEMBERS, f"supplementary/configs/runs/2026-{sha[:7]}.json": b"{}"},
+        {**CLEAN_MEMBERS, "supplementary/notes.md": f"amended in {short}\n".encode()},
+        {**CLEAN_MEMBERS, f"supplementary/configs/runs/2026-{short}.json": b"{}"},
     ):
         code, lines = run_supplement(repo, _zip(tmp_path / "s.zip", members))
         assert code == 1 and any("a commit hash of the repository" in ln for ln in lines), lines
