@@ -25,11 +25,11 @@ on CONA-146 first.
 
 | What TMLR asks for | Source | Value |
 |---|---|---|
-| Submission PDF made with the TMLR stylefile and template | author guide | `manuscript.pdf` in this folder, built by `scripts/paper/build_anon.py --package tmlr`. **Not built yet** (tectonic is not installed where the agent runs). |
-| Anonymised submission | author guide | the same `manuscript.pdf`; `check.py anon` (T4.3) must pass on it first. **Not checked yet** (no PDF; pdftotext not installed). |
+| Submission PDF made with the TMLR stylefile and template | author guide | `manuscript.pdf` in this folder, built with the TMLR stylefile by the CI job; `manuscript.provenance.yaml` records the build and its sha256. The main body is 22 pages in TMLR's count (21.76 pages; over 12, so the 4-week review timescale). |
+| Anonymised submission | author guide | the same `manuscript.pdf`; `check.py anon` (T4.3) passed on it in the CI job. |
 | Title | — (form field not read) | Does Multi-Agent Confidence Predict Task Difficulty, or Only React to It? A Pre-registered Test on Perturb-seq |
 | Abstract | — (form field not read) | the `abstract` environment of `paper/paper.tex`, as built |
-| Supplementary material (PDF or ZIP, up to 100 MB, anonymised) | author guide | the anonymised supplementary ZIP with the code, run files and pre-registration. **Not made** (needs an anonymous copy of the repository). |
+| Supplementary material (PDF or ZIP, up to 100 MB, anonymised) | author guide | `supplementary.zip` (9.1 MB): code, run files and pre-registration, built by `scripts/paper/build_supplement.py` and checked by `check.py supplement`. Download it from the CI job's `peer-review-anon-tmlr` artifact, or rebuild it; its sha256 must match `supplementary.yaml`. |
 | Authors, each with a complete and active OpenReview profile | author guide; editorial policies (authorship) | the author's own profile; the set of authors cannot change after submission. *Awaits the author.* |
 | Competing interests | author guide | `statements.yaml` `competing_interests`: empty. *Awaits the author.* |
 | Funding | author guide | `statements.yaml` `funding`: empty. *Awaits the author.* |
