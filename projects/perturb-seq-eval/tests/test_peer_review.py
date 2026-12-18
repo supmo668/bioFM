@@ -2833,7 +2833,9 @@ def test_c7_wrapper_sets_the_switch_and_the_venue_style():
 def test_c7_paper_tex_reads_the_switch_and_drops_the_author_block():
     src = (ROOT / "paper" / "paper.tex").read_text()
     assert r"\ifdefined\paperanon\anontrue\else\anonfalse\fi" in src
-    author = src[src.index(r"\ifanon", src.index(r"\anonfalse\fi") + 1) :]
+    # The author block is the \ifanon that opens a line and is followed by \author; other \ifanon
+    # uses (\anonhash, the code-and-data paragraph) are inline and are not the author block.
+    author = src[src.index("\n\\ifanon\n\\author{") + 1 :]
     anon_branch = author[: author.index(r"\else")]
     assert r"\author{" in anon_branch and "ORCID" not in anon_branch and "@" not in anon_branch
     assert r"\ifdefined\venuepreamble\venuepreamble\else" in src
