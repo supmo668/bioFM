@@ -14,7 +14,7 @@ is double-blind, `package` once the package directory exists, `evidence` once it
 `--pdf` (for `anon`, used by scripts/paper/build_anon.py) reads that PDF instead of the package's.
 `supplement` checks the anonymised supplementary ZIP (`--zip`, default build/supplement/
 supplementary.zip, built by scripts/paper/build_supplement.py) with the terms `anon` uses; `all`
-runs it once that file exists.
+runs it only when `--zip` names the ZIP (a local build left in build/ is not read).
 """
 
 from __future__ import annotations
