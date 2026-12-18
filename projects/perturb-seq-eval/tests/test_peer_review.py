@@ -3787,6 +3787,31 @@ def test_supp_short_hash_of_an_all_digit_prefix_is_still_found():
         assert check.commit_tokens(f"amended in {_short_hash(sha)}\n", {sha}) == [_short_hash(sha)]
 
 
+def test_supp_a_shallow_clone_cannot_be_checked(repo, tmp_path):
+    """QG F5 (T4.6): a shallow clone hides commits, so the check fails instead of passing."""
+    (repo / PROJ / "second.txt").write_text("2\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "second")
+    shallow = tmp_path / "shallow"
+    subprocess.run(
+        ["git", "clone", "-q", "--depth", "1", f"file://{repo}", str(shallow)],
+        check=True,
+        capture_output=True,
+    )
+    assert _git(shallow, "rev-parse", "--is-shallow-repository").strip() == "true"
+    code, lines = run_supplement(shallow, _zip(tmp_path / "s.zip", CLEAN_MEMBERS))
+    assert code == 1 and any("shallow" in ln and "T4.6 cannot check" in ln for ln in lines), lines
+
+
+def test_supp_a_root_that_is_not_a_repository_cannot_be_checked(repo, tmp_path, monkeypatch):
+    """QG F5 (T4.6): when git cannot read the commits, the check fails."""
+    bare = tmp_path / "notgit"
+    shutil.copytree(repo, bare, ignore=shutil.ignore_patterns(".git"))
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+    code, lines = run_supplement(bare, _zip(tmp_path / "s.zip", CLEAN_MEMBERS))
+    assert code == 1 and any("could not be read" in ln for ln in lines), lines
+
+
 def test_supp_a_commit_hash_of_the_repository_fails(repo, tmp_path):
     """S1: a commit hash resolves to the named repository on a public host."""
     sha = _git(repo, "rev-parse", "HEAD").strip()
