@@ -1154,6 +1154,17 @@ def chosen_slug(ctx: Ctx) -> str | None:
     return str(slug) if filled(slug) else None
 
 
+def chosen_is_double_blind(ctx: Ctx) -> bool:
+    """T4.3 applies to a double-blind venue. A chosen venue missing from the shortlist, or with
+    no `blind` value, counts as double-blind (the check runs rather than being skipped)."""
+    slug = chosen_slug(ctx)
+    doc, errs = load_yaml(ctx.pr_dir / "venues.yaml")
+    for v in (doc.get("shortlist") or []) if not errs and isinstance(doc, dict) else []:
+        if isinstance(v, dict) and v.get("slug") == slug and v.get("blind") in ("single", "none"):
+            return False
+    return True
+
+
 def anon_pdf(ctx: Ctx) -> Path | None:
     """The PDF T4.3 reads: `--pdf`, else the chosen venue's package manuscript."""
     if ctx.pdf is not None:
@@ -1165,6 +1176,8 @@ def anon_pdf(ctx: Ctx) -> Path | None:
 def check_anon(ctx: Ctx) -> list[str]:
     """T4.3: the anonymised PDF's text (pdftotext) and metadata (pdfinfo) hold none of the terms.
     A missing tool fails closed; it is never skipped."""
+    if ctx.pdf is None and chosen_slug(ctx) and not chosen_is_double_blind(ctx):
+        return []  # T4.3 is for a double-blind venue only
     pdf = anon_pdf(ctx)
     if pdf is None:
         return ["anon: venues.yaml names no chosen venue, so there is no package manuscript (T4.3)"]
@@ -1190,7 +1203,7 @@ def check_anon(ctx: Ctx) -> list[str]:
 
 def anon_present(ctx: Ctx) -> bool:
     pdf = anon_pdf(ctx)
-    return pdf is not None and pdf.is_file()
+    return pdf is not None and pdf.is_file() and chosen_is_double_blind(ctx)
 
 
 # ---------------------------------------------------------------- package (R4: T4.1, T4.2)
