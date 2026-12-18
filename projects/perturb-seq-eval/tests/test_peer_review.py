@@ -3134,3 +3134,36 @@ def test_p4_committed_tmlr_evidence_passes_its_check():
     lines: list[str] = []
     code = check.main(["evidence", "--root", str(REAL_ROOT)], out=lines.append)
     assert code == 0, lines
+
+
+REAL_PACKAGE = REAL_PR / "package" / "tmlr"
+
+
+def test_p4_committed_tmlr_package_fails_only_on_what_awaits_a_build_or_the_author():
+    """The package is not complete, and says so: its check fails on the manuscript PDF (no TeX
+    engine where it was made), on the empty competing-interests statement, and on checklist items
+    recorded `met: false`; on nothing else."""
+    lines: list[str] = []
+    code = check.main(["package", "--root", str(REAL_ROOT)], out=lines.append)
+    assert code == 1
+    doc = yaml.safe_load((REAL_PACKAGE / "checklist.yaml").read_text())
+    unmet = {it["item"] for it in doc["items"] if it["met"] is not True}
+    for ln in lines:
+        assert (
+            "manuscript.pdf missing" in ln
+            or "competing_interests is missing or empty" in ln
+            or any(repr(item) in ln and "is not met" in ln for item in unmet)
+        ), ln
+
+
+def test_p4_every_statement_awaits_the_authors_confirmation():
+    doc = yaml.safe_load((REAL_PACKAGE / "statements.yaml").read_text())
+    assert set(check.STATEMENT_KEYS) <= set(doc)
+    for key, value in doc.items():
+        assert value["author_confirmation"] == "awaiting", key
+
+
+@pytest.mark.parametrize("name", ["cover_letter.md", "form_guide.md"])
+def test_p4_files_that_go_with_the_submission_are_anonymous(name):
+    text = (REAL_PACKAGE / name).read_text()
+    assert check.anon_violations(text, name, check.anon_terms(ROOT)) == []
