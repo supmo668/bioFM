@@ -1,6 +1,7 @@
 # R4 checklist for the TMLR submission (C4, rule T4.2; CONA-200, CONA-206). One item per author-guideline
 # requirement read from TMLR's pages on 2026-12-18 (the 2026-12-17 captures in evidence/tmlr/, unchanged that day).
-# `met: true` only where the repository shows it; an item that waits on the author is `met: false` with the reason,
+# `met: true` only where the repository shows it, the author's recorded answer on a card included (statements.yaml
+# `confirmed_by`); an item that waits on the author is `met: false` with the reason,
 # and check.py package fails on it until it is met.
 #
 # Main-body length, in TMLR's measure (FAQ: reviews take 2 weeks "for submissions of up to 12 pages (main content,
