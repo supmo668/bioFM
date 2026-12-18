@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "workstream": "chipsim-transport-poc",
+  "updated_at": "2026-12-18T03:34:59.882672+00:00",
+  "linear": {
+    "initiative_url": "",
+    "initiative_id": ""
+  },
+  "paperclip": {
+    "parent": "",
+    "phases": {}
+  },
+  "github": {
+    "repo": ""
+  },
+  "phases": {},
+  "review": {
+    "lenses": [
+      "ml"
+    ]
+  }
+}
