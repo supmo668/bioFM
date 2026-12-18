@@ -2862,6 +2862,15 @@ def test_t43_stream_pass_reads_a_non_ascii_name_in_octal_escapes(repo, tmp_path,
     assert _streams_fail(code, lines), lines
 
 
+def test_t43_stream_pass_reads_each_utf16_literal_byte_once():
+    """CONA-212 QG SEC-1: many unclosed UTF-16 literals do not each re-read the bytes after them,
+    so a small crafted PDF cannot make the pass quadratic in time and memory."""
+    data = b"%PDF-1.5\n" + b"(\xfe\xff" * 3000 + b"\n%%EOF\n"
+    text, bad = check.pdf_streams_text(data)
+    assert bad == []
+    assert len(text) < 4 * len(data), len(text)
+
+
 def test_t43_stream_pass_passes_hex_and_utf16_strings_without_a_term(repo, tmp_path, monkeypatch):
     obj = (
         b"<< /Author <"
