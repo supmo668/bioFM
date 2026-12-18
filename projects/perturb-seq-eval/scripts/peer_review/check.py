@@ -735,8 +735,8 @@ def _commit_files(ctx: Ctx, sha: str) -> list[str]:
 
 def check_commits(ctx: Ctx, changes: list) -> list[str]:
     """T2.3 over the commits: every commit in v0.6.3..HEAD that touches the manuscript source is
-    listed in a change; a listed commit touches only the files its entries name and fixes one
-    finding; a change's commit is in the range."""
+    listed in a change; a listed commit touches no manuscript-source file its entries do not
+    name (CR15) and fixes one finding; a change's commit is in the range."""
     commits = _range_commits(ctx)
     if commits is None:
         return [f"changes: base tag {BASE_TAG} not found; the commit rule (T2.3) cannot run"]
@@ -763,8 +763,10 @@ def check_commits(ctx: Ctx, changes: list) -> list[str]:
     for sha in commits:
         touched = _commit_files(ctx, sha)
         if sha in named:
+            # CR15: "touches only the files its entry names" counts the manuscript source only;
+            # every other path is outside T2.3 by name, so a listed commit may also touch one.
             for f in touched:
-                if f not in named[sha]:
+                if is_manuscript_source(f) and f not in named[sha]:
                     errs.append(
                         f"{W}: commit {sha[:8]} touches {f}, which no change entry for it names (T2.3)"
                     )
@@ -783,7 +785,7 @@ def check_commits(ctx: Ctx, changes: list) -> list[str]:
 
 
 def check_changes(ctx: Ctx) -> list[str]:
-    """T2.1 (with the change list present) and T2.3; T2.2's assert count is in the lock check."""
+    """T2.1 (once the change list exists, CR16) and T2.3; T2.2's assert count is in the lock check."""
     W = "change_list.yaml"
     path = ctx.pr_dir / W
     if not path.is_file():
