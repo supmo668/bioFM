@@ -31,6 +31,7 @@ import json
 import math
 import re
 import shutil
+import statistics
 import subprocess
 import sys
 from collections import Counter
@@ -72,17 +73,16 @@ def wrapper_tex(style: str) -> str:
 
 
 def references_page(text: str) -> int | None:
-    """The page (1-based, pages split on form feeds as pdftotext writes them) on which a line
-    reading exactly "References" stands. None when there is none. It says where the References
-    begin, not how long the main body is: see main_body_length."""
+    """The page (1-based, pages split on form feeds as pdftotext writes them) of the last line
+    reading exactly "References": the bibliography heading, where the main body ends. None when
+    there is none. It says where the References begin, not how long the main body is: see
+    main_body_measure."""
+    found = None
     for i, page in enumerate(text.split("\f"), start=1):
         if any(line.strip() == "References" for line in page.splitlines()):
-            return i
-    return None
+            found = i
+    return found
 
-
-# Kept for callers of the CONA-200 name; it never measured the main body (CONA-206).
-main_body_pages = references_page
 
 # A heading this close to the top of the text area is a page that opens with the References: the
 # space above it is the heading's own skip, not main-body text.
@@ -90,28 +90,35 @@ TOP_SKIP = 0.02
 # A running header or footer: a line in the top or bottom tenth of the page.
 MARGIN = 0.10
 
-
-_PAGE_RE = re.compile(r'<page\b[^>]*?\bheight="(?P<h>[\d.]+)"[^>]*>(?P<body>.*?)</page>', re.DOTALL)
-_LINE_RE = re.compile(
-    r'<line\b[^>]*?\byMin="(?P<y0>[\d.]+)"[^>]*?\byMax="(?P<y1>[\d.]+)"[^>]*>(?P<body>.*?)</line>',
-    re.DOTALL,
-)
+_NUM = r"-?\d+(?:\.\d*)?"
+_PAGE_RE = re.compile(r"<page\b(?P<attrs>[^>]*)>(?P<body>.*?)</page>", re.DOTALL)
+_LINE_RE = re.compile(r"<line\b(?P<attrs>[^>]*)>(?P<body>.*?)</line>", re.DOTALL)
 _WORD_RE = re.compile(r"<word\b[^>]*>(.*?)</word>", re.DOTALL)
+
+
+def _attr(attrs: str, name: str) -> float | None:
+    """One numeric attribute of a tag, in whatever order pdftotext writes them."""
+    m = re.search(rf'\b{name}="({_NUM})"', attrs)
+    return float(m.group(1)) if m else None
 
 
 def _lines(bbox: str) -> list[list[tuple[str, float, float]]] | None:
     """Per page, the (text, yMin, yMax) of each line in `pdftotext -bbox-layout` output, with the
-    running header and footer (a line in the top or bottom tenth of the page that recurs on half
-    the pages or more, or is only a page number) left out. None when the output is not that."""
+    running header and footer left out: a line in the top or bottom tenth of the page that is only
+    a page number, or recurs there on half the pages or more (on a one-page document, on that
+    page). None when the output is not that."""
     # Read with patterns, not an XML parser: pdftotext writes word text as it finds it, and one
     # control character in a word makes the whole document ill-formed XML.
     pages: list[tuple[float, list[tuple[str, float, float]]]] = []
     for pm in _PAGE_RE.finditer(bbox):
         lines = []
         for lm in _LINE_RE.finditer(pm.group("body")):
+            y0, y1 = _attr(lm.group("attrs"), "yMin"), _attr(lm.group("attrs"), "yMax")
+            if y0 is None or y1 is None:
+                continue
             words = [html.unescape(w) for w in _WORD_RE.findall(lm.group("body"))]
-            lines.append((" ".join(words).strip(), float(lm.group("y0")), float(lm.group("y1"))))
-        pages.append((float(pm.group("h")), lines))
+            lines.append((" ".join(words).strip(), y0, y1))
+        pages.append((_attr(pm.group("attrs"), "height") or 0.0, lines))
     if not pages:
         return None
 
@@ -121,7 +128,8 @@ def _lines(bbox: str) -> list[list[tuple[str, float, float]]] | None:
     seen: Counter[str] = Counter()
     for h, lines in pages:
         seen.update({t for t, y0, y1 in lines if in_margin(h, y0, y1)})
-    recurring = {t for t, n in seen.items() if n >= max(2, math.ceil(len(pages) / 2))}
+    need = 1 if len(pages) == 1 else max(2, math.ceil(len(pages) / 2))
+    recurring = {t for t, n in seen.items() if n >= need}
     return [
         [
             (t, y0, y1)
@@ -133,32 +141,38 @@ def _lines(bbox: str) -> list[list[tuple[str, float, float]]] | None:
 
 
 def references_position(bbox: str) -> tuple[int, float] | None:
-    """Where the References begin: (page, fraction of that page's text area above the heading).
-    The text area is measured on the page before (a full page of main body), from the top of its
-    first line to the foot of its last; on page 1, on page 1 itself. None when the output cannot be
-    read or no line reads exactly "References"."""
+    """Where the References begin: (page, fraction of the text area above the heading). The
+    heading is the last line reading exactly "References". The text area runs from the top of a
+    body page's first line to the foot of its last, taken over the pages before (the low median
+    of their tops, the high median of their feet, so a short float page does not set it); with no
+    page before, on the References page itself. None when the output cannot be read or there is
+    no heading."""
     pages = _lines(bbox)
     if not pages:
         return None
+    where = None
     for i, lines in enumerate(pages):
-        heading = next((y0 for t, y0, _ in lines if t == "References"), None)
-        if heading is None:
-            continue
-        frame = pages[i - 1] if i > 0 and pages[i - 1] else lines
-        top = min(y0 for _, y0, _ in frame)
-        foot = max(y1 for _, _, y1 in frame)
-        frac = (heading - top) / (foot - top) if foot > top else 0.0
-        return i + 1, min(1.0, max(0.0, frac))
-    return None
+        for t, y0, _ in lines:
+            if t == "References":
+                where = (i, y0)
+    if where is None:
+        return None
+    i, heading = where
+    frames = [ln for ln in pages[:i] if ln] or [pages[i]]
+    top = statistics.median_low([min(y0 for _, y0, _ in ln) for ln in frames])
+    foot = statistics.median_high([max(y1 for _, _, y1 in ln) for ln in frames])
+    frac = (heading - top) / (foot - top) if foot > top else 0.0
+    return i + 1, min(1.0, max(0.0, frac))
 
 
-def main_body_length(page: int, fraction: float) -> dict:
+def main_body_measure(page: int, fraction: float) -> dict:
     """The main body in TMLR's measure (FAQ: "up to 12 pages (main content, before references)"):
     `pages` is the full pages before the References page plus the fraction of it above them;
-    `tmlr_pages` is the pages the main content reaches into, the number set against 12."""
+    `tmlr_pages` is the pages the main content reaches into (at least 1), the number set
+    against 12."""
     frac = 0.0 if fraction < TOP_SKIP else fraction
     length = (page - 1) + frac
-    tmlr = page - 1 + (1 if frac > 0 else 0)
+    tmlr = max(1, page - 1 + (1 if frac > 0 else 0))
     return {
         "references_page": page,
         "fraction_of_references_page": round(frac, 3),
@@ -172,7 +186,7 @@ def page_report(text: str, bbox: str | None) -> tuple[str, dict | None]:
     """The page-count line for the build log, and the measure (None when not measured)."""
     pos = references_position(bbox) if bbox else None
     if pos is not None:
-        m = main_body_length(*pos)
+        m = main_body_measure(*pos)
         verdict = (
             "within TMLR's 12" if m["within_12"] else "over TMLR's 12 (longer review timescale)"
         )
