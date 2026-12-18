@@ -729,8 +729,10 @@ def _range_commits(ctx: Ctx) -> list[str] | None:
 
 def _commit_files(ctx: Ctx, sha: str) -> list[str]:
     """Project-relative paths a commit touches (paths outside the project keep their repo path)."""
-    out = _git(ctx, "diff-tree", "--no-commit-id", "--name-only", "-r", "--root", sha).stdout
-    return [_project_rel(ctx, p) for p in out.split("\n") if p]
+    # -z: git otherwise quotes a name with a non-ASCII or special character ("paper/sections/r\303...")
+    # and the quoted form would never match the manuscript source.
+    out = _git(ctx, "diff-tree", "-z", "--no-commit-id", "--name-only", "-r", "--root", sha).stdout
+    return [_project_rel(ctx, p) for p in out.split("\0") if p]
 
 
 def check_commits(ctx: Ctx, changes: list) -> list[str]:
