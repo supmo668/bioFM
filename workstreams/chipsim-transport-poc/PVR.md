@@ -52,6 +52,16 @@ under approvals row 211: this ticket carries the pivot, not a widening of HACA-1
   gateway, so the CTO cannot verify whether the stored pair matches the board's newly-issued
   sandbox; if it is stale, the board refreshes it in Infisical and the build picks it up with
   no change here.
+- 2026-12-18 — **PVR APPROVED** by the board (paperclip interaction `fa9fb0c1` on HACA-593,
+  **Accept**, 23:09Z). This is the single human gate named in the plan: it authorizes
+  `/design` → plan → sealed TDD → build on branch `chipsim-transport-poc` under the envelope
+  fixed in this document — molab-first GPU (R2, R9), Vertex AI only on a recorded
+  insufficiency finding under the $300 escalation cap (§4), Weave→`wildcard-ml` (R7),
+  save-progression checkpoints (R8), the 40-trial trip-wire, and a null finding as an
+  accepted publishable outcome. The board did not move the CTO's insufficiency thresholds
+  (>32 GB VRAM at batch size 1; >12 h projected wall clock), so they stand as written.
+  Approval log row 6. Scope is now closed under approvals row 211: new scope arriving after
+  this point opens a new ticket rather than widening this one.
 
 ## Agent assumptions
 
