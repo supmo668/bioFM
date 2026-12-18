@@ -25,15 +25,18 @@ under approvals row 211: this ticket carries the pivot, not a widening of HACA-1
   checkpoint, and weave logging at wildcard-ml (a new project) using molab as presentative &
   illustrative 32Gb GPU runner first … [marimo pair launch command + token] … ( /feedback
   always use molab notebook as presentative as well for education or walkthrough of ML
-  projects for owner to follow along, document this as stack use case)"*. The board did not
-  approve the PVR as written; it asked for the run to add three things — **(i)** a W&B
-  **Weave** trace/observability leg into a new project `wildcard-ml`; **(ii)** a
-  **save-progression checkpoint** discipline so a run can resume; **(iii)** a **molab**
-  (marimo cloud) **32 GB GPU notebook as the presentative/illustrative first runner** so the
-  owner can follow the ML work along, with Modal remaining the heavy full-corpus path. Folded
-  into R7–R9 below and re-asked. The marimo-pair launch token in the directive is a
-  credential and is **not** copied into this tracked file; it resolves from Infisical
-  (`/dev/molab` `MOLAB_M8_TOKEN` / `MOLAB_M8_URL`). The /feedback is filed as a stack use case.
+  projects for owner to follow along, document this as stack use case)"*. Folded into R7–R9
+  below. The marimo-pair launch token in the directive is a credential and is **not** copied
+  into this tracked file; it resolves from Infisical (`/dev/molab`). The /feedback is filed
+  as a stack use case (AIR-4618).
+- 2026-12-18 — Board redirect at the re-asked PVR approval gate (paperclip interaction
+  `6a500ac3` on master HACA-158, **Request changes**, verbatim): *"Do not use modal which is
+  exhausted or has a $30 free tier. Use Google services (like vertex for AI & finetuning)."*
+  Folded into this revision: **Modal is removed entirely**; the heavy full-corpus Boltz-2
+  feature pass **and any fine-tuning** run on **Google Cloud Vertex AI** (custom jobs on a
+  GPU machine) in the connected GCP project. molab stays the presentative/illustrative first
+  runner (R9); Weave→`wildcard-ml` (R7) and checkpointing (R8) are unchanged. The spend
+  ceiling is restated against Vertex GPU pricing (§4).
 
 ## Agent assumptions
 
@@ -43,18 +46,23 @@ under approvals row 211: this ticket carries the pivot, not a widening of HACA-1
   learned surrogate, not literal multi-body molecular dynamics. Grounded in the board's
   choice of A without the interpretation-correction escape; still listed here because it is
   an interpretation, not a stated fact. (Assumption — CTO.)
-- The Modal GPU dollar figures for the Boltz-2 arm below are **agent estimates**, not
-  measured. Experiment item 1 measures the real per-compound cost on the sanity case before
-  any full-corpus pass; the board approves the ceiling, not the estimate. (Assumption — CTO.)
+- The Vertex AI dollar figures for the Boltz-2 arm and fine-tuning below are **agent
+  estimates**, grounded in Vertex A100 (`a2-highgpu-1g`) on-demand pricing (~$3.7–4.4/GPU-hr,
+  Google Cloud pricing read 2026-12-18) but **not measured**. Experiment item 1 measures the
+  real per-compound cost on the sanity case before any full-corpus pass; the board approves
+  the ceiling, not the estimate. (Assumption — CTO.)
 - The named non-LBM fallback is an RDKit physicochemical-descriptor model (a cheap, no-spend
   baseline). (Assumption — CTO; a modelling choice, confirmable at /design.)
-- `wildcard-ml` is read as a **W&B Weave project namespace** (where traces land), not a new
-  Paperclip project — "weave logging at wildcard-ml" reads as the Weave project name. The
-  `WANDB_API_KEY` to write it is in Infisical (`/dev/AI`, bindable by the CTO). (Assumption —
-  CTO; flagged on the re-ask for the board to correct if `wildcard-ml` means a Paperclip project.)
-- molab is the **presentative/illustrative first runner** (a demonstrable, owner-followable UI
-  surface — the marimo notebook), not a replacement for Modal: the heavy full-corpus Boltz-2
-  pass still runs on Modal under the $300 ceiling once the molab illustrative pass is agreed.
+- `wildcard-ml` is read as a **W&B Weave project namespace** (where traces land), not a GCP
+  or Paperclip project — "weave logging at wildcard-ml" reads as the Weave project name. The
+  `WANDB_API_KEY` to write it is in Infisical (`/dev/AI`, bindable by the CTO). The connected
+  **GCP** project for Vertex is `wildcard-tasks` (the Google Cloud connection), a separate
+  thing. (Assumption — CTO; flagged on the re-ask for the board to correct if `wildcard-ml`
+  means a GCP or Paperclip project.)
+- Vertex replaces Modal as the heavy-compute and fine-tuning runner; molab is the
+  **presentative/illustrative first runner** (a demonstrable, owner-followable UI surface —
+  the marimo notebook), not a replacement for Vertex: the heavy full-corpus Boltz-2 pass and
+  fine-tuning run on Vertex under the ceiling once the molab illustrative pass is agreed.
   (Assumption — CTO; "first" reads as sequence, not substitution.)
 
 ## Vision
@@ -82,18 +90,18 @@ reward/termination) do not — only M6–M8 carry over, cited below.
   delta (regression: RMSE / Spearman ρ on log Papp; efflux: ROC-AUC) with a pre-registered
   null bar and seed-variance reporting.
 - **Given.** TDC `Caco2_Wang` (~906 compounds, scalar permeability, SMILES, CC BY 4.0) and
-  TDC `Pgp` (~1,212 compounds, binary efflux-inhibition flag). Boltz-2 reachable via Modal
-  GPU. RDKit for descriptors. No agent may write a biological number.
+  TDC `Pgp` (~1,212 compounds, binary efflux-inhibition flag). Boltz-2 reachable via a Vertex
+  AI custom GPU job. RDKit for descriptors. No agent may write a biological number.
 - **Free to change.** Feature representation from each arm; the surrogate model class; the
   split; how the dynamic sandbox steps over the surrogate; the spend split between arms.
-- **Parts that could make an attempt fail.** (a) Boltz-2 arm cost/throughput on Modal; (b)
+- **Parts that could make an attempt fail.** (a) Boltz-2 arm cost/throughput on Vertex; (b)
   the surrogate under-fitting a ~900-row set; (c) leakage across the scaffold split; (d) the
   LBM arm carrying no signal the fallback lacks (a null); (e) the intestinal→lung gap making
   any transfer claim unsafe.
 - **Smallest version a correct approach must solve in seconds (sanity case).** 5 compounds
   through the whole pipeline (ingest → both feature arms → surrogate fit → sandbox step →
-  metric), end to end, in seconds on CPU for the fallback arm and one short Modal call for
-  the LBM arm. This is the sanity case for everything downstream.
+  metric), end to end, in seconds on CPU for the fallback arm and one short Vertex GPU call
+  for the LBM arm. This is the sanity case for everything downstream.
 
 ### 2. The trial loop and its bottleneck
 
@@ -101,7 +109,8 @@ reward/termination) do not — only M6–M8 carry over, cited below.
   score on the held-out split → know whether it helped.
 - **Cost, end to end.** The fallback arm + surrogate fit + scoring is CPU-minutes (measured
   at item 1). The **Boltz-2 feature arm is the bottleneck**: GPU inference per compound ×
-  corpus size, billed on Modal. Per-compound GPU time is **guessed** until item 1 measures it.
+  corpus size, billed as Vertex AI custom-job GPU time. Per-compound GPU time is **guessed**
+  until item 1 measures it.
 - **Trials in the POC size.** Low tens (see §4).
 - **The bottleneck: the Boltz-2 feature pass.** Decision deferred to experiment item 2, made
   on the measured figure: shrink it (cache Boltz-2 features once per compound and reuse across
@@ -140,24 +149,26 @@ reward/termination) do not — only M6–M8 carry over, cited below.
   assumption here, not a brief figure.
 - **Budget, in experiments.** 20 trials (one Boltz-2 corpus feature-pass, cached, then ≤20
   surrogate/sandbox configurations scored).
-- **Trip-wire.** 2× the budget = 40 trials, **and** a money ceiling on irreversible Modal
+- **Trip-wire.** 2× the budget = 40 trials, **and** a money ceiling on irreversible Vertex AI
   spend (below). Passing either stops the work for a fresh §1–§3 diagnosis before any further
   experiment. These set no default; the board approves them with this PVR.
-- **Irreversible-spend ceiling (board-approved on this PVR).** Modal GPU spend for the
-  Boltz-2 arm, capped at **$300 USD** (agent estimate of one full corpus pass + reruns + the
-  sanity probe; the real per-compound cost is measured at item 1 before the full pass).
-  Enforced by wiring `spend.enabled` + `spend.default_cap_usd: 300` in `agency.yaml` and
-  `tools/spend check --cap 300` around the Modal leg before build. No other irreversible
-  spend is authorised by this PVR.
+- **Irreversible-spend ceiling (board-approved on this PVR).** Google Cloud **Vertex AI** GPU
+  spend for the Boltz-2 feature arm **and any fine-tuning**, capped at **$300 USD** (agent
+  estimate: one full corpus feature pass + the fine-tune job + reruns + the sanity probe, at
+  Vertex A100 `a2-highgpu-1g` on-demand ~$3.7–4.4/GPU-hr; the real per-compound cost is
+  measured at item 1 before the full pass). Enforced by wiring `spend.enabled` +
+  `spend.default_cap_usd: 300` in `agency.yaml` and `tools/spend check --cap 300` around the
+  Vertex leg before build. No other irreversible spend is authorised by this PVR. Modal is
+  not used.
 
 ### 5. Envelope and ledger
 
 - **Envelope (no further ask needed).** Any §3 choice — feature representation, surrogate
   class, split mechanics, sandbox stepping, the spend split between arms — up to the 20-trial
-  budget and under the $300 Modal ceiling.
+  budget and under the $300 Vertex AI ceiling.
 - **Outside the envelope (stops and asks).** Any paid data source; any curation of biological
-  numbers (framing B); Modal spend past $300; corpus expansion beyond the two TDC sets;
-  any lung/clinical claim beyond "intestinal source domain".
+  numbers (framing B); Vertex AI spend past $300; corpus expansion beyond the two TDC sets;
+  any lung/clinical claim beyond "intestinal source domain"; any return to Modal.
 - **Ledger.** `ledger.md` beside this PVR, one row per finished experiment
   (`| # | hypothesis | change | cost | result | rules out | running cost |`), cost in trials
   so the running cost holds against the 40-trial trip-wire.
@@ -167,8 +178,8 @@ reward/termination) do not — only M6–M8 carry over, cited below.
 1. A reproducible, cited Caco-2 corpus (TDC `Caco2_Wang` + `Pgp`) ingested with per-source
    provenance and a scaffold-based held-out split, no agent-written biological number (R1).
 2. Both arms — Boltz-2 LBM and the RDKit physicochemical fallback — produce features for every
-   corpus compound within the approved $300 Modal ceiling, the per-compound cost measured on
-   the sanity case first (R2, R3).
+   corpus compound within the approved $300 Vertex AI ceiling, the per-compound cost measured
+   on the sanity case first (R2, R3).
 3. A trained transport surrogate and a runnable time-evolving transport sandbox over it,
    passing the 5-compound sanity case end to end (R4).
 4. A held-out LBM-vs-fallback delta reported with ≥5 seeds, its spread, and a pre-registered
@@ -177,7 +188,8 @@ reward/termination) do not — only M6–M8 carry over, cited below.
    explicit limitation and a null finding is an accepted, publishable outcome (R6).
 6. The ML run is observable and resumable and the owner can follow it along: W&B Weave traces
    to project `wildcard-ml`, save-progression checkpoints, and a molab 32 GB GPU marimo
-   notebook as the presentative/illustrative first runner (R7, R8, R9 — board redirect).
+   notebook as the presentative/illustrative first runner, with Vertex AI as the heavy
+   full-corpus and fine-tuning runner (R7, R8, R9 — board redirects).
 
 ## Out of scope
 
@@ -186,6 +198,7 @@ reward/termination) do not — only M6–M8 carry over, cited below.
 - Bidirectional/kinetic directional Papp or efflux-ratio curation (framing B).
 - Production-scale dynamics or a production lung model; any clinical or lung efficacy claim.
 - Paid data; corpus expansion beyond the two named TDC sets.
+- Modal (board Request-changes 2026-12-18) and any other paid compute runner than Vertex AI.
 
 ## Constraints
 
@@ -193,19 +206,20 @@ reward/termination) do not — only M6–M8 carry over, cited below.
   number; every filled row declares `cited`/`derived`/`assumed`; DrugBank record content
   banned (ruling #120); hash-covered evidence under `qgr/` and `paper/` untouched;
   `configs/theta_priors.yaml` and `configs/assumptions.yaml` must not exist.
-- **Spend.** Irreversible Modal spend capped at $300 (above); no spend before item 1 measures
-  the per-compound cost on the sanity case.
+- **Spend.** Irreversible Vertex AI GPU spend capped at $300 (above); no spend before item 1
+  measures the per-compound cost on the sanity case. Modal not used.
 - **ml lens.** reviewer-ml on the roster (M6–M8 apply); test-author writes the applicable
   learning-validity invariants against the sealed interface.
 - **Licensing.** TDC sets CC BY 4.0 (attribution); any future ChEMBL use is CC BY-SA 3.0
   (share-alike) — out of scope here, flagged for /design if framing ever widens.
 - **Transfer risk.** Caco-2 is an intestinal source domain, not the lung target; no claim
   may erase that gap.
-- **Observability & resumability (board redirect).** Every ML run traces to W&B Weave project
+- **Observability & resumability (board redirects).** Every ML run traces to W&B Weave project
   `wildcard-ml` and checkpoints its progress; a presentative molab 32 GB GPU marimo notebook is
-  the illustrative first runner for the owner to follow along (R7–R9). Credential values
-  (`WANDB_API_KEY`, `MOLAB_M8_TOKEN`, the directive's marimo-pair token) are bound from
-  Infisical and never written into a tracked file.
+  the illustrative first runner for the owner to follow along (R7–R9); the heavy full-corpus
+  Boltz-2 pass and fine-tuning run on Vertex AI. Credential values (`WANDB_API_KEY`,
+  `MOLAB_M8_TOKEN`, the directive's marimo-pair token, GCP credentials) are bound from
+  Infisical / the Google Cloud connection and never written into a tracked file.
 
 ## Inputs held / missing
 
@@ -214,17 +228,18 @@ reward/termination) do not — only M6–M8 carry over, cited below.
 | TDC `Caco2_Wang` dataset | data | research/caco2-dataset-landscape.md; board directive | held | public, PyTDC loader `ADME(name='Caco2_Wang')`, CC BY 4.0 | R1 |
 | TDC `Pgp` dataset | data | research/caco2-dataset-landscape.md | held | public, PyTDC loader `ADME(name='Pgp')`, CC BY 4.0 | R1 |
 | Boltz-2 (LBM arm) | api | board directive ("large biological model") | held | open-source model; prior ChipSim use in `projects/lung-on-chipsim/chipsim/audit/` | R2 |
-| Modal GPU compute | environment | — (infra for the LBM arm) | held | Modal; `MODAL_TOKEN_ID` in env; `MODAL_TOKEN_SECRETS` in Infisical `/dev/hackathon` (bindable by CTO) | R2 |
+| Vertex AI GPU compute | environment | board Request-changes 2026-12-18 | held | Google Cloud connection, GCP project `wildcard-tasks`; Vertex AI custom GPU job; credentials via the connection / Infisical, bindable by CTO/Worktree Agent | R2 |
+| Vertex AI spend ceiling ($300) | quota | this PVR §4 | waived→gated | board-approved on this PVR's approval card (approval-log row at approval) | R2 |
 | RDKit | cli | PVR (fallback arm) | held | pip (project extra) | R3 |
-| Modal spend ceiling ($300) | quota | this PVR §4 | waived→gated | board-approved on this PVR's approval card (approval-log row at approval) | R2 |
 | W&B Weave (`WANDB_API_KEY`) | api | board redirect 2026-12-18 | held | Infisical `/dev/AI/WANDB_API_KEY` (companySecretId `91be8aa2…`), bindable by CTO/Worktree Agent; `weave-integration` skill | R7 |
 | Weave project `wildcard-ml` | config | board redirect 2026-12-18 | held | created on first trace under the W&B account; name per directive | R7 |
 | molab 32 GB GPU runner | environment | board redirect 2026-12-18 | held | Infisical `/dev/molab` `MOLAB_M8_TOKEN` + `MOLAB_M8_URL`, bindable by CTO/Worktree Agent; `marimo-pair` skill | R9 |
 
-No input is `missing` or `owner-only`: the data is public; the Modal, W&B/Weave and molab
-credentials are all in Infisical and bindable by the CTO/Worktree Agent (no human credential
-ask). The only owner decisions are the spend ceiling and the board redirect, both gated on
-this PVR's (re-asked) approval card.
+No input is `missing` or `owner-only`: the data is public; Vertex AI (Google Cloud
+connection, project `wildcard-tasks`), W&B/Weave and molab credentials are all reachable via
+the connection / Infisical and bindable by the CTO/Worktree Agent (no human credential ask).
+The only owner decisions are the Vertex spend ceiling and the board redirects, gated on this
+PVR's (re-asked) approval card.
 
 ## Requirements
 
@@ -240,15 +255,19 @@ Acceptance:
 - Given the pipeline, when it runs, then it writes no biological number of its own and no
   DrugBank record content.
 
-### R2: Boltz-2 LBM feature arm within the spend ceiling
-Story: As the experimenter, I want Boltz-2 occupancy/affinity features per compound produced
-within the approved Modal ceiling, so that the LBM arm exists at a known, bounded cost.
+### R2: Boltz-2 LBM feature arm and fine-tuning on Vertex AI within the spend ceiling
+Story: As the experimenter, I want Boltz-2 occupancy/affinity features per compound and any
+surrogate fine-tuning produced on Vertex AI within the approved ceiling, so that the LBM arm
+exists at a known, bounded cost and no Modal is used.
 Acceptance:
-- Given the sanity case (5 compounds), when the Boltz-2 arm runs, then the measured
-  per-compound GPU cost is recorded before any full-corpus pass.
-- Given the full corpus, when the Boltz-2 feature pass runs, then total Modal spend stays
-  ≤ $300 and features are cached once per compound for reuse across surrogate trials.
+- Given the sanity case (5 compounds), when the Boltz-2 arm runs on a Vertex AI GPU job, then
+  the measured per-compound GPU cost is recorded before any full-corpus pass.
+- Given the full corpus, when the Boltz-2 feature pass and any fine-tune job run on Vertex AI,
+  then total Vertex AI spend stays ≤ $300 and features are cached once per compound for reuse
+  across surrogate trials.
 - Given a spend that would exceed $300, when the cap check runs, then the pass halts and asks.
+- Given the build, when the compute runner is chosen, then it is Vertex AI (Google Cloud),
+  never Modal.
 
 ### R3: Named non-LBM fallback arm
 Story: As the experimenter, I want a cheap RDKit physicochemical-descriptor arm, so that the
@@ -269,7 +288,7 @@ Acceptance:
 - Given a drug and barrier parameters, when the sandbox steps, then it produces a
   time-evolving transport outcome over the learned surrogate.
 - Given the 5-compound sanity case, when the full pipeline runs, then it completes end to end
-  within seconds (fallback arm) and one short Modal call (LBM arm).
+  within seconds (fallback arm) and one short Vertex GPU call (LBM arm).
 
 ### R5: Held-out delta, leakage-free, with seeds and a null bar
 Story: As a reviewer, I want the LBM-vs-fallback delta reported leakage-free with seed
@@ -298,8 +317,9 @@ Acceptance:
 Story: As the owner, I want every ML run traced to W&B Weave project `wildcard-ml`, so that
 token/latency/cost and the run's steps are visible and auditable while it happens.
 Acceptance:
-- Given a training/evaluation or Boltz-2 feature run, when it executes, then its calls and
-  metrics are traced to Weave project `wildcard-ml` using `WANDB_API_KEY` (Infisical `/dev/AI`).
+- Given a training/evaluation, fine-tune, or Boltz-2 feature run, when it executes, then its
+  calls and metrics are traced to Weave project `wildcard-ml` using `WANDB_API_KEY` (Infisical
+  `/dev/AI`).
 - Given a run with no reachable Weave backend, when it starts, then it fails loud (never
   silently drops traces) and no biological number and no credential value is written to a
   tracked file.
@@ -308,20 +328,21 @@ Acceptance:
 Story: As the experimenter, I want each run to checkpoint its progress, so that an
 interrupted or capped run resumes without repeating finished work or re-spending.
 Acceptance:
-- Given a multi-step run (corpus feature pass, surrogate fit, sandbox sweep), when a step
-  completes, then its state is checkpointed to a resumable location.
+- Given a multi-step run (corpus feature pass, surrogate fit/fine-tune, sandbox sweep), when a
+  step completes, then its state is checkpointed to a resumable location.
 - Given a resumed run, when it restarts, then it continues from the last checkpoint and does
-  not re-issue a paid Boltz-2/Modal call for a compound already cached.
+  not re-issue a paid Boltz-2/Vertex AI call for a compound already cached.
 
 ### R9: molab marimo notebook as the presentative/illustrative first runner (board redirect)
 Story: As the owner, I want a molab 32 GB GPU marimo notebook I can follow along, so that the
-ML POC is demonstrable and educational before any heavy full-corpus Modal spend.
+ML POC is demonstrable and educational before any heavy full-corpus Vertex AI spend.
 Acceptance:
 - Given the 5-compound sanity case, when the illustrative pass runs, then it runs on the molab
   32 GB GPU marimo notebook (`MOLAB_M8_URL` / `MOLAB_M8_TOKEN` from Infisical `/dev/molab`) as
   a readable, owner-followable surface, not only a batch job.
-- Given the illustrative pass is agreed, when the heavy full-corpus Boltz-2 pass runs, then it
-  runs on Modal under the $300 ceiling (molab is the first/illustrative runner, not a swap).
+- Given the illustrative pass is agreed, when the heavy full-corpus Boltz-2 pass and any
+  fine-tuning run, then they run on Vertex AI under the $300 ceiling (molab is the
+  first/illustrative runner, not a swap; Vertex replaces Modal).
 - Given the molab notebook, when it is referenced from a tracked file, then only the Infisical
   ref is written — never the literal marimo-pair token from the directive.
 
@@ -331,16 +352,19 @@ Carried from the dataset survey, to resolve at /design or in experiment item 1 (
 the PVR):
 - Exact units / log-transform of the TDC `Caco2_Wang` permeability target (test at item 1).
 - TDC `Caco2_Wang` (906/910) vs Wang 2016 original (1,272): subset vs re-curation.
-- Per-compound Boltz-2 GPU cost on Modal (measured at experiment item 1, gates the full pass).
+- Per-compound Boltz-2 GPU cost on Vertex AI (measured at experiment item 1, gates the full
+  pass).
 - The exact Boltz-2 output used as the occupancy/affinity feature (a /design modelling choice).
+- Vertex AI machine type for the Boltz-2 job (A100 `a2-highgpu-1g` vs a smaller L4 machine —
+  a /design cost/throughput choice, bounded by item 1's measured per-compound cost).
 
 ## First five things (experiment output)
 
 1. **Measure the loop.** Run the 5-compound sanity case end to end and time each stage;
-   measure the Boltz-2 per-compound GPU cost on Modal. (Fixed item 1 — executes and measures
-   the bottleneck before any method is chosen.)
+   measure the Boltz-2 per-compound GPU cost on Vertex AI. (Fixed item 1 — executes and
+   measures the bottleneck before any method is chosen.)
 2. **Decide the bottleneck.** With that figure, confirm the cache-once-per-compound shrink and
-   project the full-corpus Modal cost against the $300 ceiling. (Fixed item 2.)
+   project the full-corpus Vertex AI cost against the $300 ceiling. (Fixed item 2.)
 3. **Unit/log sanity on the target column** (cheapest §3 test; seconds) — resolves the TDC
    units open question before any training.
 4. **Feature-signal probe on the sanity case** — correlate each arm's features with the target
