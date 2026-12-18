@@ -2,7 +2,7 @@
 
 Source task: CONA-158 (design), parent CONA-146. Requirements: `PVR.md` (R1 to R8), approved 2026-12-15 (approvals row 7).
 Research: `research/research-brief.md` (not repeated here). Status: approved blueprint (approvals row 12, at `7c8ac433`);
-the contract readings CR1 to CR14 were added after it.
+the contract readings CR1 to CR16 were added after it.
 
 The work is a paper, not a service. The "system" is a set of files under version control, a small checker that makes
 every deliverable testable, the existing build and deposit pipeline of `projects/perturb-seq-eval`, and the cards the
@@ -192,8 +192,8 @@ month.
 
 State lives only in these files and the approvals log. The deposit state is the pipeline's own state file.
 
-**Contract readings** (CTO rulings of 2026-12-17: CR1 to CR5 on CONA-169, the others on the task each names). CR1
-to CR10 and CR12 to CR14 clarify the schema above and add no requirement. CR11 adds two: `citations.yaml` tracks
+**Contract readings** (CTO rulings: CR1 to CR5 on CONA-169, 2026-12-17; the others on the task and the date each names). CR1
+to CR10 and CR12 to CR16 clarify the schema above and add no requirement. CR11 adds two: `citations.yaml` tracks
 exactly one paper, and a `manuscript` block that gives both a DOI and a title must match on both.
 
 - CR1. A capture's `file` (a venue's `proof` in C3, an item in `evidence/<slug>/index.yaml` in C5) and a source's
@@ -254,6 +254,17 @@ exactly one paper, and a `manuscript` block that gives both a DOI and a title mu
   fails; it does not extend the range of months the rule requires.
 - CR14. CR2, a date where a time is expected (CTO ruling 4 on CONA-183, 2026-12-17). Where a UTC time is expected
   (for example `made_at`, `captured_at`), a date with no time is midnight UTC, quoted or not.
+- CR15. T2.3, a listed commit that also touches a path outside the rule (CTO ruling on CONA-197, 2026-12-18).
+  "Every other path is outside this rule by name" covers all of T2.3, so the clause "a listed commit touches only
+  the files its entry names" counts manuscript-source paths only. A listed commit that also touches
+  `paper/SUBMISSION.md`, `paper/peer_review/`, a path outside the project or another path outside the rule passes;
+  one that touches a manuscript-source file its entries do not name fails. The two generated files are left to the
+  lock check (T2.4), as T2.3 says.
+- CR16. T2.1, when it binds (CTO direction on CONA-199, 2026-12-18: record what the checker does). T2.1 says "at the
+  end of phase 3" and does not say when that is. `check.py` reads it from the change list: once
+  `PR/change_list.yaml` exists, `changes` and `all` fail on every blocking or major finding still `open`; while it
+  does not exist, `all` does not check T2.1 (and `changes` fails on the missing file). A change list that does not
+  load, or is not a mapping, fails on that error and T2.1 is not reported until it is fixed.
 
 ## Failure handling
 
