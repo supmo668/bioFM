@@ -38,7 +38,9 @@ items:
 - item: Language-model use is stated in a footnote on the first page
   source_url: https://jmlr.org/tmlr/faq.html
   met: true
-  how: paper.tex footnote after \maketitle (F43, CH42); its responsibility sentence awaits the author's confirmation.
+  how: >-
+    paper.tex footnote after \maketitle (F43, CH42); the author confirmed it as written, its responsibility sentence
+    included, on card a956ccd6 on CONA-146 (2026-12-18; statements.yaml language_model_assistance).
 - item: Supplementary material, if any, is PDF or ZIP, at most 100 MB, and anonymised
   source_url: https://jmlr.org/tmlr/author-guide.html
   met: true
@@ -53,22 +55,34 @@ items:
   source_url: https://jmlr.org/tmlr/author-guide.html
   met: false
   how: The author's own account; the agent creates no account. Awaits the author.
-- item: Funding, competing interests and human-subjects (IRB) information are supplied
+- item: Funding and competing-interests information is supplied
   source_url: https://jmlr.org/tmlr/author-guide.html
-  met: false
-  how: statements.yaml competing_interests and funding are empty; the author gives them on the card on CONA-146.
-- item: Broader Impact Statement included if the work carries a significant risk of harm
+  met: true
+  how: >-
+    The author answered card cf7ef6a7 on CONA-146 (2026-12-18): no competing interests and no external funding.
+    statements.yaml competing_interests and funding hold the two statements, confirmed (CONA-217).
+- item: Human-subjects reporting (IRB) information is supplied
   source_url: https://jmlr.org/tmlr/author-guide.html
   met: false
   how: >-
-    The manuscript has no Broader Impact Statement. Whether the work carries a significant risk of harm is the
-    author's judgement; it awaits the author.
+    The repository shows no human subjects: the data are public Perturb-seq screens of the K562 cell line (Adamson
+    2016, Norman 2019). The author guide says the authors "must provide information on ... human subjects reporting
+    (IRB)", so it is the author's word, and card cf7ef6a7 did not ask it. statements.yaml human_subjects drafts it;
+    met once the author confirms it on the submission card.
+- item: Broader Impact Statement included if the work carries a significant risk of harm
+  source_url: https://jmlr.org/tmlr/author-guide.html
+  met: true
+  how: >-
+    Not needed. On card cf7ef6a7 on CONA-146 (2026-12-18) the author judged that the work carries no significant
+    risk of harm, so TMLR requires no statement and none is added to the manuscript (statements.yaml broader_impact).
 - item: Original contribution, not submitted in parallel to another archival peer-reviewed venue
   source_url: https://jmlr.org/tmlr/editorial-policies.html
   met: false
   how: >-
-    venues.yaml records prior_publication: allows (overlap with preprint servers is allowed). That the work is under
-    review nowhere else is a statement in the author's name; it awaits the author.
+    The policy is about the author's own submissions elsewhere, so it is a statement in the author's name.
+    statements.yaml no_parallel_submission holds it, decided by the CTO on the author's delegation (card cf7ef6a7,
+    2026-12-18) and drafted, not yet confirmed; met once the author accepts it on the submission card. venues.yaml
+    records prior_publication: allows (overlap with preprint servers is allowed).
 - item: Not a survey paper (TMLR no longer reviews surveys from 2026-09-01)
   source_url: https://jmlr.org/tmlr/faq.html
   met: true
