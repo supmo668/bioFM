@@ -719,27 +719,45 @@ def is_manuscript_source(rel: str) -> bool:
     return any(rel == m or (m.endswith("/") and rel.startswith(m)) for m in MANUSCRIPT_SOURCE)
 
 
-def _range_commits(ctx: Ctx) -> list[str] | None:
-    """Non-merge commits of v0.6.3..HEAD, oldest first; None when the base tag is missing."""
+def _range_commits(ctx: Ctx) -> list[tuple[str, bool]] | None:
+    """Commits of v0.6.3..HEAD as (sha, is a merge), merges included, oldest first; None when the
+    base tag is missing."""
     if _git(ctx, "rev-parse", "--verify", "--quiet", f"{BASE_TAG}^{{commit}}").returncode:
         return None
-    out = _git(ctx, "rev-list", "--reverse", "--no-merges", f"{BASE_TAG}..HEAD")
-    return out.stdout.split()
+    out = _git(ctx, "rev-list", "--reverse", "--parents", f"{BASE_TAG}..HEAD")
+    return [(line.split()[0], len(line.split()) > 2) for line in out.stdout.splitlines() if line]
 
 
-def _commit_files(ctx: Ctx, sha: str) -> list[str]:
-    """Project-relative paths a commit touches (paths outside the project keep their repo path)."""
+def _git_bytes(ctx: Ctx, *args: str | bytes) -> bytes:
+    return subprocess.run(
+        ["git", "-C", str(ctx.root), *args], capture_output=True, check=False
+    ).stdout
+
+
+def _commit_files(ctx: Ctx, sha: str, merge: bool = False) -> list[str]:
+    """Project-relative paths a commit touches (paths outside the project keep their repo path).
+
+    A merge touches a path only where its own result differs from every parent in a hunk it did
+    not take from one of them: a conflict resolution written anew, or a line added in the merge
+    (git's combined diff, `--cc`). A clean merge, or a resolution that keeps one side, touches
+    nothing itself; the commits it brings in are in the range on their own."""
     # -z: git otherwise quotes a name with a non-ASCII or special character ("paper/sections/r\303...")
     # and the quoted form would never match the manuscript source.
     # bytes, decoded with backslashreplace: with -z git prints a name's raw bytes, and one that is
     # not UTF-8 must be reported (as r\xe9.tex), not crash the deliverable.
-    cmd = ["diff-tree", "-z", "--no-commit-id", "--name-only", "-r", "--root", sha]
-    out = subprocess.run(
-        ["git", "-C", str(ctx.root), *cmd],
-        capture_output=True,
-        check=False,
-    ).stdout.decode("utf-8", "backslashreplace")
-    return [_project_rel(ctx, p) for p in out.split("\0") if p]
+    names = _git_bytes(
+        ctx, "diff-tree", "-z", "--no-commit-id", "--name-only", "-r", "--root", "--cc", sha
+    ).split(b"\0")
+    out: list[str] = []
+    for name in names:
+        if not name:
+            continue
+        if merge and not _git_bytes(
+            ctx, "--literal-pathspecs", "diff-tree", "--no-commit-id", "--cc", "-p", sha, "--", name
+        ).strip():
+            continue  # every hunk taken from one parent: the merge itself edits nothing here
+        out.append(_project_rel(ctx, name.decode("utf-8", "backslashreplace")))
+    return out
 
 
 def check_commits(ctx: Ctx, changes: list) -> list[str]:
@@ -749,7 +767,7 @@ def check_commits(ctx: Ctx, changes: list) -> list[str]:
     commits = _range_commits(ctx)
     if commits is None:
         return [f"changes: base tag {BASE_TAG} not found; the commit rule (T2.3) cannot run"]
-    in_range = set(commits)
+    in_range = {sha for sha, _ in commits}
     W = "change_list.yaml"
     errs: list[str] = []
     named: dict[str, set[str]] = {}  # full sha -> files its entries name
@@ -769,8 +787,8 @@ def check_commits(ctx: Ctx, changes: list) -> list[str]:
         files = c.get("files") if isinstance(c.get("files"), list) else []
         named.setdefault(sha, set()).update(_project_rel(ctx, f) for f in files)
         findings_of.setdefault(sha, set()).add(str(c.get("finding")))
-    for sha in commits:
-        touched = _commit_files(ctx, sha)
+    for sha, merge in commits:
+        touched = _commit_files(ctx, sha, merge)
         if sha in named:
             # CR15: "touches only the files its entry names" counts the manuscript source only;
             # every other path is outside T2.3 by name, so a listed commit may also touch one.
