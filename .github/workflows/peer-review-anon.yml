@@ -120,15 +120,18 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # Uploaded on failure too, so a red step can be read from what was built.
       - name: Upload the PDF, the ZIP and the record
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: peer-review-anon-tmlr
           path: |
             projects/perturb-seq-eval/build/anon/paper.pdf
             projects/perturb-seq-eval/build/anon/paper.txt
+            projects/perturb-seq-eval/build/anon/paper.bbox.html
             projects/perturb-seq-eval/build/anon/page_count.json
             projects/perturb-seq-eval/build/supplement/supplementary.zip
             projects/perturb-seq-eval/build/SHA256SUMS
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 90
