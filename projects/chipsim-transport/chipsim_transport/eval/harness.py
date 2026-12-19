@@ -265,7 +265,16 @@ class EvalHarness:
         # claim a detection delta() cannot make.
         value = lbm.mean - fallback.mean
         # Pooled spread: both arms' seed variation contributes to the
-        # uncertainty of their difference.
+        # uncertainty of their difference. This pools the two arms' per-seed
+        # spreads as INDEPENDENT, although the design is paired (the same seed
+        # drives both arms' split). Independence over-states the variance of the
+        # difference -- it ignores the positive across-arm correlation a paired
+        # design induces -- so the null band comes out WIDER than a paired
+        # estimate would. That is a deliberate conservative choice: it can only
+        # make a positive verdict harder to reach, never easier, so it carries no
+        # false-positive risk, and it is moot while the LBM arm is unavailable.
+        # The sealed suite encodes this formula; narrowing it to a paired
+        # estimate is a sealed/spec question, not an implementation change.
         spread = float(np.sqrt(lbm.spread**2 + fallback.spread**2))
         verdict = self.null_bar.verdict(value, spread, lbm.metric)
 
