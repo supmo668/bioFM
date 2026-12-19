@@ -13,11 +13,18 @@ split. Splitting the union closes it.
 makes the split a *scaffold* split: assigning compounds independently would put
 near-identical analogues on both sides, which is the leakage this is for.
 
-**Groups are assigned largest-first.** A random walk over groups overshoots the
-held-out target badly when one group is large. Largest-first (a greedy
-bin-packing) keeps the realised fractions close to the requested ones and, more
-importantly, is deterministic given the seed -- the seed shuffles only the
-tie-breaking among equal-sized groups, so the split is reproducible.
+**The seed resamples the whole split (A&D §6.2, AM-6), not only a tie-break.**
+The seed shuffles the group-assignment order outright, so a different seed holds
+out a different set of scaffolds. That is required: the harness derives
+`scaffold_split(records, seed=<eval seed>)` per eval seed, and the across-seed SD
+the §6.3 null bar is calibrated against is only meaningful if the split varies
+with the seed. Groups are visited in the seed's shuffled order and each whole
+group is sent to the scarce fold furthest below its target, so the realised
+fractions stay close to the requested ones; whole scaffold groups still move
+together (scaffold-disjoint, M7) and the split is still reproducible for a given
+seed. The earlier largest-first / tie-break-only scheme left the split all but
+fixed across seeds and collapsed that SD -- it is a leakage-adjacent defect, not
+a style choice, and must not be restored. See `scaffold_split` for the mechanics.
 """
 
 from __future__ import annotations
