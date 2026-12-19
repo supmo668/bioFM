@@ -42,7 +42,7 @@ project:
   # Monorepo app modules. Each becomes a workstream + a worktree (one worktree
   # agent per module) when you run `/aiadlc-init-monorepo`. Leave empty for a
   # single-app repo. Populated by init-monorepo; safe to edit by hand.
-  modules: ["perturb-seq-eval", "cellforge-agents", "lung-on-chipsim"]
+  modules: ["perturb-seq-eval", "cellforge-agents", "lung-on-chipsim", "chipsim-transport"]
 
 # ── Plugin source (autonomous feedback loop) ──────────────────────────────────
 # The plugin runs from a READ-ONLY install cache (${CLAUDE_PLUGIN_ROOT}), so an
@@ -106,6 +106,21 @@ quality:
   lint_command_lung-on-chipsim: "cd projects/lung-on-chipsim && uv run ruff check ."
   typecheck_command_lung-on-chipsim: ""   # deliberate: no mypy/pyright configured (grep 0)
   test_command_lung-on-chipsim: "cd projects/lung-on-chipsim && if [ -f .dvc/config.local ]; then uv run pytest -q; else echo 'SNAPSHOT-ABSENT no .dvc/config.local on this host: integration tests deselected (pyproject marker: requires the fetched snapshot on disk)'; uv run pytest -q -m 'not integration'; fi"   # CTO 2026-12-16 (HACA-414): a host with the machine-local DVC remote runs the full suite, as before. A host without it (the snapshot is CC BY-NC and never leaves the principal's machine) deselects only the `integration` marker, which pyproject.toml defines as needing that snapshot, and prints SNAPSHOT-ABSENT into the record. `network` tests still run. if/else, never `&& cmd || echo` (#565). Paperclip names the agent `worktree-agent`; the test role is the module's (.aiadlc-agent), AIR-4488.
+  # chipsim-transport per-module keys (CTO 2026-12-19, HACA-648/HACA-654): the module onboarding that
+  # every other module already carries. `uv run --all-extras` so the `obs` extra (weave/wandb) is present
+  # — obs/weave.py imports the backend at module import and fails loud from init_tracing(), and
+  # tests/test_obs.py imports weave directly (not importorskip), so a bare `uv run pytest` fails without
+  # the extra; the referee env is separate (referee_command_chipsim-transport) and installs no weave.
+  # pyproject addopts already deselects the `slow` real-pipeline test. No DVC/snapshot dependency.
+  # NOTE (AIR-4793 / AIR-4488): a generic worktree-agent run resolves role `worktree-agent` (Paperclip
+  # pins AIADLC_AGENT, which wins over the module marker in tools/agent-identity), so this key is NOT
+  # reached unless the gate runs with the role named explicitly (AIADLC_AGENT=chipsim-transport). The
+  # key is still the module's own suite, never a shared worktree-agent key (that anti-pattern runs
+  # sibling modules' suites, #565). The sealed referee stays the authoritative land gate.
+  format_command_chipsim-transport: "cd projects/chipsim-transport && uv run ruff format --check ."
+  lint_command_chipsim-transport: "cd projects/chipsim-transport && uv run ruff check ."
+  typecheck_command_chipsim-transport: ""   # deliberate: no [tool.ty] config pinned yet (ty surfaces by-design import/negative diagnostics); a bounded config is a separate hygiene pass
+  test_command_chipsim-transport: "cd projects/chipsim-transport && uv run --all-extras pytest -q -p no:cacheprovider tests"
   # Definition of Done (Scrum) — the explicit, shared statement of what "complete"
   # means, checked at /phase-complete by tools/dod-check. Recognised MECHANICAL
   # keys are verified automatically (qg-receipt, docs-ticket-linked, ticket-linked,
