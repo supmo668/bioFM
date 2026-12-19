@@ -347,6 +347,17 @@ tests:
   # projects/perturb-seq-eval/tests/test_referee_command.py. A diff to this key is a change to the
   # referee (AIR-4491).
   referee_command_perturb-seq-eval: 'export GIT_NO_REPLACE_OBJECTS=1 && unset REFEREE_PYTHON && for v in $(env | sed -n -E "s/^((UV_|PYTHON|PYTEST_)[A-Za-z0-9_]*)=.*/\1/p"); do unset "$v"; done && export PYTHONSAFEPATH=1 && rd="$(mktemp -d "${TMPDIR:?}/referee-perturb-seq-eval.XXXXXXXX")" && trap ''rm -rf "$rd"'' EXIT && export UV_CACHE_DIR="$rd/cache" UV_PYTHON_INSTALL_DIR="$rd/python" && uv venv -q --no-config --no-project --managed-python --python 3.12 "$rd/venv" >/dev/null 2>&1 && uv pip install -q --no-config --python "$rd/venv/bin/python" pytest==9.0.3 pyyaml==6.0.3 requests==2.34.2 >/dev/null 2>&1 && REFEREE_PYTHON="$rd/venv/bin/python" && export REFEREE_PYTHON && git fetch -q origin refs/heads/test/perturb-seq-peer-review-sealed && git show FETCH_HEAD:tests/sealed/perturb-seq-peer-review/_referee/sealed_suite_results.sh | sh -s -- FETCH_HEAD'
+  # chipsim-transport (HACA-654, HACA-648): the sealed suite of workstream chipsim-transport-poc, at
+  # tests/sealed/chipsim-transport-poc/ on test/chipsim-transport-poc-sealed. Same line as
+  # perturb-seq-eval above, and the same open gaps: only the env's packages, the temp-dir name, the
+  # sealed branch and the suite path differ. Hermetic uv env (pytest, PyTDC 0.4.17, setuptools<81,
+  # rdkit<2024.3.1, numpy<2, pandas, scikit-learn; no weave or wandb, so the package must import with no
+  # tracing backend); the runner, the suite and the result plugin are fetched from the sealed branch and
+  # piped in, never read from the branch under test (HACA-498, HACA-525); a failed build or fetch emits no
+  # PLAN or RESULT line, which the referee refuses. Registered by the CTO, not by the implementer or the
+  # Test Author (tools/git-push keeps a test/*-sealed push inside the sealed dir). A diff to this key is
+  # a change to the referee (AIR-4491).
+  referee_command_chipsim-transport: 'export GIT_NO_REPLACE_OBJECTS=1 && unset REFEREE_PYTHON && for v in $(env | sed -n -E "s/^((UV_|PYTHON|PYTEST_)[A-Za-z0-9_]*)=.*/\1/p"); do unset "$v"; done && export PYTHONSAFEPATH=1 && rd="$(mktemp -d "${TMPDIR:?}/referee-chipsim-transport.XXXXXXXX")" && trap ''rm -rf "$rd"'' EXIT && export UV_CACHE_DIR="$rd/cache" UV_PYTHON_INSTALL_DIR="$rd/python" && uv venv -q --no-config --no-project --managed-python --python 3.12 "$rd/venv" >/dev/null 2>&1 && uv pip install -q --no-config --python "$rd/venv/bin/python" pytest==9.0.3 "setuptools<81" "numpy<2" "rdkit<2024.3.1" pandas scikit-learn PyTDC==0.4.17 >/dev/null 2>&1 && REFEREE_PYTHON="$rd/venv/bin/python" && export REFEREE_PYTHON && git fetch -q origin refs/heads/test/chipsim-transport-poc-sealed && git show FETCH_HEAD:tests/sealed/chipsim-transport-poc/_referee/sealed_suite_results.sh | sh -s -- FETCH_HEAD'
 
 # ── Review fan-out ──────────────────────────────────────────────────────────
 review:
