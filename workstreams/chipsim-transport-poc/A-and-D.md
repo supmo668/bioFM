@@ -876,3 +876,22 @@ only when its parent is the CTO, a coordinator, or test-author — **an implemen
 its own referee.** That is the seal working, not a defect, and it was not routed around: no suite
 content was written anywhere. T0 needs the CTO to spawn `airdlc:test-author`, or its own issue
 assigned to the Test Author agent. Recorded on HACA-648.
+
+### AM-4 · Features are per compound, not per record (2026-12-19)
+
+**Found by:** running the notebook at 50 compounds, after the 5-compound sanity case had passed.
+
+A molecule measured in both source sets arrives as two `CompoundRecord`s — one permeability row,
+one efflux row. Both feature arms iterated records, so such a compound got two identical feature
+rows. `FeatureBlock` refused the block (duplicate ids make `row_for` ambiguous), which is the
+guard working; but the LBM arm would also have submitted the same structure to the GPU twice,
+paying twice for one answer.
+
+Featurisation is a function of the **molecule**, so §2 now specifies that an arm's block carries
+one row per distinct `compound_id`, in first-seen order, via `features.base.distinct_compounds`.
+`FeatureBlock.compound_ids` is therefore a subset of the corpus's ids, never a copy of its record
+list, and callers index features by id rather than by position.
+
+**Why the sanity case missed it:** with five compounds the two sets happened not to overlap. This
+is the second defect (after AM-2) that only a run over real data at real size exposed, which is
+the argument for the notebook being a first-class surface rather than a final flourish.

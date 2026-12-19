@@ -181,6 +181,10 @@ are implementation tasks; the sealed suite is authored once, at T0, against §2.
 
 ## Phase 4 — Owner surface and report
 
+> **Status: done** (commits `384a3a90`, `83bf949f`). The 5-compound sanity case runs end to end on
+> CPU in seconds and exits 2 because the LBM arm is unavailable — the honest outcome while the
+> molab pair is terminated. The notebook runs end to end at 50 compounds.
+
 ### T19 · marimo notebook
 - **Req:** R9 · **GPU:** no
 - `notebooks/chipsim_transport_poc.py`: ingest → split → both arms → surrogate → sandbox → delta,
