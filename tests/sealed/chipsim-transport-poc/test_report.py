@@ -29,15 +29,22 @@ BAR = NullBar(
 )
 
 
+def representative_split(records):
+    """A&D §2 AM-6: `score` derives a split per eval seed and takes none; `render_report`
+    keeps its single `split`, which the caller feeds the representative
+    `scaffold_split(records, seed=seeds[0])` at the §2 default fractions."""
+    return scaffold_split(records, seed=SEEDS[0])
+
+
 def rendered(*, lbm_unavailable: bool = True, synthetic: bool = False):
     records = assign_scaffolds(H.permeability_records())
-    split = scaffold_split(records, held_out_frac=0.3, val_frac=0.2, seed=0)
+    split = representative_split(records)
     blocks = {ARM_FALLBACK: H.block_for(records, arm=ARM_FALLBACK, noise=0.05, seed=1)}
     if lbm_unavailable:
         blocks[ARM_LBM] = FeatureBlock.unavailable(ARM_LBM, "molab sandbox terminated (HTTP 410)")
     else:
         blocks[ARM_LBM] = H.block_for(records, arm=ARM_LBM, noise=0.02, seed=2)
-    result = EvalHarness(BAR).score(blocks, records, split, seeds=SEEDS)
+    result = EvalHarness(BAR).score(blocks, records, seeds=SEEDS)
     if synthetic:
         blocks[ARM_FALLBACK] = H.block_for(records, arm=ARM_FALLBACK, synthetic=True)
     return render_report(result, blocks=blocks, corpus_size=len(records), split=split), blocks
@@ -88,12 +95,12 @@ def test_r6_the_report_is_text_a_person_can_read() -> None:
 def test_r6_the_corpus_size_and_split_sizes_are_stated() -> None:
     """Evidence a reviewer can check: how many molecules, and how they were divided."""
     records = assign_scaffolds(H.permeability_records())
-    split = scaffold_split(records, held_out_frac=0.3, val_frac=0.2, seed=0)
+    split = representative_split(records)
     blocks = {
         ARM_FALLBACK: H.block_for(records, arm=ARM_FALLBACK, noise=0.05, seed=1),
         ARM_LBM: FeatureBlock.unavailable(ARM_LBM, "no runner"),
     }
-    result = EvalHarness(BAR).score(blocks, records, split, seeds=SEEDS)
+    result = EvalHarness(BAR).score(blocks, records, seeds=SEEDS)
     text = render_report(result, blocks=blocks, corpus_size=len(records), split=split)
     assert str(len(records)) in text
     assert str(len(split.held_out)) in text
