@@ -8,7 +8,8 @@
 # for by TMLR's author guide or editorial policies, or are statements in the author's name, and are kept here for the
 # same confirmation. broader_impact records that no statement is added to the manuscript.
 # Nothing in this file goes into the anonymised PDF or its supplementary material.
-# `form_text` is the text the author enters in the submission form's field of that name, as the author's kit on
+# `form_text` is the text the author enters in the submission form's field for that statement (competing_interests:
+# Competing Interests; human_subjects: Human Subjects Reporting), as the author's kit on
 # CONA-146 (document tmlr-submission, revised 2026-12-19) gives it; both fields take "N/A" and are read by the
 # editors and the authors only (form_guide.md). The form has no field for funding, broader_impact or
 # no_parallel_submission: they are recorded here, not entered.

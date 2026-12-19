@@ -90,7 +90,7 @@ All new files are under `projects/perturb-seq-eval/` unless noted. `PR/` below m
 | C1 | `PR/review_report.yaml` + `PR/review_report.md` | R1 findings and their R2 status | R1, R2 | manuscript 0.6.3 (tag `v0.6.3`) |
 | C2 | `PR/change_list.yaml` | R2 changes, one per edit, each tied to a finding | R2, R4 | C1 |
 | C3 | `PR/venues.yaml` + `PR/venues.md` | R3 shortlist, exclusions, the chosen venue and its card | R3, R4, R5, R7 | research q1 |
-| C4 | `PR/package/<venue-slug>/` | R4 package: manuscript in venue format (`manuscript.pdf`, CR17) with its build record `manuscript.provenance.yaml` (CI run, commit, sha256), `cover_letter.md`, `statements.yaml`, `form_guide.md`, `checklist.yaml`, `supplementary.yaml` (the supplementary ZIP's build record; the ZIP itself is rebuilt, not committed), `receipt.yaml` | R4 | C2, C3, C7, C7a |
+| C4 | `PR/package/<venue-slug>/` | R4 package: manuscript in venue format (`manuscript.pdf`, CR17) with its build record `manuscript.provenance.yaml` (CI run, commit, sha256), `cover_letter.md`, `statements.yaml`, `form_guide.md`, `abstract.txt` (the plain-text abstract, CR22), `checklist.yaml`, `supplementary.yaml` (the supplementary ZIP's build record; the ZIP itself is rebuilt, not committed), `receipt.yaml` | R4 | C2, C3, C7, C7a |
 | C5 | `PR/evidence/<venue-slug>/index.yaml` + captured files | R5 dated proof and venue correspondence | R5 | C3 |
 | C6 | `PR/preprint.yaml` | R7 server, reason, link, date, cross-links | R7 | C3, the archived version |
 | C7 | `paper.tex` `\ifanon` switch and `scripts/paper/build_anon.py` | builds `build/anon/paper.pdf` for a double-blind venue and measures the main body in TMLR's measure (`page_count.json`); run in CI by `.github/workflows/peer-review-anon.yml` (CONA-206) | R4 | D4 |
@@ -289,8 +289,9 @@ exactly one paper, and a `manuscript` block that gives both a DOI and a title mu
   in `statements.yaml` (`funding`, `licence`, `authorship`, `broader_impact`, `no_parallel_submission`,
   `human_subjects`) are not checked. A mapping may also carry `author_confirmation` (`awaiting` or `confirmed`),
   `confirmed_by` (the card and its date) and `decided_by`; `check.py` does not read them, and the project's tests on
-  the committed package do (CONA-217). `form_text` (CONA-221) is the text entered in the submission form's field of that
-  name when it differs from `text`; `check.py` does not read it either.
+  the committed package do (CONA-217). `form_text` (CONA-221) is the text entered in the submission form's field for that
+  statement when it differs from `text` (`competing_interests` → Competing Interests, `human_subjects` → Human
+  Subjects Reporting); `check.py` does not read it either.
 - CR20. T5.1, "one" (CTO ruling on CONA-207, 2026-12-18). "One `policy` and one `board` item" means at least one of
   each.
 - CR21. T5.2, date order (CTO ruling on CONA-207, amended on CONA-209, 2026-12-18). An item's date is its `date`
@@ -300,9 +301,12 @@ exactly one paper, and a `manuscript` block that gives both a DOI and a title mu
 - CR22. T4.1, the plain-text abstract (CONA-221, 2026-12-19). `abstract.txt` in the package is the abstract the
   author pastes into the submission form: the `abstract` environment of `paper/paper.tex` with comments and citation
   marks removed, `\textsc{}` unwrapped, a bare number in math taken out of it, each generated number
-  (`paper/sections/generated_*.tex`) written out and white space made single spaces; formulas stay TeX, which the
+  (the two `GENERATED` files, `paper/sections/generated_numbers.tex` and `generated_exploratory.tex`; a negative one
+  unwrapped from `\ensuremath{}`) written out, after the bare numbers left math (so a generated number in math stays
+  in math, as in the author's kit) and white space made single spaces; formulas stay TeX, which the
   form accepts. `check.py package` fails when the file is not that text (it names the first differing character),
-  when that text keeps a command outside math or a generated number no generated section defines, and when the file
+  when that text uses a generated number no generated section defines or keeps a command, a TeX escape or a brace
+  outside math, and when the file
   is over the form's 5,000 characters (`maxLength` of the `abstract` field in openreview-py's journal form; the
   capture is in `PR/evidence/tmlr/`).
 
