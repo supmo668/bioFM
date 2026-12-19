@@ -114,7 +114,10 @@ def test_missing_credential_fails_loud(monkeypatch) -> None:
 def test_unreachable_backend_fails_loud(monkeypatch) -> None:
     monkeypatch.setenv("WANDB_API_KEY", "x" * 8)
 
-    import weave
+    # weave is the optional `obs` extra; skip (not error) when it is absent,
+    # so the suite runs without --all-extras instead of collecting an
+    # ImportError here.
+    weave = pytest.importorskip("weave")
 
     def boom(_target: str) -> None:
         raise RuntimeError("backend refused")
