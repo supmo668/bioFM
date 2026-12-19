@@ -88,7 +88,7 @@ def stage(
 
             key = CheckpointKey.build(
                 name,
-                config=kwargs.get("config"),
+                config=_reduce(kwargs.get("config")),
                 inputs=_fingerprint(args, kwargs),
             )
 
@@ -101,9 +101,33 @@ def stage(
             ctx.store.put(key, serialise(result) if serialise else result)
             return result
 
+        # Marks this callable as a checkpointed stage. Introspectable so a
+        # test can assert which functions are stages -- `evaluate` must NOT be
+        # one, because a cached verdict is a stale scientific conclusion.
+        wrapper.stage_name = name  # ty: ignore[missing-attribute]
         return wrapper
 
     return decorate
+
+
+def _reduce(obj: Any) -> Any:
+    """Reduce one object to a stable, serialisable value.
+
+    An object that declares its own key view (`.key`) supplies it. That is how
+    a config object gets into the checkpoint key: the alternative -- hashing
+    the object itself -- fails on any field that is not JSON-serialisable, and
+    hashing its repr would embed a memory address.
+    """
+    if isinstance(obj, (str, int, float, bool, type(None))):
+        return obj
+    if isinstance(obj, (list, tuple)):
+        return [_reduce(o) for o in obj]
+    if isinstance(obj, dict):
+        return {str(k): _reduce(v) for k, v in sorted(obj.items(), key=lambda kv: str(kv[0]))}
+    for attr in ("key", "compound_id", "value"):
+        if hasattr(obj, attr):
+            return _reduce(getattr(obj, attr))
+    return repr(obj)
 
 
 def _fingerprint(args: tuple[Any, ...], kwargs: dict[str, Any]) -> Any:
@@ -116,16 +140,4 @@ def _fingerprint(args: tuple[Any, ...], kwargs: dict[str, Any]) -> Any:
     around are all frozen with value-based reprs.
     """
 
-    def reduce(obj: Any) -> Any:
-        if isinstance(obj, (str, int, float, bool, type(None))):
-            return obj
-        if isinstance(obj, (list, tuple)):
-            return [reduce(o) for o in obj]
-        if isinstance(obj, dict):
-            return {str(k): reduce(v) for k, v in sorted(obj.items(), key=lambda kv: str(kv[0]))}
-        for attr in ("compound_id", "value"):
-            if hasattr(obj, attr):
-                return reduce(getattr(obj, attr))
-        return repr(obj)
-
-    return {"args": reduce(list(args)), "kwargs": reduce(kwargs)}
+    return {"args": _reduce(list(args)), "kwargs": _reduce(kwargs)}

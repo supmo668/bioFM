@@ -27,6 +27,7 @@ missing is the only honest third option -- and per R6 it is the publishable one.
 
 from __future__ import annotations
 
+import math
 import statistics
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -93,7 +94,10 @@ class ArmScore:
         """
         if len(self.per_seed) < 2:
             return 0.0
-        return float(statistics.stdev(self.per_seed))
+        # numpy rather than statistics.stdev: the latter raises an opaque
+        # "'float' object has no attribute 'numerator'" on a NaN input, which
+        # sends you looking in entirely the wrong place.
+        return float(np.std(np.asarray(self.per_seed, dtype=float), ddof=1))
 
 
 @dataclass(frozen=True)
@@ -177,7 +181,23 @@ class EvalHarness:
         # M7, at the place the number is made.
         split.assert_scaffold_disjoint(records)
 
-        values = [self._one_seed(block, records, split, seed=seed, metric=metric) for seed in seeds]
+        values: list[float] = []
+        for seed in seeds:
+            value = self._one_seed(block, records, split, seed=seed, metric=metric)
+            if not math.isfinite(value):
+                # A NaN metric is a non-result, not a result that happens to be
+                # NaN. Reporting it would put "nan" into a results table and let
+                # a mean, a spread and a verdict be computed from it. Most often
+                # it means the held-out fold is too small or too degenerate for
+                # this metric -- Spearman needs several points and some variance
+                # -- which is a fact about the run, not a measurement.
+                raise ArmUnavailableError(
+                    f"metric {metric!r} came back non-finite for arm {block.arm!r} at "
+                    f"seed {seed}. Most often the held-out fold is too small or too "
+                    f"degenerate for this metric (held-out n={len(split.held_out)}); "
+                    "refusing to report a NaN as a score"
+                )
+            values.append(value)
         return ArmScore(arm=block.arm, metric=metric, per_seed=tuple(values))
 
     def _one_seed(
