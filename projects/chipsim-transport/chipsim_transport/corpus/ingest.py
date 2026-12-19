@@ -53,7 +53,11 @@ from typing import TYPE_CHECKING
 from chipsim_transport.provenance import Provenance, cited
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
+
+    from pandas import DataFrame
+
+    Loader = Callable[[str, Path], DataFrame]
 
 
 class CorpusError(RuntimeError):
@@ -133,6 +137,7 @@ def load_corpus(
     cache_dir: Path,
     *,
     retrieved: date | None = None,
+    loader: Loader | None = None,
 ) -> list[CompoundRecord]:
     """Load the named TDC sets into `CompoundRecord`s.
 
@@ -140,6 +145,15 @@ def load_corpus(
         sources: keys of `SOURCES`.
         cache_dir: where PyTDC puts its downloaded files.
         retrieved: retrieval date recorded in each record's provenance.
+        loader: AM-4 (gap 1) — the offline seam, mirroring `load_panel(fetch=)`.
+            Called once per source as `loader(spec.tdc_name, cache_dir)`, it
+            returns a DataFrame with at least the columns `Drug_ID`, `Drug`,
+            `Y`. Defaults to the PyTDC call, so the production path is
+            unchanged. The seam changes WHERE THE ROWS COME FROM AND NOTHING
+            ELSE: a record built from an injected loader carries exactly the
+            same `cited` provenance as one built from the network, so R1 is
+            testable offline. Refusals (unknown source, missing column, zero
+            rows) are identical on both paths.
 
     Raises:
         CorpusError: an unknown source name, or a set that loaded empty.
@@ -153,15 +167,18 @@ def load_corpus(
 
     retrieved = retrieved or date.today()
     cache_dir.mkdir(parents=True, exist_ok=True)
+    fetch = loader or _fetch
 
     records: list[CompoundRecord] = []
     for key in sources:
-        records.extend(_load_one(SOURCES[key], cache_dir, retrieved))
+        records.extend(_load_one(SOURCES[key], cache_dir, retrieved, fetch))
     return records
 
 
-def _load_one(spec: SourceSpec, cache_dir: Path, retrieved: date) -> list[CompoundRecord]:
-    frame = _fetch(spec.tdc_name, cache_dir)
+def _load_one(
+    spec: SourceSpec, cache_dir: Path, retrieved: date, loader: Loader
+) -> list[CompoundRecord]:
+    frame = loader(spec.tdc_name, cache_dir)
 
     missing = {"Drug_ID", "Drug", "Y"} - set(frame.columns)
     if missing:
@@ -174,11 +191,16 @@ def _load_one(spec: SourceSpec, cache_dir: Path, retrieved: date) -> list[Compou
 
     source_label = f"TDC ADME(name={spec.tdc_name!r})"
     records: list[CompoundRecord] = []
-    for row in frame.itertuples(index=False):
-        drug_id = str(row.Drug_ID)
-        raw_smiles = str(row.Drug)
+    # Explicit column access rather than itertuples(): it is robust to extra
+    # columns and to column names that are not valid identifiers, and it does
+    # not depend on a namedtuple shape a type-checker cannot see through a seam.
+    for drug_id_raw, smiles_raw, y_raw in zip(
+        frame["Drug_ID"], frame["Drug"], frame["Y"], strict=True
+    ):
+        drug_id = str(drug_id_raw)
+        raw_smiles = str(smiles_raw)
         # The value is carried across untouched. See the module docstring.
-        target = float(row.Y)
+        target = float(y_raw)
         records.append(
             CompoundRecord(
                 compound_id=canonical_id(raw_smiles),
