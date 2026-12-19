@@ -1619,17 +1619,20 @@ def _statement_text(value: Any) -> str:
 # The abstract field of OpenReview's journal submission form, which TMLR runs on: `maxLength`
 # 5000 in openreview-py openreview/journal/invitation.py (evidence/tmlr/, the pinned commit).
 ABSTRACT_MAX_CHARS = 5000
-# The generated-number macros (scripts/paper/fill_v060_*.py write \res... and \expl...).
-GENERATED_PREFIXES = ("res", "expl")
+# The generated-number macros: scripts/paper/fill_v060_*.py name them \resX... and \explX...
+_GENERATED_NAME_RE = re.compile(r"\\(?:res|expl)[A-Z][A-Za-z]*")
 _ABSTRACT_RE = re.compile(r"\\begin\{abstract\}(.*?)\\end\{abstract\}", re.DOTALL)
 # A TeX comment also eats its line end and the next line's leading blanks.
 _TEX_COMMENT_RE = re.compile(r"(?<!\\)%[^\n]*(?:\n[ \t]*)?")
 _CITE_RE = re.compile(r"~?\\cite[A-Za-z]*\*?(?:\[[^\]]*\])*\{[^{}]*\}")
 _TEXTSC_RE = re.compile(r"\\textsc\{([^{}]*)\}")
 _MATH_NUMBER_RE = re.compile(r"\$(\d+(?:\.\d+)?)\$")
-_NEWCOMMAND_RE = re.compile(r"\\newcommand\{\\([A-Za-z]+)\}\{([^{}\n]*)\}")
+# A value may hold one level of braces: a negative number is written \ensuremath{-0.715}.
+_NEWCOMMAND_RE = re.compile(r"\\newcommand\{\\([A-Za-z]+)\}\{((?:[^{}\n]|\{[^{}\n]*\})*)\}")
+_ENSUREMATH_RE = re.compile(r"\\ensuremath\{([^{}]*)\}")
 _MACRO_USE_RE = re.compile(r"\\([A-Za-z]+)(\{\})?")
-_TEX_COMMAND_RE = re.compile(r"\\[A-Za-z]+")
+# What is not plain text outside math: a command, a TeX escape (\%, \&, ...) or a brace.
+_NOT_PLAIN_RE = re.compile(r"\\[A-Za-z]+|\\.|[{}]")
 _INLINE_MATH_RE = re.compile(r"\$[^$]*\$")
 
 
@@ -1643,7 +1646,9 @@ def generated_macros(project: Path) -> dict[str, str]:
     for rel in GENERATED:
         f = project / rel
         if f.is_file():
-            macros.update(_NEWCOMMAND_RE.findall(f.read_text(encoding="utf-8", errors="replace")))
+            text = f.read_text(encoding="utf-8", errors="replace")
+            for name, value in _NEWCOMMAND_RE.findall(text):
+                macros[name] = _ENSUREMATH_RE.sub(r"\1", value)
     return macros
 
 
@@ -1652,7 +1657,7 @@ def abstract_plain_text(project: Path) -> str:
     comments and citation marks removed, small capitals unwrapped, a bare number in math taken
     out of it, each generated number written out, ties and line breaks one space. Formulas stay
     TeX, which the form accepts. Raises AbstractError when what is left is not plain text: a
-    command outside math, or a generated number that is not defined."""
+    generated number that is not defined, or a command, TeX escape or brace outside math."""
     tex_path = project / "paper" / "paper.tex"
     if not tex_path.is_file():
         raise AbstractError("paper/paper.tex not found")
@@ -1670,15 +1675,17 @@ def abstract_plain_text(project: Path) -> str:
     macros = generated_macros(project)
     body = _MACRO_USE_RE.sub(lambda m: macros.get(m.group(1), m.group(0)), body)
     text = " ".join(body.replace("~", " ").split())
-    outside = _TEX_COMMAND_RE.findall(_INLINE_MATH_RE.sub(" ", text))
-    if outside:
-        raise AbstractError(
-            f"its abstract keeps {', '.join(sorted(set(outside)))} outside math, not plain text"
-        )
-    undefined = [c for c in _TEX_COMMAND_RE.findall(text) if c[1:].startswith(GENERATED_PREFIXES)]
+    undefined = _GENERATED_NAME_RE.findall(text)
     if undefined:
         raise AbstractError(
-            f"its abstract uses {', '.join(sorted(set(undefined)))}, which no generated section defines"
+            f"paper/paper.tex's abstract uses {', '.join(sorted(set(undefined)))}, which no "
+            "generated section defines"
+        )
+    outside = _NOT_PLAIN_RE.findall(_INLINE_MATH_RE.sub(" ", text))
+    if outside:
+        raise AbstractError(
+            f"paper/paper.tex's abstract keeps {', '.join(sorted(set(outside)))} outside math, "
+            "not plain text"
         )
     return text
 

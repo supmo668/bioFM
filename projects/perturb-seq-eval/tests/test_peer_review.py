@@ -3418,16 +3418,65 @@ def test_t41_an_abstract_over_the_forms_5000_characters_fails(repo):
 @pytest.mark.parametrize(
     "tex, says",
     [
-        ("no abstract here\n", "no abstract environment"),
-        ("\\begin{abstract}\nTwo \\emph{words}.\n\\end{abstract}\n", "\\emph"),
-        ("\\begin{abstract}\n$\\resMissing$ tasks.\n\\end{abstract}\n", "\\resMissing"),
+        ("no abstract here\n", "paper/paper.tex has no abstract environment"),
+        (
+            "\\begin{abstract}\nA.\n\\end{abstract}\n\\begin{abstract}\nB.\n\\end{abstract}\n",
+            "paper/paper.tex has 2 abstract environments, not one",
+        ),
+        (
+            "\\begin{abstract}\nTwo \\emph{words}.\n\\end{abstract}\n",
+            "paper/paper.tex's abstract keeps \\emph, {, } outside math",
+        ),
+        (
+            "\\begin{abstract}\nA 5\\% rise.\n\\end{abstract}\n",
+            "paper/paper.tex's abstract keeps \\% outside math",
+        ),
+        (
+            "\\begin{abstract}\n$\\resMissing$ tasks.\n\\end{abstract}\n",
+            "paper/paper.tex's abstract uses \\resMissing, which no generated section defines",
+        ),
+        (
+            "\\begin{abstract}\nAs a tally, \\resMissing{}.\n\\end{abstract}\n",
+            "paper/paper.tex's abstract uses \\resMissing, which no generated section defines",
+        ),
     ],
 )
 def test_t41_an_abstract_that_cannot_be_written_as_plain_text_fails(repo, tex, says):
+    """QG T1, C2, C3 (CONA-221): the reason is the one named, not a mismatch that happens to
+    quote the same TeX; an undefined generated number is named as such even outside math, and a
+    TeX escape or a brace outside math is not plain text."""
     make_package(repo)
     (repo / PROJ / "paper" / "paper.tex").write_text(tex)
+    with pytest.raises(check.AbstractError) as exc:
+        check.abstract_plain_text(repo / PROJ)
+    assert str(exc.value).startswith(says), exc.value
     code, lines = run(repo, "package")
-    assert code == 1 and any("abstract" in ln and says in ln for ln in lines), lines
+    assert code == 1 and any(
+        "abstract.txt cannot be checked: " + says in ln and "T4.1" in ln for ln in lines
+    ), lines
+    assert not any("is not the abstract of" in ln for ln in lines), lines
+
+
+def test_t41_an_abstract_with_no_paper_tex_cannot_be_checked(repo):
+    make_package(repo)
+    (repo / PROJ / "paper" / "paper.tex").unlink()
+    code, lines = run(repo, "package")
+    assert code == 1 and any(
+        "abstract.txt cannot be checked: paper/paper.tex not found (T4.1)" in ln for ln in lines
+    ), lines
+
+
+def test_t41_a_negative_generated_number_is_written_out(repo):
+    """QG C1: a negative generated number is written `\\ensuremath{-0.715}`; it is defined, and
+    the plain text gives the number."""
+    make_package(repo)
+    (repo / PROJ / "paper" / "sections" / "generated_exploratory.tex").write_text(
+        "\\newcommand{\\explNeg}{\\ensuremath{-0.715}}\n"
+    )
+    (repo / PROJ / "paper" / "paper.tex").write_text(
+        "\\begin{abstract}\nRound 1 gives $\\rho=\\explNeg$.\n\\end{abstract}\n"
+    )
+    assert check.abstract_plain_text(repo / PROJ) == "Round 1 gives $\\rho=-0.715$."
 
 
 def test_t41_package_without_a_chosen_venue_fails(repo):
