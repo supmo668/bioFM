@@ -72,9 +72,15 @@ class SpendGuard:
         if not shutil.which(str(self.tool)) and not self._executable():
             raise SpendRefused(f"spend guard at {self.tool} is not executable")
 
+        # The documented invocation (A&D §7 / §A2) is `tools/spend check --cap
+        # 300`: an integer, no trailing `.0`. The cap is a float internally, so
+        # render an integral value without the decimal and keep the fraction
+        # only when the cap genuinely has one.
+        cap_arg = f"{self.cap_usd:.0f}" if float(self.cap_usd).is_integer() else f"{self.cap_usd}"
+
         try:
             proc = subprocess.run(
-                [str(self.tool), "check", "--cap", str(self.cap_usd)],
+                [str(self.tool), "check", "--cap", cap_arg],
                 cwd=self.repo_root,
                 capture_output=True,
                 text=True,

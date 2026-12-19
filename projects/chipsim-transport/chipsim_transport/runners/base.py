@@ -24,7 +24,7 @@ the type system does not offer a path from one to the other.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -89,7 +89,7 @@ class GpuJob:
     """What to run. Opaque to the policy, which must not inspect its cost."""
 
     leg: GpuLeg
-    payload: Mapping[str, Any] = field(default_factory=dict)
+    payload: Mapping[str, Any]
     compound_ids: tuple[str, ...] = ()
 
 
