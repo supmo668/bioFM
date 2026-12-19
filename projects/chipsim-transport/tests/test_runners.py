@@ -111,6 +111,23 @@ def test_findings_roundtrip_through_the_ledger(ledger: Path) -> None:
     assert "41 GB" in parsed[0].evidence
 
 
+def test_evidence_with_a_pipe_round_trips(ledger: Path) -> None:
+    # append_finding escapes '|' in evidence as '\|'; parse_findings must honor
+    # that escape when it splits the row into cells, or a finding its own writer
+    # produced reads back as a malformed row. The round trip is the contract:
+    # a reviewer's measurement note may legitimately contain a table pipe.
+    f = InsufficiencyFinding(
+        leg=GpuLeg.CORPUS_PASS,
+        kind=FindingKind.FIT,
+        evidence="OOM | 41 GB at bs=1 | after fp16",
+        measured_at=NOW,
+    )
+    append_finding(ledger, f)
+    parsed = parse_findings(ledger)
+    assert len(parsed) == 1
+    assert parsed[0].evidence == "OOM | 41 GB at bs=1 | after fp16"
+
+
 def test_absent_ledger_means_no_findings(tmp_path: Path) -> None:
     # The safe direction: no findings means molab for every leg.
     assert parse_findings(tmp_path / "nope.md") == []
