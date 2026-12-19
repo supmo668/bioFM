@@ -99,6 +99,15 @@ def test_gpu_result_measures_per_compound_cost() -> None:
     assert r.usd == 0.0
 
 
+def test_gpu_job_requires_a_payload() -> None:
+    # §2 (normative and complete) shows GpuJob.payload with no default; only
+    # compound_ids defaults. A job without a payload is an incomplete job, not a
+    # job with an empty one -- a silent empty default would let a caller submit
+    # nothing to run and call it a GPU job.
+    with pytest.raises(TypeError):
+        GpuJob(leg=GpuLeg.CORPUS_PASS)  # type: ignore[call-arg]
+
+
 # ----------------------------------------------------- T13 ledger findings
 
 
@@ -299,6 +308,21 @@ def test_default_cap_is_the_board_approved_three_hundred(tmp_path: Path) -> None
     assert SpendGuard(tmp_path).cap_usd == 300.0
 
 
+def test_spend_guard_renders_an_integral_cap_without_a_decimal(tmp_path: Path) -> None:
+    # §7 / §A2 write the invocation literally as `tools/spend check --cap 300`:
+    # an integer, no trailing `.0`. The cap is a float internally, but it must
+    # reach the tool the way the documented contract spells it.
+    tool = tmp_path / "tools" / "spend"
+    tool.parent.mkdir(parents=True)
+    argv_log = tmp_path / "argv.txt"
+    tool.write_text(
+        f'#!/bin/sh\nprintf "%s" "$*" > "{argv_log}"\nexit 0\n', encoding="utf-8"
+    )
+    tool.chmod(0o755)
+    SpendGuard(tmp_path, cap_usd=300.0).check(usd=42.0)
+    assert argv_log.read_text().strip() == "check --cap 300"
+
+
 # --------------------------------------------------------------- T16 molab
 
 
@@ -343,7 +367,7 @@ def test_probe_never_leaks_the_token() -> None:
 def test_run_refuses_on_an_unusable_runner() -> None:
     runner = MolabRunner(url="", token="")
     with pytest.raises(RunnerError, match="not usable"):
-        runner.run(GpuJob(leg=GpuLeg.SANITY_PROBE))
+        runner.run(GpuJob(leg=GpuLeg.SANITY_PROBE, payload={}))
 
 
 def test_molab_reports_zero_spend() -> None:
@@ -366,14 +390,14 @@ def test_vertex_cannot_be_built_without_a_spend_guard() -> None:
 def test_vertex_refuses_a_leg_its_finding_does_not_cover(guard: SpendGuard) -> None:
     runner = VertexRunner(finding(leg=GpuLeg.CORPUS_PASS), guard)
     with pytest.raises(RunnerError, match="per leg"):
-        runner.run(GpuJob(leg=GpuLeg.FINE_TUNE))
+        runner.run(GpuJob(leg=GpuLeg.FINE_TUNE, payload={}))
 
 
 def test_vertex_runs_the_spend_guard_before_executing(tmp_path: Path) -> None:
     # The guard refuses (no tool), so execution must never be reached.
     runner = VertexRunner(finding(), SpendGuard(tmp_path))
     with pytest.raises(SpendRefused):
-        runner.run(GpuJob(leg=GpuLeg.CORPUS_PASS))
+        runner.run(GpuJob(leg=GpuLeg.CORPUS_PASS, payload={}))
 
 
 # --------------------------------------------------------------- T17 panel
