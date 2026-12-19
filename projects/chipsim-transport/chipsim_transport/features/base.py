@@ -143,3 +143,24 @@ class FeatureArm(Protocol):
     name: str
 
     def featurize(self, records: Sequence[CompoundRecord]) -> FeatureBlock: ...
+
+
+def distinct_compounds(
+    records: Sequence[CompoundRecord],
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Reduce records to distinct compounds, in first-seen order.
+
+    A molecule measured in both source sets arrives as two records -- one
+    permeability row, one efflux row -- but features are a function of the
+    molecule, not of the measurement. Without this, an arm emits two identical
+    rows for one compound (which `FeatureBlock` refuses, since `row_for` would
+    be ambiguous) and the LBM arm would pay for the same structure twice on
+    the GPU.
+
+    Returns:
+        `(compound_ids, smiles)`, aligned and de-duplicated.
+    """
+    seen: dict[str, str] = {}
+    for record in records:
+        seen.setdefault(record.compound_id, record.smiles)
+    return tuple(seen), tuple(seen.values())

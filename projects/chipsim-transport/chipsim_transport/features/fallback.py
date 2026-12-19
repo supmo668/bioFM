@@ -30,7 +30,12 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from chipsim_transport.features.base import ARM_FALLBACK, FeatureBlock, FeatureError
+from chipsim_transport.features.base import (
+    ARM_FALLBACK,
+    FeatureBlock,
+    FeatureError,
+    distinct_compounds,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -68,12 +73,13 @@ class FallbackArm:
         self.descriptors = tuple(descriptors)
 
     def featurize(self, records: Sequence[CompoundRecord]) -> FeatureBlock:
-        """Compute descriptors for every record. Deterministic, CPU-only."""
+        """Compute descriptors for every distinct compound. Deterministic, CPU-only."""
         if not records:
             raise FeatureError("fallback arm was given no records")
 
+        ids, smiles = distinct_compounds(records)
         funcs = self._resolve()
-        rows = [[float(fn(self._mol(r.smiles))) for fn in funcs] for r in records]
+        rows = [[float(fn(self._mol(smi))) for fn in funcs] for smi in smiles]
 
         matrix = np.asarray(rows, dtype=float)
         if not np.isfinite(matrix).all():
@@ -86,7 +92,7 @@ class FallbackArm:
 
         return FeatureBlock(
             arm=self.name,
-            compound_ids=tuple(r.compound_id for r in records),
+            compound_ids=ids,
             matrix=matrix,
             feature_names=self.descriptors,
         )

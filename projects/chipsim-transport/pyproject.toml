@@ -70,6 +70,10 @@ obs = ["weave", "wandb"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# `slow` is opt-in (`-m slow`): the notebook end-to-end check runs the real
+# pipeline over 50 compounds. The pre-PR gate runs it; the inner loop does not.
+markers = ["slow: runs the real pipeline; opt in with -m slow"]
+addopts = "-m 'not slow'"
 # The sealed challenge suite lives at the REPOSITORY root under tests/sealed/
 # (agency.yaml tests.sealed_dir, CONA-171) and is run ONLY by the referee, from
 # the sealed branch's own copy. The module loop must never collect it: the
@@ -79,3 +83,9 @@ norecursedirs = ["sealed", "*.egg", ".*", "_darcs", "build", "CVS", "dist", "nod
 
 [tool.ruff]
 line-length = 100
+
+[tool.ruff.lint.per-file-ignores]
+
+# A marimo cell's value IS its rendered output, so a bare trailing expression
+# is the idiom, not a useless statement.
+"notebooks/*.py" = ["B018"]

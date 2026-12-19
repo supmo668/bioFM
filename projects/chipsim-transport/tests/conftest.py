@@ -84,3 +84,9 @@ def efflux_records() -> list[CompoundRecord]:
         )
         for i, (cid, smi) in enumerate(FIXTURE_SMILES)
     ]
+
+
+@pytest.fixture
+def record_factory():
+    """`make_record` as a fixture, for test modules that build their own corpus."""
+    return make_record

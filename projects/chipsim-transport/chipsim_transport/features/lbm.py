@@ -36,6 +36,7 @@ from chipsim_transport.features.base import (
     ARM_LBM,
     FeatureBlock,
     FeatureError,
+    distinct_compounds,
 )
 from chipsim_transport.runners.base import GpuJob, GpuLeg, RunnerError
 
@@ -90,8 +91,9 @@ class BoltzArm:
         if not records:
             raise FeatureError("LBM arm was given no records")
 
-        ids = [r.compound_id for r in records]
-        smiles = {r.compound_id: r.smiles for r in records}
+        _ids, _smiles = distinct_compounds(records)
+        ids = list(_ids)
+        smiles = dict(zip(_ids, _smiles, strict=True))
 
         cached = {cid: self.cache.get(cid) for cid in ids}
         missing = [cid for cid, row in cached.items() if row is None]

@@ -203,3 +203,32 @@ def test_selection_on_val_is_allowed(fitted) -> None:
     trained = TransportSurrogate(model=MODEL_LINEAR, seed=0).fit(block, records, split)
     rmse = trained.select_on(block, records, split, fold="val")
     assert rmse >= 0.0
+
+
+# ── one row per compound, not per record ─────────────────────────────────────
+# A molecule measured in both TDC sets arrives as two records (a permeability
+# row and an efflux row). Features are a function of the molecule, so it must
+# get exactly one feature row. Found by running the notebook at 50 compounds:
+# at 5 the overlap happened not to occur.
+
+
+def test_fallback_arm_emits_one_row_per_compound(permeability_records, record_factory):
+    """A compound in two task sets is still one molecule."""
+    from chipsim_transport.corpus.ingest import TASK_EFFLUX
+
+    doubled = list(permeability_records) + [
+        record_factory(r.compound_id, r.smiles, target=1.0, task=TASK_EFFLUX)
+        for r in permeability_records[:3]
+    ]
+    block = FallbackArm().featurize(doubled)
+
+    assert len(block.compound_ids) == len({r.compound_id for r in doubled})
+    assert len(set(block.compound_ids)) == len(block.compound_ids)
+    assert block.matrix.shape[0] == len(block.compound_ids)
+
+
+def test_fallback_arm_is_order_stable_under_duplication(permeability_records):
+    """Deduplication keeps first-seen order, so the block stays comparable."""
+    block = FallbackArm().featurize(permeability_records)
+    doubled = list(permeability_records) + list(permeability_records)
+    assert FallbackArm().featurize(doubled).compound_ids == block.compound_ids
