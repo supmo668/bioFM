@@ -2181,8 +2181,17 @@ def test_p2_every_tmlr_capture_is_recorded_and_its_quotes_are_in_it():
         yaml.safe_load((REAL_PR / f).read_text()) for f in ("venues.yaml", "review_report.yaml")
     ]
     recorded = {c["file"] for d in docs for c in _capture_records(d)}
-    # index.yaml is the evidence index (C5, 4.3), not a capture; the captures it lists are the ones
-    # venues.yaml and review_report.yaml record.
+    # index.yaml is the evidence index (C5, 4.3), not a capture. The captures it lists are the ones
+    # venues.yaml and review_report.yaml record, and the submission form's source (CONA-221), which
+    # only the index records: its item gives the url, the time and a sha256 that matches.
+    index = yaml.safe_load((REAL_PR / "evidence" / "tmlr" / "index.yaml").read_text())
+    for it in index["items"]:
+        if it["file"] not in recorded:
+            assert check.parse_datetime(it["captured_at"]), it
+            assert it["source_url"].startswith("https://"), it
+            digest = hashlib.sha256((REAL_PR / it["file"]).read_bytes()).hexdigest()
+            assert digest == it["sha256"], it["file"]
+            recorded.add(it["file"])
     on_disk = {
         f"evidence/tmlr/{p.name}"
         for p in (REAL_PR / "evidence" / "tmlr").iterdir()
@@ -3378,7 +3387,7 @@ def test_t41_the_abstract_text_is_paper_tex_as_plain_text(repo):
 
 def test_t41_an_abstract_that_differs_from_paper_tex_fails(repo):
     d = make_package(repo)
-    (d / "abstract.txt").write_text(FIXTURE_ABSTRACT_TXT.replace("41", "42") + "\n")
+    (d / "abstract.txt").write_text(FIXTURE_ABSTRACT_TXT.replace("41", "51") + "\n")
     code, lines = run(repo, "package")
     assert code == 1 and any(
         "abstract.txt" in ln and "paper.tex" in ln and "character 24" in ln and "T4.1" in ln
@@ -3686,12 +3695,19 @@ def test_p4_the_form_guide_lists_every_form_field_with_its_source():
     and no longer says the fields cannot be listed."""
     text = (REAL_PACKAGE / "form_guide.md").read_text()
     for field in (
-        "Title", "Abstract", "Authors", "PDF", "Submission Type", "Supplementary Material",
-        "Previous TMLR Submission URL", "Changes Since Last Submission", "Competing Interests",
+        "Title",
+        "Abstract",
+        "Authors",
+        "PDF",
+        "Submission Type",
+        "Supplementary Material",
+        "Previous TMLR Submission URL",
+        "Changes Since Last Submission",
+        "Competing Interests",
         "Human Subjects Reporting",
     ):
         assert f"| {field}" in text, field
-    assert re.search(r"openreview-py.*\b[0-9a-f]{40}\b", text)
+    assert re.search(r"openreview-py.*?\b[0-9a-f]{40}\b", text, re.DOTALL)
     assert "invitation.py" in text and "evidence/tmlr/" in text
     assert "no field is listed" not in text and "form field not read" not in text
 

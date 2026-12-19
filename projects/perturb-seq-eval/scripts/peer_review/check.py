@@ -1593,7 +1593,9 @@ STATEMENT_KEYS = (
     "language_model_assistance",
     "competing_interests",
 )
-PACKAGE_TEXT_FILES = ("cover_letter.md", "form_guide.md")
+# abstract.txt is the abstract the author pastes into the submission form (CONA-221).
+ABSTRACT_FILE = "abstract.txt"
+PACKAGE_TEXT_FILES = ("cover_letter.md", "form_guide.md", ABSTRACT_FILE)
 # The build record of the package manuscript (CI run, commit, sha256; CONA-206).
 PROVENANCE = "manuscript.provenance.yaml"
 DOI_RE = re.compile(r"10\.\d{4,9}/[^\s\"'<>()\]\[,;]+", re.IGNORECASE)
@@ -1612,9 +1614,103 @@ def _statement_text(value: Any) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
+# ------------------------------------------------- the plain-text abstract (T4.1; CONA-221)
+
+# The abstract field of OpenReview's journal submission form, which TMLR runs on: `maxLength`
+# 5000 in openreview-py openreview/journal/invitation.py (evidence/tmlr/, the pinned commit).
+ABSTRACT_MAX_CHARS = 5000
+# The generated-number macros (scripts/paper/fill_v060_*.py write \res... and \expl...).
+GENERATED_PREFIXES = ("res", "expl")
+_ABSTRACT_RE = re.compile(r"\\begin\{abstract\}(.*?)\\end\{abstract\}", re.DOTALL)
+# A TeX comment also eats its line end and the next line's leading blanks.
+_TEX_COMMENT_RE = re.compile(r"(?<!\\)%[^\n]*(?:\n[ \t]*)?")
+_CITE_RE = re.compile(r"~?\\cite[A-Za-z]*\*?(?:\[[^\]]*\])*\{[^{}]*\}")
+_TEXTSC_RE = re.compile(r"\\textsc\{([^{}]*)\}")
+_MATH_NUMBER_RE = re.compile(r"\$(\d+(?:\.\d+)?)\$")
+_NEWCOMMAND_RE = re.compile(r"\\newcommand\{\\([A-Za-z]+)\}\{([^{}\n]*)\}")
+_MACRO_USE_RE = re.compile(r"\\([A-Za-z]+)(\{\})?")
+_TEX_COMMAND_RE = re.compile(r"\\[A-Za-z]+")
+_INLINE_MATH_RE = re.compile(r"\$[^$]*\$")
+
+
+class AbstractError(ValueError):
+    """paper.tex's abstract cannot be written as the plain text the form takes."""
+
+
+def generated_macros(project: Path) -> dict[str, str]:
+    """The generated numbers: each `\\newcommand{\\name}{value}` of the generated sections."""
+    macros: dict[str, str] = {}
+    for rel in GENERATED:
+        f = project / rel
+        if f.is_file():
+            macros.update(_NEWCOMMAND_RE.findall(f.read_text(encoding="utf-8", errors="replace")))
+    return macros
+
+
+def abstract_plain_text(project: Path) -> str:
+    """The abstract environment of paper.tex as the plain text the author pastes into the form:
+    comments and citation marks removed, small capitals unwrapped, a bare number in math taken
+    out of it, each generated number written out, ties and line breaks one space. Formulas stay
+    TeX, which the form accepts. Raises AbstractError when what is left is not plain text: a
+    command outside math, or a generated number that is not defined."""
+    tex_path = project / "paper" / "paper.tex"
+    if not tex_path.is_file():
+        raise AbstractError("paper/paper.tex not found")
+    tex = _TEX_COMMENT_RE.sub("", tex_path.read_text(encoding="utf-8", errors="replace"))
+    found = _ABSTRACT_RE.findall(tex)
+    if len(found) != 1:
+        raise AbstractError(
+            "paper/paper.tex has no abstract environment"
+            if not found
+            else f"paper/paper.tex has {len(found)} abstract environments, not one"
+        )
+    body = _CITE_RE.sub("", found[0])
+    body = _TEXTSC_RE.sub(r"\1", body)
+    body = _MATH_NUMBER_RE.sub(r"\1", body)
+    macros = generated_macros(project)
+    body = _MACRO_USE_RE.sub(lambda m: macros.get(m.group(1), m.group(0)), body)
+    text = " ".join(body.replace("~", " ").split())
+    outside = _TEX_COMMAND_RE.findall(_INLINE_MATH_RE.sub(" ", text))
+    if outside:
+        raise AbstractError(
+            f"its abstract keeps {', '.join(sorted(set(outside)))} outside math, not plain text"
+        )
+    undefined = [c for c in _TEX_COMMAND_RE.findall(text) if c[1:].startswith(GENERATED_PREFIXES)]
+    if undefined:
+        raise AbstractError(
+            f"its abstract uses {', '.join(sorted(set(undefined)))}, which no generated section defines"
+        )
+    return text
+
+
+def _abstract_errors(ctx: Ctx, d: Path, W: str) -> list[str]:
+    """T4.1 (CONA-221): abstract.txt is paper.tex's abstract as plain text, generated numbers
+    written out, within the form's character limit."""
+    got = (d / ABSTRACT_FILE).read_text(encoding="utf-8", errors="replace").rstrip("\n")
+    errs: list[str] = []
+    if len(got) > ABSTRACT_MAX_CHARS:
+        errs.append(
+            f"package: {W}/{ABSTRACT_FILE} is {len(got)} characters, over the form's "
+            f"{ABSTRACT_MAX_CHARS:,} (T4.1)"
+        )
+    try:
+        want = abstract_plain_text(ctx.project)
+    except AbstractError as exc:
+        return errs + [f"package: {W}/{ABSTRACT_FILE} cannot be checked: {exc} (T4.1)"]
+    if got != want:
+        i = next((k for k, (a, b) in enumerate(zip(got, want)) if a != b), min(len(got), len(want)))
+        errs.append(
+            f"package: {W}/{ABSTRACT_FILE} is not the abstract of "
+            f"{ctx.rel(ctx.project / 'paper' / 'paper.tex')} with the generated numbers written "
+            f"out, from character {i + 1}: the file has {got[i : i + 40]!r}, paper.tex gives "
+            f"{want[i : i + 40]!r} (T4.1)"
+        )
+    return errs
+
+
 def check_package(ctx: Ctx) -> list[str]:
     """T4.1: the chosen venue's package holds the manuscript PDF, the cover letter, the form
-    guide and the five statements; T4.2: every checklist item has an https source and is met."""
+    guide, the plain-text abstract (paper.tex's) and the five statements; T4.2: every checklist item has an https source and is met."""
     d = chosen_dir(ctx, "package")
     if d is None:
         return ["package: venues.yaml names no chosen venue, so there is no package (T4.1)"]
@@ -1645,6 +1741,8 @@ def check_package(ctx: Ctx) -> list[str]:
             errs.append(f"package: {W}/{name} missing (T4.1)")
         elif not f.read_text(encoding="utf-8", errors="replace").strip():
             errs.append(f"package: {W}/{name} is empty (T4.1)")
+        elif name == ABSTRACT_FILE:
+            errs += _abstract_errors(ctx, d, W)
 
     if not (d / "statements.yaml").is_file():
         errs.append(f"package: {W}/statements.yaml missing (T4.1)")
