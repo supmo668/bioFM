@@ -315,9 +315,7 @@ def test_spend_guard_renders_an_integral_cap_without_a_decimal(tmp_path: Path) -
     tool = tmp_path / "tools" / "spend"
     tool.parent.mkdir(parents=True)
     argv_log = tmp_path / "argv.txt"
-    tool.write_text(
-        f'#!/bin/sh\nprintf "%s" "$*" > "{argv_log}"\nexit 0\n', encoding="utf-8"
-    )
+    tool.write_text(f'#!/bin/sh\nprintf "%s" "$*" > "{argv_log}"\nexit 0\n', encoding="utf-8")
     tool.chmod(0o755)
     SpendGuard(tmp_path, cap_usd=300.0).check(usd=42.0)
     assert argv_log.read_text().strip() == "check --cap 300"
