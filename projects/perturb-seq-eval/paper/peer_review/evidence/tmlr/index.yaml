@@ -3,7 +3,8 @@
 # The captures are the 2026-12-17 ones already used by venues.yaml and review_report.yaml. Each page was fetched
 # again on 2026-12-18 and its sha256 was unchanged, so none was re-captured (`rechecked`). No Wayback Machine save
 # was triggered (AS5, Q5): `wayback_url` is absent. Venue messages after submission (T5.2) are added as items, in
-# date order, from the author's Submit on (PLAN task 4.4).
+# date order, from the author's Submit on (PLAN task 4.4). The last item (2026-12-19, CONA-221) is the source of the
+# submission form at a pinned openreview-py commit, saved as text (`.py.txt`) so no tool runs or lints it.
 items:
 - kind: policy
   title: Editorial policies (review process, dual submission, conflicts, LLM use)
@@ -54,3 +55,23 @@ items:
   file: evidence/tmlr/home-2026-12-17.html
   sha256: 34fe4ad4f096bca265291eda0b9cb4ab4ac9197024cb498bfcdd02abf455149a
   rechecked: "2026-12-18"
+- kind: other
+  title: >-
+    TMLR's OpenReview submission form as OpenReview's open-source journal code defines it (openreview-py
+    openreview/journal/invitation.py, set_submission_invitation; CONA-221). The live form was not read: TMLR is
+    closed to submissions until 2027-01-04.
+  source_url: https://raw.githubusercontent.com/openreview/openreview-py/7490e93deab0650d23abc26e9d7e2887d0882831/openreview/journal/invitation.py
+  commit: 7490e93deab0650d23abc26e9d7e2887d0882831
+  commit_date: "2026-12-04T23:05:20Z"
+  captured_at: "2026-12-19T00:55:09Z"
+  file: evidence/tmlr/openreview_py-journal_invitation-7490e93-2026-12-19.py.txt
+  sha256: 9c06f99571de8bf6a03063034b881c1f36c696f3bbf45b56f61990e8f285c1a7
+- kind: other
+  title: >-
+    The licence of openreview-py at the same commit (MIT), kept with the form-source capture above, which is a copy of
+    one of its files (QG S2, CONA-221).
+  source_url: https://raw.githubusercontent.com/openreview/openreview-py/7490e93deab0650d23abc26e9d7e2887d0882831/LICENSE
+  commit: 7490e93deab0650d23abc26e9d7e2887d0882831
+  captured_at: "2026-12-19T01:13:17Z"
+  file: evidence/tmlr/openreview_py-LICENSE-7490e93-2026-12-19.txt
+  sha256: 9f5c0544e4910f63d7e2a90486c37b858ea27ff4dbc454d4ace0794ef447433e

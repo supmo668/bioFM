@@ -90,7 +90,7 @@ All new files are under `projects/perturb-seq-eval/` unless noted. `PR/` below m
 | C1 | `PR/review_report.yaml` + `PR/review_report.md` | R1 findings and their R2 status | R1, R2 | manuscript 0.6.3 (tag `v0.6.3`) |
 | C2 | `PR/change_list.yaml` | R2 changes, one per edit, each tied to a finding | R2, R4 | C1 |
 | C3 | `PR/venues.yaml` + `PR/venues.md` | R3 shortlist, exclusions, the chosen venue and its card | R3, R4, R5, R7 | research q1 |
-| C4 | `PR/package/<venue-slug>/` | R4 package: manuscript in venue format (`manuscript.pdf`, CR17) with its build record `manuscript.provenance.yaml` (CI run, commit, sha256), `cover_letter.md`, `statements.yaml`, `form_guide.md`, `checklist.yaml`, `supplementary.yaml` (the supplementary ZIP's build record; the ZIP itself is rebuilt, not committed), `receipt.yaml` | R4 | C2, C3, C7, C7a |
+| C4 | `PR/package/<venue-slug>/` | R4 package: manuscript in venue format (`manuscript.pdf`, CR17) with its build record `manuscript.provenance.yaml` (CI run, commit, sha256), `cover_letter.md`, `statements.yaml`, `form_guide.md`, `checklist.yaml`, `supplementary.yaml` (the supplementary ZIP's build record; the ZIP itself is rebuilt, not committed), `receipt.yaml`; optional: `abstract.txt` (the plain-text abstract, checked when present, CR22) | R4 | C2, C3, C7, C7a |
 | C5 | `PR/evidence/<venue-slug>/index.yaml` + captured files | R5 dated proof and venue correspondence | R5 | C3 |
 | C6 | `PR/preprint.yaml` | R7 server, reason, link, date, cross-links | R7 | C3, the archived version |
 | C7 | `paper.tex` `\ifanon` switch and `scripts/paper/build_anon.py` | builds `build/anon/paper.pdf` for a double-blind venue and measures the main body in TMLR's measure (`page_count.json`); run in CI by `.github/workflows/peer-review-anon.yml` (CONA-206) | R4 | D4 |
@@ -289,13 +289,27 @@ exactly one paper, and a `manuscript` block that gives both a DOI and a title mu
   in `statements.yaml` (`funding`, `licence`, `authorship`, `broader_impact`, `no_parallel_submission`,
   `human_subjects`) are not checked. A mapping may also carry `author_confirmation` (`awaiting` or `confirmed`),
   `confirmed_by` (the card and its date) and `decided_by`; `check.py` does not read them, and the project's tests on
-  the committed package do (CONA-217).
+  the committed package do (CONA-217). `form_text` (CONA-221) is the text entered in the submission form's field for that
+  statement when it differs from `text` (`competing_interests` → Competing Interests, `human_subjects` → Human
+  Subjects Reporting); `check.py` does not read it either.
 - CR20. T5.1, "one" (CTO ruling on CONA-207, 2026-12-18). "One `policy` and one `board` item" means at least one of
   each.
 - CR21. T5.2, date order (CTO ruling on CONA-207, amended on CONA-209, 2026-12-18). An item's date is its `date`
   field when it has one; otherwise it is the calendar day of its `captured_at` (CR14 applies). A `receipt`,
   `editor`, `review` or `decision` item must have a `date`. Dates are compared by calendar day and must not
   decrease: two items on the same day pass in either order. An item with no date is left out of the order check.
+- CR22. T4.1, the plain-text abstract (CONA-221, 2026-12-19). `abstract.txt` in the package is the abstract the
+  author pastes into the submission form. It is not one of T4.1's required files (CTO decision on CONA-221, 2026-12-19): it is
+  checked when the package has it, and the project's tests on the committed package require the TMLR package's. It is the `abstract` environment of `paper/paper.tex` with comments and citation
+  marks removed, `\textsc{}` unwrapped, a bare number in math taken out of it, each generated number
+  (the two `GENERATED` files, `paper/sections/generated_numbers.tex` and `generated_exploratory.tex`; a negative one
+  unwrapped from `\ensuremath{}`) written out, after the bare numbers left math (so a generated number in math stays
+  in math, as in the author's kit) and white space made single spaces; formulas stay TeX, which the
+  form accepts. `check.py package` fails when the file is present and empty or is not that text (it names the first differing character),
+  when that text uses a generated number no generated section defines or keeps a command, a TeX escape or a brace
+  outside math, and when the file
+  is over the form's 5,000 characters (`maxLength` of the `abstract` field in openreview-py's journal form; the
+  capture is in `PR/evidence/tmlr/`).
 
 ## Failure handling
 
@@ -352,7 +366,7 @@ Each check below is a C9 rule or a test in C10, and the sealed suite tests the s
 - T3.6 A venue is in `shortlist` only with `prior_publication: allows` and a `prior_publication_source` URL; `forbids` or `not read` puts it in `excluded` with that reason.
 
 ### R4: package (C4, C7, C7a)
-- T4.1 The package directory has the manuscript PDF in the venue's format (`manuscript.pdf`, CR17), `cover_letter.md`, `statements.yaml` (data and code availability, prior versions with their DOIs, pre-registration, language-model assistance, competing interests: all five keys non-empty) and `form_guide.md`. When the build record `manuscript.provenance.yaml` is present (CONA-206), it must load as a mapping whose `sha256` is the manuscript PDF's; a package with no build record is not checked for one.
+- T4.1 The package directory has the manuscript PDF in the venue's format (`manuscript.pdf`, CR17), `cover_letter.md`, `statements.yaml` (data and code availability, prior versions with their DOIs, pre-registration, language-model assistance, competing interests: all five keys non-empty) and `form_guide.md`. An `abstract.txt`, when present, must be the plain-text abstract (CR22); a package without one is not checked for it. When the build record `manuscript.provenance.yaml` is present (CONA-206), it must load as a mapping whose `sha256` is the manuscript PDF's; a package with no build record is not checked for one.
 - T4.2 `checklist.yaml` lists each author-guideline item with its source URL and `met: true`; any `false` fails.
 - T4.3 For a double-blind venue, the anonymised PDF's text and metadata contain none of: the author's name, ORCID, affiliation, GitHub handle, repository URL, or any of the paper's Zenodo or Figshare DOIs. Since CONA-206 the PDF's objects and inflated streams (link targets, XMP) are read too, and the repository's name is a term. Since CONA-212 their hex strings, UTF-16 strings and literal-string escapes (`\141`, `\351`) are decoded before the match; streams under a filter other than FlateDecode (ASCII85, LZW and the rest) are read as raw bytes.
 - T4.4 After K3: `receipt.yaml` holds the manuscript number, the date, the `manuscript_version` and an evidence item in C5.

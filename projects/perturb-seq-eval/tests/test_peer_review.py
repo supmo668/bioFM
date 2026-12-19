@@ -2181,8 +2181,17 @@ def test_p2_every_tmlr_capture_is_recorded_and_its_quotes_are_in_it():
         yaml.safe_load((REAL_PR / f).read_text()) for f in ("venues.yaml", "review_report.yaml")
     ]
     recorded = {c["file"] for d in docs for c in _capture_records(d)}
-    # index.yaml is the evidence index (C5, 4.3), not a capture; the captures it lists are the ones
-    # venues.yaml and review_report.yaml record.
+    # index.yaml is the evidence index (C5, 4.3), not a capture. The captures it lists are the ones
+    # venues.yaml and review_report.yaml record, and the submission form's source (CONA-221), which
+    # only the index records: its item gives the url, the time and a sha256 that matches.
+    index = yaml.safe_load((REAL_PR / "evidence" / "tmlr" / "index.yaml").read_text())
+    for it in index["items"]:
+        if it["file"] not in recorded:
+            assert check.parse_datetime(it["captured_at"]), it
+            assert it["source_url"].startswith("https://"), it
+            digest = hashlib.sha256((REAL_PR / it["file"]).read_bytes()).hexdigest()
+            assert digest == it["sha256"], it["file"]
+            recorded.add(it["file"])
     on_disk = {
         f"evidence/tmlr/{p.name}"
         for p in (REAL_PR / "evidence" / "tmlr").iterdir()
@@ -3229,6 +3238,21 @@ PACKAGE_FILES = (
     "checklist.yaml",
 )
 
+# A paper.tex abstract with what the plain text drops or writes out (CONA-221): a citation, small
+# capitals, a bare number in math, a generated number with and without `{}`, a tie, a comment.
+FIXTURE_ABSTRACT_TEX = (
+    "\\begin{abstract}\n"
+    "\\textsc{CATTS}~\\citep{lee2026catts} gates compute on $41$ tasks; % a comment\n"
+    "its $\\rho=\\resRho$ is low, and \\resTally{}.\n"
+    "\\end{abstract}\n"
+)
+FIXTURE_GENERATED = (
+    "\\newcommand{\\resRho}{0.286}\n\\newcommand{\\resTally}{four of five are supported}\n"
+)
+FIXTURE_ABSTRACT_TXT = (
+    "CATTS gates compute on 41 tasks; its $\\rho=0.286$ is low, and four of five are supported."
+)
+
 
 def _chosen(repo: Path, slug: str = "tmlr", blind: str = "double") -> None:
     write_yaml(
@@ -3249,6 +3273,10 @@ def make_package(repo: Path, slug: str = "tmlr") -> Path:
     (d / "manuscript.pdf").write_bytes(b"%PDF-1.5 fake")
     (d / "cover_letter.md").write_text("Dear editors,\n")
     (d / "form_guide.md").write_text("| Field | Value |\n")
+    paper = repo / PROJ / "paper"
+    (paper / "paper.tex").write_text("\\documentclass{article}\n" + FIXTURE_ABSTRACT_TEX)
+    (paper / "sections" / "generated_numbers.tex").write_text(FIXTURE_GENERATED)
+    (d / "abstract.txt").write_text(FIXTURE_ABSTRACT_TXT + "\n")
     statements = {
         k: {"text": f"{k} text", "author_confirmation": "awaiting"} for k in STATEMENT_KEYS
     }
@@ -3347,6 +3375,133 @@ def test_t42_an_empty_checklist_fails(repo):
     write_yaml(d / "checklist.yaml", {"items": []})
     code, lines = run(repo, "package")
     assert code == 1 and any("checklist.yaml" in ln and "T4.2" in ln for ln in lines), lines
+
+
+def test_t41_the_abstract_text_is_paper_tex_as_plain_text(repo):
+    """CONA-221: citations and small capitals go, bare numbers leave math, generated numbers are
+    written out, formulas stay TeX (the form accepts it), white space is one space."""
+    make_package(repo)
+    assert check.abstract_plain_text(repo / PROJ) == FIXTURE_ABSTRACT_TXT
+
+
+def test_t41_a_package_without_an_abstract_passes(repo):
+    """CONA-221 (CTO decision): T4.1's required files are the four of the sealed contract;
+    abstract.txt is checked only when the package has it."""
+    d = make_package(repo)
+    (d / "abstract.txt").unlink()
+    code, lines = run(repo, "package")
+    assert code == 0 and not any("abstract.txt" in ln for ln in lines), lines
+
+
+def test_t41_a_package_without_an_abstract_does_not_read_paper_tex_abstract(repo):
+    """With no abstract.txt, paper.tex's abstract is not checked: one it could not turn into
+    plain text is not a package error."""
+    d = make_package(repo)
+    (d / "abstract.txt").unlink()
+    (repo / PROJ / "paper" / "paper.tex").write_text("no abstract here\n")
+    code, lines = run(repo, "package")
+    assert code == 0 and not any("abstract" in ln for ln in lines), lines
+
+
+def test_t41_an_empty_abstract_fails(repo):
+    d = make_package(repo)
+    (d / "abstract.txt").write_text("\n")
+    code, lines = run(repo, "package")
+    assert code == 1 and any("abstract.txt is empty (T4.1)" in ln for ln in lines), lines
+
+
+def test_t41_an_abstract_that_differs_from_paper_tex_fails(repo):
+    d = make_package(repo)
+    (d / "abstract.txt").write_text(FIXTURE_ABSTRACT_TXT.replace("41", "51") + "\n")
+    code, lines = run(repo, "package")
+    assert code == 1 and any(
+        "abstract.txt" in ln and "paper.tex" in ln and "character 24" in ln and "T4.1" in ln
+        for ln in lines
+    ), lines
+
+
+def test_t41_an_abstract_behind_a_changed_generated_number_fails(repo):
+    make_package(repo)
+    gen = repo / PROJ / "paper" / "sections" / "generated_numbers.tex"
+    gen.write_text(FIXTURE_GENERATED.replace("0.286", "0.301"))
+    code, lines = run(repo, "package")
+    assert code == 1 and any("abstract.txt" in ln and "T4.1" in ln for ln in lines), lines
+
+
+def test_t41_an_abstract_over_the_forms_5000_characters_fails(repo):
+    d = make_package(repo)
+    long = "word " * 1001
+    tex = repo / PROJ / "paper" / "paper.tex"
+    tex.write_text(f"\\begin{{abstract}}\n{long}\n\\end{{abstract}}\n")
+    (d / "abstract.txt").write_text(long.strip() + "\n")
+    code, lines = run(repo, "package")
+    assert code == 1 and any(
+        "abstract.txt" in ln and "5,000" in ln and "5004" in ln for ln in lines
+    ), lines
+
+
+@pytest.mark.parametrize(
+    "tex, says",
+    [
+        ("no abstract here\n", "paper/paper.tex has no abstract environment"),
+        (
+            "\\begin{abstract}\nA.\n\\end{abstract}\n\\begin{abstract}\nB.\n\\end{abstract}\n",
+            "paper/paper.tex has 2 abstract environments, not one",
+        ),
+        (
+            "\\begin{abstract}\nTwo \\emph{words}.\n\\end{abstract}\n",
+            "paper/paper.tex's abstract keeps \\emph, {, } outside math",
+        ),
+        (
+            "\\begin{abstract}\nA 5\\% rise.\n\\end{abstract}\n",
+            "paper/paper.tex's abstract keeps \\% outside math",
+        ),
+        (
+            "\\begin{abstract}\n$\\resMissing$ tasks.\n\\end{abstract}\n",
+            "paper/paper.tex's abstract uses \\resMissing, which no generated section defines",
+        ),
+        (
+            "\\begin{abstract}\nAs a tally, \\resMissing{}.\n\\end{abstract}\n",
+            "paper/paper.tex's abstract uses \\resMissing, which no generated section defines",
+        ),
+    ],
+)
+def test_t41_an_abstract_that_cannot_be_written_as_plain_text_fails(repo, tex, says):
+    """QG T1, C2, C3 (CONA-221): the reason is the one named, not a mismatch that happens to
+    quote the same TeX; an undefined generated number is named as such even outside math, and a
+    TeX escape or a brace outside math is not plain text."""
+    make_package(repo)
+    (repo / PROJ / "paper" / "paper.tex").write_text(tex)
+    with pytest.raises(check.AbstractError) as exc:
+        check.abstract_plain_text(repo / PROJ)
+    assert str(exc.value).startswith(says), exc.value
+    code, lines = run(repo, "package")
+    assert code == 1 and any(
+        "abstract.txt cannot be checked: " + says in ln and "T4.1" in ln for ln in lines
+    ), lines
+    assert not any("is not the abstract of" in ln for ln in lines), lines
+
+
+def test_t41_an_abstract_with_no_paper_tex_cannot_be_checked(repo):
+    make_package(repo)
+    (repo / PROJ / "paper" / "paper.tex").unlink()
+    code, lines = run(repo, "package")
+    assert code == 1 and any(
+        "abstract.txt cannot be checked: paper/paper.tex not found (T4.1)" in ln for ln in lines
+    ), lines
+
+
+def test_t41_a_negative_generated_number_is_written_out(repo):
+    """QG C1: a negative generated number is written `\\ensuremath{-0.715}`; it is defined, and
+    the plain text gives the number."""
+    make_package(repo)
+    (repo / PROJ / "paper" / "sections" / "generated_exploratory.tex").write_text(
+        "\\newcommand{\\explNeg}{\\ensuremath{-0.715}}\n"
+    )
+    (repo / PROJ / "paper" / "paper.tex").write_text(
+        "\\begin{abstract}\nRound 1 gives $\\rho=\\explNeg$.\n\\end{abstract}\n"
+    )
+    assert check.abstract_plain_text(repo / PROJ) == "Round 1 gives $\\rho=-0.715$."
 
 
 def test_t41_package_without_a_chosen_venue_fails(repo):
@@ -3588,7 +3743,52 @@ def test_p4_items_awaiting_the_author_stay_unmet():
         assert met[name] is False, name
 
 
-@pytest.mark.parametrize("name", ["cover_letter.md", "form_guide.md"])
+def test_p4_the_committed_abstract_is_the_papers_and_fits_the_form():
+    """CONA-221: the abstract the author pastes is paper.tex's, with the generated numbers, and
+    within the form's 5,000 characters."""
+    # check.py does not require the file (CR22), so this test is what catches its deletion.
+    assert (REAL_PACKAGE / "abstract.txt").is_file()
+    text = (REAL_PACKAGE / "abstract.txt").read_text(encoding="utf-8")
+    assert text.endswith("\n") and text.rstrip("\n") == check.abstract_plain_text(ROOT)
+    assert len(text.rstrip("\n")) <= check.ABSTRACT_MAX_CHARS == 5000
+
+
+def test_p4_the_form_texts_are_the_kits_and_start_with_n_a():
+    """CONA-221: the two form fields the author fills are recorded as the kit gives them; both
+    fields take "N/A", and both are read by the editors and authors only."""
+    doc = yaml.safe_load((REAL_PACKAGE / "statements.yaml").read_text())
+    assert doc["competing_interests"]["form_text"] == (
+        "N/A. The author declares no competing interests."
+    )
+    assert doc["human_subjects"]["form_text"] == (
+        "N/A. The work involves no human subjects. Its data are public Perturb-seq screens of the"
+        " K562 cell line (Adamson et al. 2016; Norman et al. 2019)."
+    )
+
+
+def test_p4_the_form_guide_lists_every_form_field_with_its_source():
+    """CONA-221: the form guide names each field of the pinned openreview-py form and its source,
+    and no longer says the fields cannot be listed."""
+    text = (REAL_PACKAGE / "form_guide.md").read_text()
+    for field in (
+        "Title",
+        "Abstract",
+        "Authors",
+        "PDF",
+        "Submission Type",
+        "Supplementary Material",
+        "Previous TMLR Submission URL",
+        "Changes Since Last Submission",
+        "Competing Interests",
+        "Human Subjects Reporting",
+    ):
+        assert f"| {field}" in text, field
+    assert re.search(r"openreview-py.*?\b[0-9a-f]{40}\b", text, re.DOTALL)
+    assert "invitation.py" in text and "evidence/tmlr/" in text
+    assert "no field is listed" not in text and "form field not read" not in text
+
+
+@pytest.mark.parametrize("name", ["cover_letter.md", "form_guide.md", "abstract.txt"])
 def test_p4_files_that_go_with_the_submission_are_anonymous(name):
     text = (REAL_PACKAGE / name).read_text()
     assert check.anon_violations(text, name, check.anon_terms(ROOT)) == []
