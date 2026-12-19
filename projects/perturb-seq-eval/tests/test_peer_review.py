@@ -3236,7 +3236,6 @@ PACKAGE_FILES = (
     "statements.yaml",
     "form_guide.md",
     "checklist.yaml",
-    "abstract.txt",
 )
 
 # A paper.tex abstract with what the plain text drops or writes out (CONA-221): a citation, small
@@ -3383,6 +3382,22 @@ def test_t41_the_abstract_text_is_paper_tex_as_plain_text(repo):
     written out, formulas stay TeX (the form accepts it), white space is one space."""
     make_package(repo)
     assert check.abstract_plain_text(repo / PROJ) == FIXTURE_ABSTRACT_TXT
+
+
+def test_t41_a_package_without_an_abstract_passes(repo):
+    """CONA-221 (CTO decision): T4.1's required files are the four of the sealed contract;
+    abstract.txt is checked only when the package has it."""
+    d = make_package(repo)
+    (d / "abstract.txt").unlink()
+    code, lines = run(repo, "package")
+    assert code == 0 and not any("abstract.txt" in ln for ln in lines), lines
+
+
+def test_t41_an_empty_abstract_fails(repo):
+    d = make_package(repo)
+    (d / "abstract.txt").write_text("\n")
+    code, lines = run(repo, "package")
+    assert code == 1 and any("abstract.txt is empty (T4.1)" in ln for ln in lines), lines
 
 
 def test_t41_an_abstract_that_differs_from_paper_tex_fails(repo):
@@ -3721,6 +3736,8 @@ def test_p4_items_awaiting_the_author_stay_unmet():
 def test_p4_the_committed_abstract_is_the_papers_and_fits_the_form():
     """CONA-221: the abstract the author pastes is paper.tex's, with the generated numbers, and
     within the form's 5,000 characters."""
+    # check.py does not require the file (CR22), so this test is what catches its deletion.
+    assert (REAL_PACKAGE / "abstract.txt").is_file()
     text = (REAL_PACKAGE / "abstract.txt").read_text(encoding="utf-8")
     assert text.endswith("\n") and text.rstrip("\n") == check.abstract_plain_text(ROOT)
     assert len(text.rstrip("\n")) <= check.ABSTRACT_MAX_CHARS == 5000
