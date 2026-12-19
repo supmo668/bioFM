@@ -3,7 +3,9 @@
 The offline fixtures matter more than they look: every invariant test (split,
 leakage, units) must run without the network so the suite is not flaky, while
 the handful of tests that genuinely check *the real data* are marked `network`
-and skipped when it is unavailable.
+and deselected by default (pyproject `addopts`), so the default suite is
+hermetic and an offline machine skips them by selection rather than erroring on
+a failed download. Opt into them with `-m network`.
 """
 
 from __future__ import annotations

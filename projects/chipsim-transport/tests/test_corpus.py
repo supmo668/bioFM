@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import os
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -12,6 +12,7 @@ from chipsim_transport.corpus.ingest import (
     TASK_EFFLUX,
     TASK_PERMEABILITY,
     CorpusError,
+    canonical_id,
     load_corpus,
 )
 from chipsim_transport.corpus.scaffold import ScaffoldError, assign_scaffolds, scaffold_for_smiles
@@ -30,10 +31,13 @@ from chipsim_transport.corpus.units import (
 )
 from tests.conftest import make_record
 
-needs_network = pytest.mark.skipif(
-    os.environ.get("CHIPSIM_SKIP_NETWORK") == "1",
-    reason="network-dependent TDC download disabled",
-)
+# The real-data tests hit the live TDC download. They are marked `network` and
+# DESELECTED by default (pyproject addopts `-m 'not slow and not network'`), so
+# the default `pytest -q` is hermetic -- on an offline machine it skips them by
+# selection instead of erroring on a failed download. Run them with `-m network`
+# (the identity/provenance logic they exercise also has offline witnesses below,
+# through the `loader=` seam).
+needs_network = pytest.mark.network
 
 
 # ---------------------------------------------------------------- T4 units
@@ -199,6 +203,74 @@ def test_unknown_source_is_refused(tmp_path: Path) -> None:
 
 def test_authorised_sources_are_exactly_the_two_the_pvr_names() -> None:
     assert set(SOURCES) == {"Caco2_Wang", "pgp_broccatelli"}
+
+
+def _loader_from(rows: list[dict]):
+    """A `loader=` double returning a fixed DataFrame, asserting the per-source call."""
+    import pandas as pd
+
+    def loader(tdc_name: str, cache_dir: Path):
+        assert tdc_name == "Caco2_Wang"  # the seam is called once per source
+        return pd.DataFrame(rows)
+
+    return loader
+
+
+def test_loader_seam_builds_cited_canonical_records_offline(tmp_path: Path) -> None:
+    """R1 / AM-4 gap 1: identity + `cited` provenance are witnessed offline.
+
+    Identity is the rdkit canonical SMILES, never the `Drug_ID`; the provenance
+    quote records the RAW smiles the source gave, not the canonical form -- so an
+    implementation that quoted its own canonical string would be caught here.
+    """
+    # "OCC" is a raw, non-canonical SMILES for ethanol; rdkit canonicalises it to
+    # "CCO", so a record keyed on the canonical identity differs from both the
+    # Drug_ID and the raw string.
+    rows = [
+        {"Drug_ID": "A1", "Drug": "OCC", "Y": -6.1},
+        {"Drug_ID": "A2", "Drug": "c1ccccc1C(=O)O", "Y": -5.2},
+    ]
+    retrieved = date(2026, 12, 18)
+    records = load_corpus(["Caco2_Wang"], tmp_path, retrieved=retrieved, loader=_loader_from(rows))
+
+    assert len(records) == 2
+    first = records[0]
+    # Identity is the canonical SMILES, not the Drug_ID and not the raw string.
+    assert first.compound_id == canonical_id("OCC") == "CCO"
+    assert first.source_id == "A1"
+    assert first.compound_id != first.source_id
+    # Provenance is cited, quotes the RAW smiles, and carries the retrieval date.
+    assert first.provenance.kind == "cited"
+    assert "OCC" in first.provenance.quote
+    assert "CCO" not in first.provenance.quote
+    assert first.provenance.retrieved == retrieved
+    assert all(r.provenance.kind == "cited" for r in records)
+
+
+def test_loader_seam_refuses_a_missing_column_offline(tmp_path: Path) -> None:
+    rows = [{"Drug_ID": "A1", "Drug": "CCO"}]  # no Y column
+    with pytest.raises(CorpusError, match="missing column"):
+        load_corpus(["Caco2_Wang"], tmp_path, loader=_loader_from(rows))
+
+
+def test_loader_seam_refuses_an_empty_frame_offline(tmp_path: Path) -> None:
+    import pandas as pd
+
+    def empty_loader(tdc_name: str, cache_dir: Path):
+        return pd.DataFrame(columns=["Drug_ID", "Drug", "Y"])
+
+    with pytest.raises(CorpusError, match="zero rows"):
+        load_corpus(["Caco2_Wang"], tmp_path, loader=empty_loader)
+
+
+def test_canonical_id_round_trips_and_refuses_unparseable() -> None:
+    """ingest.canonical_id raises rather than silently dropping an unparseable row."""
+    assert canonical_id("OCC") == "CCO"
+    # Idempotent: canonicalising a canonical string is a no-op.
+    benzoic = canonical_id("c1ccccc1C(=O)O")
+    assert canonical_id(benzoic) == benzoic
+    with pytest.raises(CorpusError, match="could not parse"):
+        canonical_id("not-a-molecule(((")
 
 
 # -------------------------------------------------- T3 ingest (real data)
