@@ -156,12 +156,27 @@ def scaffold_split(
     groups = group_by_scaffold(records)
     total = sum(len(ids) for ids in groups.values())
 
-    # Largest group first; the seed only shuffles ties, so the result is
-    # reproducible but not pathologically ordered by scaffold string.
+    # The seed genuinely RESAMPLES the split (A&D §6.2, AM-6). The harness
+    # derives scaffold_split(records, seed=<eval seed>) per eval seed, and the
+    # across-seed SD the §6.3 null bar is calibrated against is only meaningful
+    # if a different seed can hold out a different set of scaffolds. So the seed
+    # shuffles the group-assignment order outright, rather than (as before) only
+    # breaking ties among equal-sized groups -- which left the split all but
+    # fixed across seeds and collapsed the SD. Whole scaffold groups still move
+    # together (scaffold-disjoint, M7) and the split is still reproducible for a
+    # given seed, since the shuffle is driven by random.Random(seed).
+    #
+    # Groups are visited in the seed's shuffled order and each whole group is
+    # sent to the scarce fold furthest below its target (held-out and val fill
+    # first; the remainder is train). The deficit test adds a group only while
+    # that fold is still short, so a fold overshoots its target by at most one
+    # group -- negligible for a corpus of many small scaffolds, and the realised
+    # fractions stay close to the requested ones without a largest-first pass
+    # that would pin the split across seeds. A corpus dominated by too few
+    # scaffolds to leave a train fold still raises SplitError below.
     rng = random.Random(seed)
-    ordered = sorted(groups.items(), key=lambda kv: (-len(kv[1]), kv[0]))
+    ordered = sorted(groups.items(), key=lambda kv: kv[0])
     rng.shuffle(ordered)
-    ordered.sort(key=lambda kv: -len(kv[1]))
 
     want_held = held_out_frac * total
     want_val = val_frac * total
