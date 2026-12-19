@@ -42,7 +42,7 @@ project:
   # Monorepo app modules. Each becomes a workstream + a worktree (one worktree
   # agent per module) when you run `/aiadlc-init-monorepo`. Leave empty for a
   # single-app repo. Populated by init-monorepo; safe to edit by hand.
-  modules: ["perturb-seq-eval", "cellforge-agents", "lung-on-chipsim"]
+  modules: ["perturb-seq-eval", "cellforge-agents", "lung-on-chipsim", "chipsim-transport"]
 
 # ── Plugin source (autonomous feedback loop) ──────────────────────────────────
 # The plugin runs from a READ-ONLY install cache (${CLAUDE_PLUGIN_ROOT}), so an
@@ -68,7 +68,7 @@ paths:
 
 # ── Framework version tracking ──────────────────────────────────────────────
 framework:
-  version: "0.11.19"
+  version: "0.12.0"
 
 # ── Agent defaults ──────────────────────────────────────────────────────────
 agents:
@@ -106,6 +106,21 @@ quality:
   lint_command_lung-on-chipsim: "cd projects/lung-on-chipsim && uv run ruff check ."
   typecheck_command_lung-on-chipsim: ""   # deliberate: no mypy/pyright configured (grep 0)
   test_command_lung-on-chipsim: "cd projects/lung-on-chipsim && if [ -f .dvc/config.local ]; then uv run pytest -q; else echo 'SNAPSHOT-ABSENT no .dvc/config.local on this host: integration tests deselected (pyproject marker: requires the fetched snapshot on disk)'; uv run pytest -q -m 'not integration'; fi"   # CTO 2026-12-16 (HACA-414): a host with the machine-local DVC remote runs the full suite, as before. A host without it (the snapshot is CC BY-NC and never leaves the principal's machine) deselects only the `integration` marker, which pyproject.toml defines as needing that snapshot, and prints SNAPSHOT-ABSENT into the record. `network` tests still run. if/else, never `&& cmd || echo` (#565). Paperclip names the agent `worktree-agent`; the test role is the module's (.aiadlc-agent), AIR-4488.
+  # chipsim-transport per-module keys (CTO 2026-12-19, HACA-648/HACA-654): the module onboarding that
+  # every other module already carries. `uv run --all-extras` so the `obs` extra (weave/wandb) is present
+  # — obs/weave.py imports the backend at module import and fails loud from init_tracing(), and
+  # tests/test_obs.py imports weave directly (not importorskip), so a bare `uv run pytest` fails without
+  # the extra; the referee env is separate (referee_command_chipsim-transport) and installs no weave.
+  # pyproject addopts already deselects the `slow` real-pipeline test. No DVC/snapshot dependency.
+  # NOTE (AIR-4793 / AIR-4488): a generic worktree-agent run resolves role `worktree-agent` (Paperclip
+  # pins AIADLC_AGENT, which wins over the module marker in tools/agent-identity), so this key is NOT
+  # reached unless the gate runs with the role named explicitly (AIADLC_AGENT=chipsim-transport). The
+  # key is still the module's own suite, never a shared worktree-agent key (that anti-pattern runs
+  # sibling modules' suites, #565). The sealed referee stays the authoritative land gate.
+  format_command_chipsim-transport: "cd projects/chipsim-transport && uv run ruff format --check ."
+  lint_command_chipsim-transport: "cd projects/chipsim-transport && uv run ruff check ."
+  typecheck_command_chipsim-transport: ""   # deliberate: no [tool.ty] config pinned yet (ty surfaces by-design import/negative diagnostics); a bounded config is a separate hygiene pass
+  test_command_chipsim-transport: "cd projects/chipsim-transport && uv run --all-extras pytest -q -p no:cacheprovider tests"
   # Definition of Done (Scrum) — the explicit, shared statement of what "complete"
   # means, checked at /phase-complete by tools/dod-check. Recognised MECHANICAL
   # keys are verified automatically (qg-receipt, docs-ticket-linked, ticket-linked,
@@ -347,6 +362,17 @@ tests:
   # projects/perturb-seq-eval/tests/test_referee_command.py. A diff to this key is a change to the
   # referee (AIR-4491).
   referee_command_perturb-seq-eval: 'export GIT_NO_REPLACE_OBJECTS=1 && unset REFEREE_PYTHON && for v in $(env | sed -n -E "s/^((UV_|PYTHON|PYTEST_)[A-Za-z0-9_]*)=.*/\1/p"); do unset "$v"; done && export PYTHONSAFEPATH=1 && rd="$(mktemp -d "${TMPDIR:?}/referee-perturb-seq-eval.XXXXXXXX")" && trap ''rm -rf "$rd"'' EXIT && export UV_CACHE_DIR="$rd/cache" UV_PYTHON_INSTALL_DIR="$rd/python" && uv venv -q --no-config --no-project --managed-python --python 3.12 "$rd/venv" >/dev/null 2>&1 && uv pip install -q --no-config --python "$rd/venv/bin/python" pytest==9.0.3 pyyaml==6.0.3 requests==2.34.2 >/dev/null 2>&1 && REFEREE_PYTHON="$rd/venv/bin/python" && export REFEREE_PYTHON && git fetch -q origin refs/heads/test/perturb-seq-peer-review-sealed && git show FETCH_HEAD:tests/sealed/perturb-seq-peer-review/_referee/sealed_suite_results.sh | sh -s -- FETCH_HEAD'
+  # chipsim-transport (HACA-654, HACA-648): the sealed suite of workstream chipsim-transport-poc, at
+  # tests/sealed/chipsim-transport-poc/ on test/chipsim-transport-poc-sealed. Same line as
+  # perturb-seq-eval above, and the same open gaps: only the env's packages, the temp-dir name, the
+  # sealed branch and the suite path differ. Hermetic uv env (pytest, PyTDC 0.4.17, setuptools<81,
+  # rdkit<2024.3.1, numpy<2, pandas, scikit-learn; no weave or wandb, so the package must import with no
+  # tracing backend); the runner, the suite and the result plugin are fetched from the sealed branch and
+  # piped in, never read from the branch under test (HACA-498, HACA-525); a failed build or fetch emits no
+  # PLAN or RESULT line, which the referee refuses. Registered by the CTO, not by the implementer or the
+  # Test Author (tools/git-push keeps a test/*-sealed push inside the sealed dir). A diff to this key is
+  # a change to the referee (AIR-4491).
+  referee_command_chipsim-transport: 'export GIT_NO_REPLACE_OBJECTS=1 && unset REFEREE_PYTHON && for v in $(env | sed -n -E "s/^((UV_|PYTHON|PYTEST_)[A-Za-z0-9_]*)=.*/\1/p"); do unset "$v"; done && export PYTHONSAFEPATH=1 && rd="$(mktemp -d "${TMPDIR:?}/referee-chipsim-transport.XXXXXXXX")" && trap ''rm -rf "$rd"'' EXIT && export UV_CACHE_DIR="$rd/cache" UV_PYTHON_INSTALL_DIR="$rd/python" && uv venv -q --no-config --no-project --managed-python --python 3.12 "$rd/venv" >/dev/null 2>&1 && uv pip install -q --no-config --python "$rd/venv/bin/python" pytest==9.0.3 "setuptools<81" "numpy<2" "rdkit<2024.3.1" pandas scikit-learn PyTDC==0.4.17 >/dev/null 2>&1 && REFEREE_PYTHON="$rd/venv/bin/python" && export REFEREE_PYTHON && git fetch -q origin refs/heads/test/chipsim-transport-poc-sealed && git show FETCH_HEAD:tests/sealed/chipsim-transport-poc/_referee/sealed_suite_results.sh | sh -s -- FETCH_HEAD'
 
 # ── Review fan-out ──────────────────────────────────────────────────────────
 review:
