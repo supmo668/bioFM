@@ -128,3 +128,49 @@ def test_m7_split_is_computed_over_the_union_of_both_tasks() -> None:
     split.assert_scaffold_disjoint(records)
     folds = list(split.train) + list(split.val) + list(split.held_out)
     assert len(folds) == len(set(folds))
+
+
+# ── AM-6: the seed resamples the scaffold split (§6.2, ml-lens M7) ────────────
+#
+# The eval harness derives `scaffold_split(records, seed=<eval seed>)` for every eval seed
+# (A&D §2 EvalHarness, §6.2 as amended by AM-6), so the leakage-free split is *resampled* per
+# seed and the across-seed SD the §6.3 null bar is calibrated against carries split variance,
+# not just surrogate tie-break noise. These assert the properties that derivation depends on:
+# the split genuinely moves with its seed, every per-seed split is still scaffold-disjoint, and
+# the default fractions the harness uses leave no fold empty.
+
+
+def test_m7_scaffold_split_resamples_a_different_split_per_seed() -> None:
+    """Two distinct seeds must give different held-out id sets. A split that ignores its seed
+    (the pre-AM-6 fixed `split_seed=0` shared across every eval seed) collapses the across-seed
+    spread to surrogate tie-break noise -- the methodology defect AM-6 closes."""
+    records = assign_scaffolds(H.permeability_records())
+    held_out_sets = {
+        frozenset(scaffold_split(records, seed=s).held_out) for s in range(12)
+    }
+    assert len(held_out_sets) >= 2, "the held-out fold must move with the seed, not stay fixed"
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2, 3, 5, 8, 13, 21])
+def test_m7_every_per_seed_split_is_scaffold_disjoint(seed: int) -> None:
+    """M7 is asserted for *every* seed's split (A&D §2, AM-6), not only seed 0: resampling must
+    not trade leakage-freedom for variety. Each derived split stays scaffold-disjoint, covers
+    every compound exactly once, and keeps its folds id-disjoint."""
+    records = assign_scaffolds(H.permeability_records())
+    split = scaffold_split(records, seed=seed)
+    split.assert_scaffold_disjoint(records)
+    folds = list(split.train) + list(split.val) + list(split.held_out)
+    assert len(folds) == len(set(folds)) == len(records) > 0
+    assert set(folds) == {r.compound_id for r in records}
+
+
+def test_m7_scaffold_split_fills_every_fold_at_the_default_fractions() -> None:
+    """The harness derives the split at the §2 default fractions (held_out_frac=0.2,
+    val_frac=0.1), not the enlarged ones a caller might pass. Every fold must still be
+    non-empty for each eval seed, or a resampled split would score (or select on) nothing."""
+    records = assign_scaffolds(H.permeability_records())
+    for seed in range(5):
+        split = scaffold_split(records, seed=seed)
+        assert split.train, f"train empty at default fractions for seed {seed}"
+        assert split.val, f"val empty at default fractions for seed {seed}"
+        assert split.held_out, f"held_out empty at default fractions for seed {seed}"

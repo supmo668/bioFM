@@ -1,6 +1,6 @@
 """The eval harness: seeds, spread, the integrity refusal and the honest-unavailable path.
 
-Four plausible wrong implementations are targeted here:
+Five plausible wrong implementations are targeted here:
 
 1. a harness that averages five seeds and reports no spread (or reports a population SD, so
    the number nobody can reproduce looks tighter than it is — §2 pins ddof=1);
@@ -9,7 +9,13 @@ Four plausible wrong implementations are targeted here:
    a reported delta (§A3);
 4. a harness that *raises* when an arm is unavailable, which would make the molab outage
    (M-4) fail the whole pipeline instead of producing the honest, publishable state AM-1
-   decided on: score what is available, emit no delta for the pair, record the reason.
+   decided on: score what is available, emit no delta for the pair, record the reason;
+5. (AM-6) a harness that holds one scaffold split fixed across all five eval seeds and
+   reseeds only the surrogate, so the across-seed SD the §6.3 null bar is calibrated against
+   collapses to surrogate tie-break noise (~98× too tight) and a split artifact can cross the
+   2×SD bar. `score`/`score_arm` therefore take no `split` argument: the harness derives
+   `scaffold_split(records, seed=<eval seed>)` per seed, resampling the split (§6.2). The
+   split's seed-sensitivity and per-seed disjointness are asserted in `test_split.py`.
 
 Metric names: AM-4 (gap 2) pinned them. The first pass of this suite had to guess, and guessed
 `"auc"` where the registered name is `roc_auc` — a drift that would have scored a metric the
@@ -22,13 +28,13 @@ metrics, which AM-1's flat mapping could not hold.
 
 from __future__ import annotations
 
+import inspect
 import statistics
 
 import pytest
 
 import cs_helpers as H
 from chipsim_transport.corpus.scaffold import assign_scaffolds
-from chipsim_transport.corpus.split import LeakageError, Split, scaffold_split
 from chipsim_transport.eval.harness import (
     METRIC_DIRECTION,
     METRIC_RMSE,
@@ -58,9 +64,10 @@ BAR = H.bar()
 
 
 def fixture():
-    records = assign_scaffolds(H.permeability_records())
-    split = scaffold_split(records, held_out_frac=0.3, val_frac=0.2, seed=0)
-    return records, split
+    # AM-6: the harness takes no `split` argument -- it derives
+    # `scaffold_split(records, seed=<eval seed>)` for each eval seed itself, so a fixture
+    # that handed in one fixed split would be testing an interface the contract removed.
+    return assign_scaffolds(H.permeability_records())
 
 
 def ok_blocks(records, *, noise=0.05):
@@ -102,11 +109,11 @@ def test_m8_min_seeds_is_five() -> None:
 
 @pytest.mark.parametrize("seeds", [(), (0,), (0, 1, 2, 3)])
 def test_m8_score_arm_refuses_fewer_than_five_seeds(seeds) -> None:
-    records, split = fixture()
+    records = fixture()
     harness = EvalHarness(BAR)
     with pytest.raises(SeedError):
         harness.score_arm(
-            ok_blocks(records)[ARM_FALLBACK], records, split, seeds=seeds, metric=METRIC
+            ok_blocks(records)[ARM_FALLBACK], records, seeds=seeds, metric=METRIC
         )
 
 
@@ -114,15 +121,15 @@ def test_m8_score_arm_refuses_fewer_than_five_seeds(seeds) -> None:
 def test_m8_score_refuses_fewer_than_five_seeds(seeds) -> None:
     """"In `score_arm` and `score` alike": the floor is not something a caller can route
     around by using the other entry point."""
-    records, split = fixture()
+    records = fixture()
     with pytest.raises(SeedError):
-        EvalHarness(BAR).score(ok_blocks(records), records, split, seeds=seeds)
+        EvalHarness(BAR).score(ok_blocks(records), records, seeds=seeds)
 
 
 def test_m8_five_seeds_are_accepted_and_each_one_is_reported() -> None:
-    records, split = fixture()
+    records = fixture()
     score = EvalHarness(BAR).score_arm(
-        ok_blocks(records)[ARM_FALLBACK], records, split, seeds=SEEDS, metric=METRIC
+        ok_blocks(records)[ARM_FALLBACK], records, seeds=SEEDS, metric=METRIC
     )
     assert score.arm == ARM_FALLBACK
     assert score.metric == METRIC
@@ -133,39 +140,39 @@ def test_m8_five_seeds_are_accepted_and_each_one_is_reported() -> None:
 
 
 def test_a3_scoring_a_synthetic_block_is_refused() -> None:
-    records, split = fixture()
+    records = fixture()
     blocks = ok_blocks(records)
     blocks[ARM_LBM] = H.block_for(records, arm=ARM_LBM, synthetic=True)
     with pytest.raises(SyntheticDataError):
-        EvalHarness(BAR).score(blocks, records, split, seeds=SEEDS)
+        EvalHarness(BAR).score(blocks, records, seeds=SEEDS)
 
 
 def test_a3_score_arm_refuses_a_synthetic_block_too() -> None:
-    records, split = fixture()
+    records = fixture()
     block = H.block_for(records, arm=ARM_LBM, synthetic=True)
     with pytest.raises(SyntheticDataError):
-        EvalHarness(BAR).score_arm(block, records, split, seeds=SEEDS, metric=METRIC)
+        EvalHarness(BAR).score_arm(block, records, seeds=SEEDS, metric=METRIC)
 
 
 def test_a3_one_synthetic_block_poisons_the_whole_scoring_call() -> None:
     """Not "score the clean arm and drop the other": a run that scored half a fabricated
     pair would report a delta against nothing and call it a result."""
-    records, split = fixture()
+    records = fixture()
     blocks = ok_blocks(records)
     blocks[ARM_LBM] = H.block_for(records, arm=ARM_LBM, synthetic=True)
     with pytest.raises(SyntheticDataError):
-        EvalHarness(BAR).score(blocks, records, split, seeds=SEEDS)
+        EvalHarness(BAR).score(blocks, records, seeds=SEEDS)
 
 
 # ── The unavailable arm: complete and say what is missing ────────────────────
 
 
 def test_a3_an_unavailable_arm_completes_the_run_and_records_its_reason() -> None:
-    records, split = fixture()
+    records = fixture()
     blocks = ok_blocks(records)
     blocks[ARM_LBM] = FeatureBlock.unavailable(ARM_LBM, "molab terminated (HTTP 410)")
 
-    report = EvalHarness(BAR).score(blocks, records, split, seeds=SEEDS)
+    report = EvalHarness(BAR).score(blocks, records, seeds=SEEDS)
 
     assert ARM_FALLBACK in report.arms
     assert report.arms[ARM_FALLBACK][METRIC_RMSE].arm == ARM_FALLBACK
@@ -179,17 +186,17 @@ def test_a3_an_unavailable_arm_completes_the_run_and_records_its_reason() -> Non
 def test_a3_an_unavailable_arm_is_never_scored_as_zero() -> None:
     """The fabrication this forbids is quiet: an arm scored at 0.0 is a number, and a
     delta against it is a finding about nothing."""
-    records, split = fixture()
+    records = fixture()
     blocks = ok_blocks(records)
     blocks[ARM_LBM] = FeatureBlock.unavailable(ARM_LBM, "no runner")
-    report = EvalHarness(BAR).score(blocks, records, split, seeds=SEEDS)
+    report = EvalHarness(BAR).score(blocks, records, seeds=SEEDS)
     assert ARM_FALLBACK in report.arms
     assert ARM_LBM not in report.arms
 
 
 def test_r5_two_available_arms_produce_a_delta_with_a_verdict() -> None:
-    records, split = fixture()
-    report = EvalHarness(BAR).score(ok_blocks(records), records, split, seeds=SEEDS)
+    records = fixture()
+    report = EvalHarness(BAR).score(ok_blocks(records), records, seeds=SEEDS)
     assert set(report.arms) == {ARM_FALLBACK, ARM_LBM}
     assert dict(report.unavailable) == {}
     assert report.complete is True
@@ -204,8 +211,8 @@ def test_r5_two_available_arms_produce_a_delta_with_a_verdict() -> None:
 def test_r5_a_run_scores_both_permeability_metrics() -> None:
     """§6.1 asks for RMSE *and* Spearman on one run, which is why AM-4 nested `arms` by
     metric. A report that can hold only one score per arm quietly drops the second endpoint."""
-    records, split = fixture()
-    report = EvalHarness(BAR).score(ok_blocks(records), records, split, seeds=SEEDS)
+    records = fixture()
+    report = EvalHarness(BAR).score(ok_blocks(records), records, seeds=SEEDS)
     for arm in (ARM_FALLBACK, ARM_LBM):
         assert set(report.arms[arm]) == {METRIC_RMSE, METRIC_SPEARMAN}
         for metric, score in report.arms[arm].items():
@@ -217,9 +224,9 @@ def test_r5_a_run_scores_both_permeability_metrics() -> None:
 def test_r5_the_metrics_a_run_exercises_are_the_run_s_to_choose() -> None:
     """`metrics=` is an argument because which head a run scores is a property of the run.
     Asking for one metric must produce exactly that one, not the default pair."""
-    records, split = fixture()
+    records = fixture()
     report = EvalHarness(BAR).score(
-        ok_blocks(records), records, split, seeds=SEEDS, metrics=(METRIC_SPEARMAN,)
+        ok_blocks(records), records, seeds=SEEDS, metrics=(METRIC_SPEARMAN,)
     )
     assert set(report.arms[ARM_FALLBACK]) == {METRIC_SPEARMAN}
     assert {d.metric for d in report.deltas} == {METRIC_SPEARMAN}
@@ -228,38 +235,48 @@ def test_r5_the_metrics_a_run_exercises_are_the_run_s_to_choose() -> None:
 def test_r5_an_unknown_metric_name_is_refused() -> None:
     """A metric outside the registered vocabulary is not a spelling difference: the bar has
     no direction for it, so no verdict computed on it means anything."""
-    records, split = fixture()
+    records = fixture()
     with pytest.raises(ValueError):
         EvalHarness(BAR).score_arm(
-            ok_blocks(records)[ARM_FALLBACK], records, split, seeds=SEEDS, metric="auc"
+            ok_blocks(records)[ARM_FALLBACK], records, seeds=SEEDS, metric="auc"
         )
 
 
-# ── M7: leakage is re-checked at score time ──────────────────────────────────
+# ── AM-6: a seed resamples the split; the harness derives it, not the caller ──
 
 
-def test_m7_a_leaking_split_is_refused_at_score_time() -> None:
-    """A split can be correct and then be corrupted by a later join (§A5). The harness
-    re-asserts disjointness rather than trusting the split object it was handed."""
-    records, split = fixture()
-    ids = [r.compound_id for r in records]
-    scaffolds = {r.compound_id: r.scaffold for r in records}
-    # Put two compounds that share a scaffold on opposite sides.
-    pairs = [
-        (a, b)
-        for i, a in enumerate(ids)
-        for b in ids[i + 1 :]
-        if scaffolds[a] == scaffolds[b]
-    ]
-    assert pairs, "the fixture must contain a shared scaffold"
-    a, b = pairs[0]
-    rest = [i for i in ids if i not in (a, b)]
-    leaking = Split(train=(a, *rest[:2]), val=tuple(rest[2:4]), held_out=(b, *rest[4:]))
+def test_m7_score_and_score_arm_take_no_split_argument() -> None:
+    """§2 (AM-6): `score`/`score_arm` dropped the passed-in `split`. The harness derives
+    `scaffold_split(records, seed=<eval seed>)` per seed itself, so the across-seed SD the
+    §6.3 null bar is calibrated against measures split variance, not a single fixed split's
+    surrogate tie-break noise. The pre-AM-6 shape -- a fixed `split` shared across all seeds
+    -- is exactly what this forbids, so the absence of the parameter is the invariant.
 
-    with pytest.raises(LeakageError):
-        EvalHarness(BAR).score_arm(
-            H.block_for(records, arm=ARM_FALLBACK), records, leaking, seeds=SEEDS, metric=METRIC
-        )
+    `seeds` is keyword-only in the §2 contract (callers write `seeds=`), so its name is
+    contractual: it is the set the split is resampled over, and its presence is asserted too.
+    """
+    for method in (EvalHarness.score, EvalHarness.score_arm):
+        params = inspect.signature(method).parameters
+        assert "split" not in params, f"{method.__name__} must not take a fixed split (AM-6)"
+        assert "seeds" in params, f"{method.__name__} resamples the split over its seeds"
+
+
+def test_m8_an_eval_seed_resamples_the_scaffold_split() -> None:
+    """The across-seed spread is not the degenerate fixed-split value (§6.2, AM-6).
+
+    Each eval seed drives its own `scaffold_split(records, seed=<eval seed>)`, so the five
+    held-out folds differ and the five held-out scores differ. A harness that fixed one split
+    across every seed and reseeded only the surrogate would collapse the per-seed scores to
+    tie-break noise. The block carries real noise so held-out error genuinely depends on which
+    scaffolds land in the held-out fold; with a resampled split the per-seed values cannot all
+    be identical, and the sample spread is strictly positive.
+    """
+    records = fixture()
+    block = H.block_for(records, arm=ARM_FALLBACK, noise=0.5, seed=11)
+    score = EvalHarness(BAR).score_arm(block, records, seeds=SEEDS, metric=METRIC)
+    assert len(score.per_seed) == len(SEEDS)
+    assert len(set(score.per_seed)) > 1, "a fixed split across seeds collapses the spread"
+    assert score.spread > 0.0
 
 
 # ── The pre-registered null bar (R5, D-4) ────────────────────────────────────
@@ -339,10 +356,10 @@ def test_the_metric_vocabulary_is_the_three_registered_names() -> None:
 def test_a3_score_arm_refuses_an_unavailable_block() -> None:
     """AM-4 corrected the trigger: `score_arm`, not `delta()`. An unavailable block has no
     rows, so a score computed from it would be a number about nothing."""
-    records, split = fixture()
+    records = fixture()
     block = FeatureBlock.unavailable(ARM_LBM, "molab terminated (HTTP 410)")
     with pytest.raises(ArmUnavailableError):
-        EvalHarness(BAR).score_arm(block, records, split, seeds=SEEDS, metric=METRIC)
+        EvalHarness(BAR).score_arm(block, records, seeds=SEEDS, metric=METRIC)
 
 
 def test_r5_delta_refuses_two_scores_on_different_metrics() -> None:
@@ -379,18 +396,18 @@ def test_m8_a_repeated_seed_is_refused(seeds) -> None:
     """Five runs of the same seed are one run reported five times: the spread collapses to
     zero and the mean gains a precision it does not have. The count is not the point; the
     independence is."""
-    records, split = fixture()
+    records = fixture()
     with pytest.raises(SeedError):
         EvalHarness(BAR).score_arm(
-            ok_blocks(records)[ARM_FALLBACK], records, split, seeds=seeds, metric=METRIC
+            ok_blocks(records)[ARM_FALLBACK], records, seeds=seeds, metric=METRIC
         )
 
 
 @pytest.mark.parametrize("seeds", [(0, 1, 2, 3, 0), (7, 7, 7, 7, 7)])
 def test_m8_score_refuses_a_repeated_seed_too(seeds) -> None:
-    records, split = fixture()
+    records = fixture()
     with pytest.raises(SeedError):
-        EvalHarness(BAR).score(ok_blocks(records), records, split, seeds=seeds)
+        EvalHarness(BAR).score(ok_blocks(records), records, seeds=seeds)
 
 
 @pytest.mark.parametrize("per_seed", [(), (2.0,)])
@@ -415,14 +432,14 @@ def test_a3_a_non_finite_metric_is_a_non_result() -> None:
 
     import numpy as np
 
-    records, split = fixture()
+    records = fixture()
     block = H.block_for(records, arm=ARM_FALLBACK, n_features=3, noise=0.0, seed=3)
     flat = dataclasses.replace(
         block, matrix=np.zeros_like(np.asarray(block.matrix, dtype=float))
     )
     try:
         score = EvalHarness(BAR).score_arm(
-            flat, records, split, seeds=SEEDS, metric=METRIC_SPEARMAN
+            flat, records, seeds=SEEDS, metric=METRIC_SPEARMAN
         )
     except ArmUnavailableError:
         return
