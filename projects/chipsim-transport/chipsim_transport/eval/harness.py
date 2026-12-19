@@ -60,7 +60,13 @@ class SyntheticDataError(RuntimeError):
 
 
 class ArmUnavailableError(RuntimeError):
-    """A delta was asked for across an arm that never ran."""
+    """`score_arm` was asked for a non-result: an UNAVAILABLE block, or a metric
+    that came back non-finite for a seed (AM-4 gap 3).
+
+    Raised at `score_arm`, where the non-result arises -- never from `delta()`,
+    which carries no status and sees only `ArmScore`s that already ran. An
+    unavailable arm therefore never becomes an `ArmScore` to compare.
+    """
 
 
 METRIC_RMSE = "rmse"
