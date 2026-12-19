@@ -13,8 +13,10 @@ point of the module, and all four of them are structural rather than advisory:
   not only at split time. A split can be correct when made and corrupted later
   by a re-ingest or a stale cache, and the place that matters is the place the
   number is produced.
-* **`ArmUnavailableError`** — a delta across an arm that never ran is not a
-  small delta, it is no delta.
+* **`ArmUnavailableError`** — `score_arm` refuses a block whose status is
+  UNAVAILABLE, or a metric that came back non-finite for a seed (AM-4, gap 3).
+  An unavailable arm never becomes an `ArmScore`, so `delta()` never has to
+  detect one — a non-result is caught where it arises, not where it is compared.
 
 **What `score()` does when an arm is unavailable, and why.** It scores the arms
 that ran, emits no delta for the missing pair, and records the reason. It does
@@ -246,6 +248,11 @@ class EvalHarness:
         if lbm.metric != fallback.metric:
             raise ValueError(f"cannot compare {lbm.metric!r} with {fallback.metric!r}")
 
+        # delta() raises ONLY ValueError (A&D §2, AM-4 gap 3): an ArmScore
+        # carries no status, so delta() cannot know an arm was unavailable, and
+        # a score that exists was produced by score_arm, which already refused
+        # an unavailable block and enforced MIN_SEEDS. Re-checking here would
+        # claim a detection delta() cannot make.
         value = lbm.mean - fallback.mean
         # Pooled spread: both arms' seed variation contributes to the
         # uncertainty of their difference.

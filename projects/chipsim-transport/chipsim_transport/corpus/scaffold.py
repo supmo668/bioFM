@@ -30,11 +30,18 @@ class ScaffoldError(ValueError):
     """A molecule could not be parsed or scaffolded."""
 
 
+#: The scaffold of an acyclic molecule. A real class, not an error: an acyclic
+#: compound has an empty Murcko scaffold, and grouping every such compound
+#: together is the correct behaviour for a scaffold split. Named rather than
+#: inlined so a caller can test for it without matching a string literal.
+ACYCLIC = "<acyclic>"
+
+
 def scaffold_for_smiles(smiles: str) -> str:
     """Return the Bemis-Murcko scaffold SMILES for `smiles`.
 
     An acyclic molecule has an empty Murcko scaffold. That is a real class, not
-    an error, so it is returned as the sentinel `"<acyclic>"` -- grouping every
+    an error, so it is returned as the sentinel `ACYCLIC` -- grouping every
     acyclic compound together is correct for a scaffold split, whereas mapping
     them all to `""` would silently merge them with a parse failure.
     """
@@ -54,7 +61,7 @@ def scaffold_for_smiles(smiles: str) -> str:
         )
 
     core = MurckoScaffold.MurckoScaffoldSmiles(mol=mol)
-    return core if core else "<acyclic>"
+    return core if core else ACYCLIC
 
 
 def assign_scaffolds(records: Sequence[CompoundRecord]) -> list[CompoundRecord]:

@@ -81,21 +81,31 @@ class RunnerPolicy:
         findings = self.findings_for(leg)
 
         if not findings:
-            if self._molab is None:
-                raise PolicyError(
-                    f"leg {leg.value!r} selects molab (no insufficiency finding in "
-                    f"{self.ledger}), but no molab runner was configured"
-                )
-            return self._molab
-
-        if self._vertex_factory is None:
-            raise PolicyError(
-                f"leg {leg.value!r} has {len(findings)} insufficiency finding(s) and "
-                "would escalate to Vertex AI, but no vertex factory was configured"
-            )
+            # molab for every leg, always, unless the ledger says otherwise
+            # (A&D §A2). `molab=None` means "use the real one" -- the argument
+            # exists so a test can inject a double, not so the default path can
+            # be left unconfigured. Treating an absent injection as an error
+            # would make the default path the one that fails.
+            return self._molab if self._molab is not None else self._default_molab()
 
         # The most recent finding is the one that authorises the escalation; it
         # is passed through so the runner, the spend record and the ledger row
         # all name the same measurement.
         finding = max(findings, key=lambda f: f.measured_at)
-        return self._vertex_factory(finding, self.spend_guard)
+        factory = self._vertex_factory or self._default_vertex_factory()
+        return factory(finding, self.spend_guard)
+
+    @staticmethod
+    def _default_molab() -> Runner:
+        from chipsim_transport.runners.molab import MolabRunner
+
+        return MolabRunner()
+
+    @staticmethod
+    def _default_vertex_factory() -> VertexFactory:
+        # Imported here, not at module scope: constructing the policy must not
+        # require the Vertex client, and the escalation path should be reached
+        # only when a ledger row has actually authorised it.
+        from chipsim_transport.runners.vertex import VertexRunner
+
+        return VertexRunner

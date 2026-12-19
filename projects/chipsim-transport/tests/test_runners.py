@@ -34,7 +34,7 @@ from chipsim_transport.runners.insufficiency import (
     parse_findings,
 )
 from chipsim_transport.runners.molab import MolabRunner
-from chipsim_transport.runners.policy import PolicyError, RunnerPolicy
+from chipsim_transport.runners.policy import RunnerPolicy
 from chipsim_transport.runners.spend import SpendGuard, SpendRefused
 from chipsim_transport.runners.vertex import VertexRunner
 
@@ -223,12 +223,25 @@ def test_select_does_not_probe_and_fall_back(ledger: Path, guard: SpendGuard) ->
     assert escalated == []
 
 
-def test_policy_without_molab_is_an_error_not_a_silent_escalation(
-    ledger: Path, guard: SpendGuard
-) -> None:
-    policy = RunnerPolicy(ledger, guard, molab=None, vertex_factory=lambda f, g: FakeRunner())
-    with pytest.raises(PolicyError, match="no molab runner was configured"):
-        policy.select(GpuLeg.CORPUS_PASS)
+def test_policy_with_nothing_injected_still_picks_molab(ledger: Path, guard: SpendGuard) -> None:
+    """molab is the default for every leg, always (A&D §A2).
+
+    `molab=None` means "use the real one" -- the argument exists so a test can
+    inject a double. An earlier version of this test asserted that an absent
+    injection was an error, which had the default path be the one that fails;
+    the sealed suite reads §A2 correctly and this test was wrong.
+    """
+    escalated = []
+
+    policy = RunnerPolicy(
+        ledger,
+        guard,
+        vertex_factory=lambda f, g: escalated.append(f) or FakeRunner(name="vertex"),
+    )
+    chosen = policy.select(GpuLeg.CORPUS_PASS)
+
+    assert chosen.name == "molab"
+    assert escalated == [], "no ledger finding, so nothing may escalate"
 
 
 # --------------------------------------------------------------- T15 spend
@@ -377,9 +390,31 @@ def test_fetch_failure_raises_rather_than_falling_back() -> None:
         load_panel(CONFIGS / "panel.yaml", fetch=boom)
 
 
-def test_non_fasta_response_is_refused() -> None:
-    with pytest.raises(PanelError, match="not FASTA"):
+def test_unusable_resolver_response_is_refused() -> None:
+    """Garbage in place of a sequence is an error, never a silent member."""
+    with pytest.raises(PanelError, match="no usable sequence"):
         load_panel(CONFIGS / "panel.yaml", fetch=lambda a: "<html>error</html>")
+
+
+def test_resolver_may_return_a_bare_sequence_or_fasta() -> None:
+    """`fetch` returns the sequence (A&D §2); FASTA is UniProt's transport.
+
+    Requiring an injected resolver to speak FASTA would make the seam harder
+    to substitute than the thing it abstracts.
+    """
+    bare = load_panel(CONFIGS / "panel.yaml", fetch=lambda a: "MELEEACDEFGHIK")
+    fasta = load_panel(CONFIGS / "panel.yaml", fetch=lambda a: ">sp|X|Y\nMELEEACDEFG\nHIK\n")
+    assert bare.members[0].sequence == "MELEEACDEFGHIK"
+    assert fasta.members[0].sequence == "MELEEACDEFGHIK"
+    assert bare.members[0].checksum == fasta.members[0].checksum
+
+
+def test_non_fasta_uniprot_response_is_refused() -> None:
+    """The transport itself is strict: a non-FASTA reply from UniProt is an error."""
+    from chipsim_transport.features.panel import _parse_fasta
+
+    with pytest.raises(PanelError, match="not FASTA"):
+        _parse_fasta("<html>error</html>", accession="P08183")
 
 
 def test_empty_panel_is_refused() -> None:

@@ -37,11 +37,19 @@ from chipsim_transport.provenance import Provenance, cited
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
+from chipsim_transport.corpus.ingest import CorpusError
+
 UNIPROT_FASTA = "https://rest.uniprot.org/uniprotkb/{accession}.fasta"
 
 
-class PanelError(RuntimeError):
-    """The panel could not be resolved."""
+class PanelError(CorpusError):
+    """The panel could not be resolved.
+
+    A `CorpusError`: the interface contract (A&D §2) specifies that
+    `load_panel` raises `CorpusError` on a fetch failure, and resolving the
+    panel is corpus construction -- it is how the LBM arm's inputs come into
+    existence. The narrower name survives for callers that want to be precise.
+    """
 
 
 @dataclass(frozen=True)
@@ -132,7 +140,7 @@ def _resolve(
         raise PanelError(f"panel entry in {config} needs 'gene' and 'uniprot': {entry!r}") from exc
 
     try:
-        fasta = fetch(accession)
+        fetched = fetch(accession)
     except Exception as exc:
         raise PanelError(
             f"could not fetch the sequence for {gene} ({accession}): {exc}. "
@@ -141,7 +149,12 @@ def _resolve(
             "wrong one would silently produce wrong affinities instead of an error"
         ) from exc
 
-    sequence = _parse_fasta(fasta, accession=accession)
+    # `fetch` returns the SEQUENCE (A&D §2: `load_panel(config, *, fetch=None)`).
+    # FASTA is a detail of the UniProt transport, so it is parsed in
+    # `_fetch_uniprot`, not here -- requiring an injected resolver to speak
+    # FASTA would make the seam harder to substitute than the thing it
+    # abstracts. A FASTA payload is still accepted, so either shape works.
+    sequence = _as_sequence(fetched, accession=accession)
 
     return PanelMember(
         gene=gene,
@@ -155,14 +168,31 @@ def _resolve(
     )
 
 
+def _as_sequence(text: str, *, accession: str) -> str:
+    """Normalise a resolver's return value into a protein sequence.
+
+    Accepts either a bare sequence or a FASTA record, so the `fetch` seam can
+    be substituted with the simplest possible function.
+    """
+    lines = [line.strip() for line in str(text).splitlines() if line.strip()]
+    if lines and lines[0].startswith(">"):
+        lines = lines[1:]
+    sequence = "".join(lines)
+    if not sequence or not sequence.isalpha():
+        raise PanelError(
+            f"the resolver for {accession} returned no usable sequence. A panel "
+            "member with no sequence cannot be folded against, and there is no "
+            "bundled fallback"
+        )
+    return sequence.upper()
+
+
 def _parse_fasta(text: str, *, accession: str) -> str:
+    """Strict FASTA parse, for the UniProt transport itself."""
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     if not lines or not lines[0].startswith(">"):
         raise PanelError(f"UniProt response for {accession} is not FASTA")
-    sequence = "".join(lines[1:])
-    if not sequence or not sequence.isalpha():
-        raise PanelError(f"UniProt response for {accession} carries no usable sequence")
-    return sequence.upper()
+    return _as_sequence("\n".join(lines[1:]), accession=accession)
 
 
 def _fetch_uniprot(accession: str) -> str:
@@ -170,4 +200,6 @@ def _fetch_uniprot(accession: str) -> str:
 
     response = requests.get(UNIPROT_FASTA.format(accession=accession), timeout=30)
     response.raise_for_status()
-    return response.text
+    # Parsed strictly here: a UniProt reply that is not FASTA is an error,
+    # not something to coax a sequence out of.
+    return _parse_fasta(response.text, accession=accession)
