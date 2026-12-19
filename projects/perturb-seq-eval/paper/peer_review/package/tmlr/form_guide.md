@@ -14,16 +14,20 @@ TMLR runs on OpenReview's open-source journal code. Its submission form is defin
 item in `evidence/tmlr/index.yaml`). **The live form is still not read:** TMLR is closed to submissions until
 2027-01-04, and the form's pages need a logged-in reader (see "What was tried on 2026-12-18" below).
 
-Source column: the field's key and its limits as `invitation.py` sets them; "Who reads it" is the field's `readers`.
+Source column: the field's key and its limits as `invitation.py` sets them. "Who reads it" is the field's own
+`readers` where it sets them, else the submission's: the journal, the action editors and the authors
+(`submission_readers`). After that, TMLR's editorial policies say that once the action editor assigns the reviewers
+"the paper will become public" (capture `evidence/tmlr/peer_review-2026-12-17.html`); the fields with their own
+`readers` stay with them.
 The value to enter is the one the author's kit gives (CONA-146 document `tmlr-submission`, revised 2026-12-19).
 
 | Field | Source (`invitation.py`) | Required | Value to enter | Who reads it |
 |---|---|---|---|---|
-| Title (250 characters at most) | `title`, `maxLength: 250`; TeX formulas allowed | yes | "Does Multi-Agent Confidence Predict Task Difficulty, or Only React to It? A Pre-registered Test on Perturb-seq" (110 characters) | everyone |
-| Abstract (5,000 characters at most) | `abstract`, `maxLength: 5000`, a text area; TeX formulas allowed | yes | `abstract.txt` in this folder (2,929 characters) | everyone |
+| Title (250 characters at most) | `title`, `maxLength: 250`; TeX formulas allowed | yes | "Does Multi-Agent Confidence Predict Task Difficulty, or Only React to It? A Pre-registered Test on Perturb-seq" (110 characters) | at submission, the journal, action editors and authors; public once reviewers are assigned |
+| Abstract (5,000 characters at most) | `abstract`, `maxLength: 5000`, a text area; TeX formulas allowed | yes | `abstract.txt` in this folder (2,929 characters) | at submission, the journal, action editors and authors; public once reviewers are assigned |
 | Authors | `authorids`, a profile search ("All authors must have an OpenReview profile"); `authors`, the names, filled from it and hidden | yes | the author's own OpenReview profile only; one author | hidden from reviewers during review (the kit); the code narrows its readers when the journal sets `get_author_submission_readers` |
-| PDF (50 MB at most) | `pdf`, a `.pdf` file, `maxSize: 50` | yes | `manuscript.pdf` in this folder | everyone |
-| Submission Type (the submission length) | `submission_length`, a radio labelled "Submission Type"; present only when the journal sets submission lengths (`get_submission_length`) | yes, when shown | the long option: the main content is more than 12 pages (22 in TMLR's count) | everyone |
+| PDF (50 MB at most) | `pdf`, a `.pdf` file, `maxSize: 50` | yes | `manuscript.pdf` in this folder | at submission, the journal, action editors and authors; public once reviewers are assigned |
+| Submission Type (the submission length) | `submission_length`, a radio labelled "Submission Type"; present only when the journal sets submission lengths (`get_submission_length`) | yes, when shown | the long option: the main content is more than 12 pages (22 in TMLR's count) | at submission, the journal, action editors and authors; public once reviewers are assigned |
 | Supplementary Material (ZIP or PDF, 100 MB at most) | `supplementary_material`, `.zip` or `.pdf`, `maxSize: 100`, `optional` | no | `supplementary.zip` (9.1 MB), see the table below | the journal, action editors, reviewers and authors; the field's description says it is visible to reviewers and the public throughout and after the review period |
 | Previous TMLR Submission URL | `previous_TMLR_submission_url`, an `https://openreview.net/forum?id=` link, `optional` | no | leave empty (no earlier TMLR submission) | n/a |
 | Changes Since Last Submission | `changes_since_last_submission`, 5,000 characters, `optional` | no | leave empty | n/a |
