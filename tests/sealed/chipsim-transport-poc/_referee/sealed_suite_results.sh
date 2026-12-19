@@ -5,8 +5,17 @@
 #
 # Prints the referee dialect (reference/REFERENCE-SEALED-TDD.md) on stdout and nothing else:
 #
-#   PLAN <n>                                   once, the number of collected tests
+#   PLAN <n>                                   once, the suite's FIXED expected size (below)
 #   RESULT pass|fail|skip <category>           one per test, <category> = <deliverable>/<requirement>
+#   RESULT fail collection/<area>              one per test module that failed to import
+#
+# HACA-655: pytest runs with --continue-on-collection-errors, so a module that cannot import no
+# longer stops the run before any test executes; every collected test still reports. The failed
+# module reports `RESULT fail collection/<area>` (test_report.py -> collection/report), and PLAN is
+# the fixed count in <commit>:_referee/expected_count, not the number that happened to collect: a
+# run missing a module has fewer results than its plan, so it is unaccounted and never green. A
+# clean collection whose size differs from expected_count reports `RESULT fail
+# collection/plan-mismatch`. The Test Author bumps expected_count with every suite change.
 #
 # Modelled on tests/sealed/perturb-seq-peer-review/_referee/sealed_suite_results.sh (HACA-498,
 # HACA-525, CONA-170). The branch under test must not be able to report its own sealed result, so
@@ -69,6 +78,9 @@ regular_blob() {
   esac
 }
 regular_blob "$referee_rel/referee_plugin.py" || setup_fail
+regular_blob "$referee_rel/expected_count" || setup_fail
+expected="$(git -C "$top" cat-file blob "$rev:$referee_rel/expected_count" | tr -d ' \t\r\n')" || setup_fail
+case "$expected" in ''|0*|*[!0-9]*) setup_fail ;; esac
 
 # `<blob sha>\t<path>` listings, sorted, of a tree at <commit> and of a directory on disk (raw bytes,
 # no .gitattributes filters). Only regular files count.
@@ -111,7 +123,7 @@ fi
 
 py="${REFEREE_PYTHON:-$module/.venv/bin/python}"
 [ -x "$py" ] || setup_fail
-env -u PYTEST_ADDOPTS -u PYTEST_PLUGINS -u PYTHONPATH -u REFEREE_RESULTS_FILE \
+env -u PYTEST_ADDOPTS -u PYTEST_PLUGINS -u PYTHONPATH -u REFEREE_RESULTS_FILE -u REFEREE_EXPECTED_COUNT \
   "$py" -I -c 'import pytest, numpy' >/dev/null 2>&1 </dev/null || setup_fail
 
 stage="$(mktemp -d "$top/.referee.XXXXXXXX")" || setup_fail
@@ -144,10 +156,11 @@ env -u PYTEST_ADDOPTS -u PYTEST_PLUGINS \
   CHIPSIM_TRACING=off \
   CHIPSIM_CHECKPOINTS=on \
   REFEREE_RESULTS_FILE="$results" \
+  REFEREE_EXPECTED_COUNT="$expected" \
   PYTHONPATH="$stage/_plugin:$pkg_root" \
   "$py" -m pytest "$stage/sealed" \
   -c "$stage/pytest.ini" --rootdir "$stage" --confcutdir "$stage" \
-  -p "$plugin" -p no:cacheprovider -q --no-header >/dev/null 2>&1 </dev/null
+  -p "$plugin" -p no:cacheprovider --continue-on-collection-errors -q --no-header >/dev/null 2>&1 </dev/null
 rc=$?
 [ "$rc" -le 2 ] || setup_fail
 
