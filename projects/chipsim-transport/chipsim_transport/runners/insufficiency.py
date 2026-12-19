@@ -112,7 +112,11 @@ def parse_findings(ledger: Path) -> list[InsufficiencyFinding]:
                 f"close with one: {line!r}"
             )
 
-        cells = [c.strip() for c in match.group("cells").split("|")]
+        # Split on unescaped pipes only. `to_row` escapes a pipe inside evidence
+        # as '\|', so splitting on a raw '|' would count those as cell
+        # separators and reject a row this module's own writer produced. The
+        # escape is undone per-cell in `_parse_row`.
+        cells = [c.strip() for c in re.split(r"(?<!\\)\|", match.group("cells"))]
         if len(cells) != 4:
             # Header and separator rows have the right shape; skip those two
             # specifically, and complain about anything else.
