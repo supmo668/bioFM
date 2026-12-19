@@ -747,26 +747,38 @@ class EvalHarness:
     MIN_SEEDS: int = 5
     def __init__(self, null_bar: NullBar) -> None: ...
 
-    def score_arm(self, block: FeatureBlock, records, split: Split, *,
+    def score_arm(self, block: FeatureBlock, records, *,
                   seeds: Sequence[int], metric: str) -> ArmScore: ...
     def delta(self, lbm: ArmScore, fallback: ArmScore) -> Delta: ...
     # Raises ValueError if the two scores are on different metrics. It does NOT
     # raise ArmUnavailableError: an ArmScore carries no status, so delta()
     # cannot know an arm was unavailable, and a score that exists was produced
     # by score_arm, which already refused an unavailable block (AM-4, gap 3).
-    def score(self, blocks: Mapping[str, FeatureBlock], records, split: Split, *,
+    def score(self, blocks: Mapping[str, FeatureBlock], records, *,
               seeds: Sequence[int],
               metrics: Sequence[str] = (METRIC_RMSE, METRIC_SPEARMAN)) -> EvalReport: ...
     # Scores every AVAILABLE arm on every metric in `metrics`, and emits a Delta
     # only for a metric both arms scored. `metrics` is an argument because which
     # heads a run exercises is a property of the run (permeability by default;
     # METRIC_ROC_AUC when the efflux head is being scored), not of the harness.
+    #
+    # AM-6 -- THE SPLIT IS SEED-DRIVEN, NOT PASSED IN. `score`/`score_arm` take no
+    # `split` argument: for each eval seed they derive the split from that seed,
+    # `scaffold_split(records, seed=<eval seed>)`, so the scaffold split (§5, M7)
+    # is RESAMPLED per seed and the across-seed SD (ArmScore.spread) measures split
+    # variance together with surrogate variance -- the sampling distribution the
+    # §6.3 null bar is calibrated against (§6.2). A single fixed split shared
+    # across seeds (the pre-AM-6 shape) collapses that SD to model tie-break noise
+    # (~98x too tight). The Boltz-2 cache key stays the compound, never the fold
+    # (§A5), so resampling the split does not corrupt the cache; M7 disjointness is
+    # asserted for every per-seed split (see LeakageError below).
 
     # Refusals, all of them from `eval.harness`:
     #   SeedError           len(seeds) < MIN_SEEDS, or a repeated seed, in
     #                       score_arm and score alike
     #   SyntheticDataError  any block.synthetic -- a test fixture may never be scored
-    #   LeakageError        split.assert_scaffold_disjoint fails at SCORE time
+    #   LeakageError        the per-seed split's assert_scaffold_disjoint fails at
+    #                       SCORE time -- asserted for every seed's split (AM-6)
     #   ArmUnavailableError score_arm() given a block whose status is UNAVAILABLE,
     #                       or a metric that came back non-finite for a seed -- a
     #                       NaN is a non-result, never a reported score (AM-4, gap 3)
@@ -990,8 +1002,15 @@ in `configs/nullbar.yaml` are the pinned constants `METRIC_RMSE = "rmse"`,
 `METRIC_SPEARMAN = "spearman"` and `METRIC_ROC_AUC = "roc_auc"` (§2, AM-4 gap 2) — one vocabulary,
 so a metric key in the pre-registered bar and a metric asked of the harness cannot drift apart.
 
-#### §6.2 Seeds
+#### §6.2 Seeds (amended by AM-6)
 ≥5 seeds, mean and SD reported; `MIN_SEEDS=5` is enforced in the type, not the docs (M8).
+**A seed varies the whole learning pipeline, not only the surrogate RNG.** Each eval seed drives the
+scaffold split: `EvalHarness` computes `scaffold_split(records, seed=<eval seed>)` per seed, so the
+leakage-free scaffold split (M7, still asserted disjoint per seed) is **resampled** for every seed.
+The reported across-seed SD therefore measures split variance together with surrogate variance — it
+is the sampling distribution the pre-registered null bar (§6.3) is calibrated against. Holding the
+split fixed across seeds (reseeding only the surrogate) is a methodology defect: the SD collapses to
+model tie-break noise (~98× too tight) and the §6.3 2×SD bar becomes far too easy to cross.
 
 #### §6.3 The pre-registered null bar (D-4)
 
@@ -1004,6 +1023,10 @@ chosen after seeing the delta:
 
 The harness reads the bar from the hash-stamped file and refuses to score if the file changed after
 stamping. "We will pre-register it" is a promise; a hash check is a mechanism.
+
+**AM-6.** The "pooled across-seed SD" is the SD across the ≥5 seeds, each of which resampled the
+scaffold split per §6.2. A fixed-split SD must never be substituted; the harness derives the split
+from the seed it is scoring.
 
 ### §7 · Runners and spend (R2, R9)
 
@@ -1219,3 +1242,38 @@ list, and callers index features by id rather than by position.
 **Why the sanity case missed it:** with five compounds the two sets happened not to overlap. This
 is the second defect (after AM-2) that only a run over real data at real size exposed, which is
 the argument for the notebook being a first-class surface rather than a final flourish.
+
+### AM-6 · A seed resamples the scaffold split, not only the surrogate RNG (2026-12-19)
+
+> Ordered by the CTO on HACA-648 (comment b6e302e9, 2026-12-19) after the reviewer-ml [HIGH] in the
+> pr-prep quality gate. §6.2 said only "≥5 seeds, mean and SD reported" and never said a seed
+> **resamples the split**, while §6.3's null bar is calibrated on "2× the pooled across-seed SD." A
+> fixed `split_seed` shared across seeds collapses that SD to surrogate tie-break noise (~98× too
+> tight), so a split artifact could be stamped VERDICT_POSITIVE. §6.2 was **silent**, so this is a
+> spec gap (the HACA-662 shape), not a test defect — and a defect fix, not new scope (approvals row
+> 211). Latent in the shipped POC (the LBM arm is UNAVAILABLE, so no delta is reported), but a real
+> R5/ml-lens methodology defect that must not reach a run where the arm is available.
+
+**Found by:** reviewer-ml in the pr-prep quality gate on `ce8dbc5b` — the 5 eval seeds reseeded only
+the surrogate RNG while the scaffold split used a fixed `split_seed=0` shared across every seed, so
+the across-seed SD the §6.3 null bar is calibrated against captured GBT tie-break noise only.
+
+**What changed.** §6.2 now states that an eval seed drives the scaffold split
+(`scaffold_split(records, seed=<eval seed>)` per seed); §6.3 defines the "pooled across-seed SD" as
+the SD across those per-seed-resampled runs and forbids substituting a fixed-split SD; and the §2
+`EvalHarness` contract drops the passed-in `split` argument from `score`/`score_arm` — the harness
+derives the split from each seed internally, asserts M7 disjointness for every per-seed split, and
+keeps the Boltz-2 cache keyed on the compound (never the fold, §A5) so resampling does not corrupt
+the cache.
+
+**One residual, flagged not guessed.** `render_report` still takes a single `split: Split` for its
+Method-section fold-size display. With per-seed resampling there is no one canonical split, so the
+caller (the pipeline) passes the representative `scaffold_split(records, seed=seeds[0])`. This is an
+implementation choice, not a contract change, and `render_report`'s signature is unchanged; if the
+CTO wants the report to show per-seed fold sizes instead, that is a follow-up amendment.
+
+**Build work this creates (HACA-648):** after the Test Author lands the sealed-suite extension that
+asserts the split is seed-driven (two distinct eval seeds → different held-out id sets; per-seed M7
+disjointness; the across-seed spread is not the degenerate fixed-split value), `EvalHarness.score`/
+`score_arm` must derive `scaffold_split(seed=<eval seed>)` per seed rather than take a fixed
+`split_seed=0`. The implementer does not touch the harness until that sealed invariant lands.
