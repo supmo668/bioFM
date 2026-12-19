@@ -1,0 +1,8 @@
+WARMUP start
+warmup rc 0 wall 65.18 peak_mib 3035
+ABCB1|C0|MSAGEN rc=0 wall=230.0s peak=30463MiB over_base=30460MiB
+ABCB1|C1|MSACACHE rc=0 wall=231.79s peak=30363MiB over_base=30360MiB
+ABCB1|C2|MSACACHE rc=0 wall=232.7s peak=30479MiB over_base=30476MiB
+ABCB1|C3|MSACACHE rc=0 wall=221.78s peak=30131MiB over_base=30128MiB
+ABCB1|C4|MSACACHE rc=0 wall=231.14s peak=30573MiB over_base=30570MiB
+ALL_DONE

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 458.36399999999986 492.534" width="458.36399999999986" height="492.534" style="background:#FFFFFF">
+<style>
+text { font-family: Inter, Helvetica, Arial, Liberation Sans, DejaVu Sans, Noto Sans, sans-serif; }
+</style>
+<defs>
+  <marker id="arrowhead" markerWidth="8" markerHeight="5" refX="7" refY="2.5" orient="auto">
+    <polygon points="0 0, 8 2.5, 0 5" fill="#3F3F46" stroke="#3F3F46" stroke-width="0.75" stroke-linejoin="round" />
+  </marker>
+  <marker id="arrowhead-start" markerWidth="8" markerHeight="5" refX="1" refY="2.5" orient="auto-start-reverse">
+    <polygon points="8 0, 0 2.5, 8 5" fill="#3F3F46" stroke="#3F3F46" stroke-width="0.75" stroke-linejoin="round" />
+  </marker>
+</defs>
+<polyline class="edge" data-from="before" data-to="paper" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="229.18199999999993,76.9 229.18199999999993,124.9" fill="none" stroke="#71717A" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="paper" data-to="draft" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="229.18199999999993,161.8 229.18199999999993,209.8" fill="none" stroke="#71717A" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="draft" data-to="call" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="229.18199999999993,246.70000000000002 229.18199999999993,294.70000000000005" fill="none" stroke="#71717A" stroke-width="1" marker-end="url(#arrowhead)" />
+<g class="node" data-id="before" data-label="Before: tracked verdicts and a decision log, no manuscript" data-shape="rectangle">
+  <rect x="40" y="40" width="378.36399999999986" height="36.900000000000006" rx="0" ry="0" fill="#f1f5f9" stroke="#94a3b8" stroke-width="0.75" />
+  <text x="229.18199999999993" y="58.45" text-anchor="middle" font-size="13" font-weight="500" fill="#334155" dy="4.55">Before: tracked verdicts and a decision log, no manuscript</text>
+</g>
+<g class="node" data-id="paper" data-label="After: 6-page PDF built in CI from tracked files" data-shape="rectangle">
+  <rect x="79.64349999999999" y="124.9" width="299.0769999999999" height="36.900000000000006" rx="0" ry="0" fill="#dcfce7" stroke="#16a34a" stroke-width="0.75" />
+  <text x="229.18199999999993" y="143.35000000000002" text-anchor="middle" font-size="13" font-weight="500" fill="#14532d" dy="4.55">After: 6-page PDF built in CI from tracked files</text>
+</g>
+<g class="node" data-id="draft" data-label="After: Zenodo draft, DOI reserved, unpublished" data-shape="rectangle">
+  <rect x="72.97449999999995" y="209.8" width="312.41499999999996" height="36.900000000000006" rx="0" ry="0" fill="#dcfce7" stroke="#16a34a" stroke-width="0.75" />
+  <text x="229.18199999999993" y="228.25" text-anchor="middle" font-size="13" font-weight="500" fill="#14532d" dy="4.55">After: Zenodo draft, DOI reserved, unpublished</text>
+</g>
+<g class="node" data-id="call" data-label="accept or reject" data-shape="diamond">
+  <polygon points="229.18199999999993,294.70000000000005 308.09899999999993,373.6170000000001 229.18199999999993,452.5340000000001 150.26499999999993,373.6170000000001" fill="#e0f2fe" stroke="#0284c7" stroke-width="0.75" />
+  <text x="229.18199999999993" y="373.6170000000001" text-anchor="middle" font-size="13" font-weight="500" fill="#0c4a6e" dy="4.55">accept or reject</text>
+</g>
+</svg>

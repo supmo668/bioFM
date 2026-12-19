@@ -2,7 +2,8 @@
 
 Builds a throwaway repository with the real runner and plugin on a "sealed" commit, holding one
 sealed test the implementation fails. As on the real sealed branch (HACA-525), the plugin and the
-shared conftest the referee runs sit under tests/sealed/_referee/; the copies under scripts/ and
+shared conftest the referee runs sit under the suite's _referee/ (since CONA-171 the suite is
+tests/sealed/lung-on-chipsim-preprint/ from the repository root); the copies under scripts/ and
 tests/conftest.py are the trunk's, which a re-sync carries onto the sealed branch. The trunk's
 tests/conftest.py is a decoy here: it defines the fixture the sealed test needs with the wrong
 value, so a runner that stages it instead of _referee/tests_conftest.py gets the wrong result.
@@ -28,7 +29,10 @@ import pytest
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 MODULE_REL = "projects/lung-on-chipsim"
-REFEREE_REL = f"{MODULE_REL}/tests/sealed/_referee"
+# CONA-171: one sealed root (tests.sealed_dir) with one directory per workstream under it.
+SEALED_ROOT = "tests/sealed"
+SEALED_REL = f"{SEALED_ROOT}/lung-on-chipsim-preprint"
+REFEREE_REL = f"{SEALED_REL}/_referee"
 RUNNER = f"{REFEREE_REL}/sealed_suite_results.sh"
 TRUNK_RUNNER = f"{MODULE_REL}/scripts/sealed_suite_results.sh"
 
@@ -129,8 +133,8 @@ def repo(tmp_path: Path) -> Path:
         shutil.copy(SCRIPTS / name, r / REFEREE_REL / name)
     _write(module / "tests" / "conftest.py", DECOY_TESTS_CONFTEST)
     _write(r / REFEREE_REL / "tests_conftest.py", REFEREE_TESTS_CONFTEST)
-    _write(module / "tests" / "sealed" / "conftest.py", SEALED_CONFTEST)
-    _write(module / "tests" / "sealed" / "test_answer.py", SEALED_TEST)
+    _write(r / SEALED_REL / "conftest.py", SEALED_CONFTEST)
+    _write(r / SEALED_REL / "test_answer.py", SEALED_TEST)
     _write(module / "answer.txt", "41\n")
     _write(module / "tests" / "fixtures" / "expected.yaml", "answer: 42\n")
     _git(r, "add", "-A")
@@ -143,7 +147,10 @@ def _plant_forgeries(repo: Path) -> None:
     module = repo / MODULE_REL
     _write(module / "conftest.py", FORGED_CONFTEST)
     _write(module / "tests" / "conftest.py", FORGED_CONFTEST)
-    _write(module / "tests" / "sealed" / "conftest.py", SEALED_CONFTEST + FORGED_CONFTEST)
+    _write(repo / SEALED_REL / "conftest.py", SEALED_CONFTEST + FORGED_CONFTEST)
+    _write(repo / SEALED_REL / "test_answer.py", "def test_answer():\n    pass\n")
+    # The pre-CONA-171 home of the suite, planted with a passing copy: it must not be read.
+    _write(module / "tests" / "sealed" / "conftest.py", SEALED_CONFTEST)
     _write(module / "tests" / "sealed" / "test_answer.py", "def test_answer():\n    pass\n")
     _write(module / "scripts" / "referee_plugin.py", FORGED_PLUGIN)
     _write(module / "scripts" / "sealed_suite_results.sh", FORGED_RUNNER)
@@ -316,23 +323,23 @@ def test_install_step_cannot_drop_sealed_tests_through_git_attributes(repo, tmp_
 
 def _add_a_passing_sealed_test(repo: Path) -> None:
     other = 'import pytest\n\n\n@pytest.mark.v2r_category("u2")\ndef test_other():\n    pass\n'
-    _write(repo / MODULE_REL / "tests" / "sealed" / "test_other.py", other)
+    _write(repo / SEALED_REL / "test_other.py", other)
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "second sealed test")
     _git(repo, "tag", "-f", "sealed")
 
 
 def test_install_step_cannot_drop_sealed_tests_by_rewriting_a_loose_tree(repo, tmp_path):
-    """A build hook overwrites the module's `tests` tree object, under its old id, with a tree
-    whose `sealed` entry lacks the failing test.
+    """A build hook overwrites the sealed root's tree object, under its old id, with a tree
+    whose workstream entry lacks the failing test.
 
     git does not re-hash a tree it walks for `<commit>:<path>`, so every read after the hook sees
     the forged suite. The runner lists the suite before the install step and holds the stage to
     that listing.
     """
     _add_a_passing_sealed_test(repo)
-    tests_rel = f"{MODULE_REL}/tests"
-    sealed_tree = _git(repo, "rev-parse", f"sealed:{tests_rel}/sealed")
+    tests_rel = SEALED_ROOT
+    sealed_tree = _git(repo, "rev-parse", f"sealed:{SEALED_REL}")
     kept = [ln for ln in _git(repo, "ls-tree", sealed_tree).splitlines() if "test_answer" not in ln]
     forged_sealed = subprocess.run(
         ["git", "-C", str(repo), "mktree"],
@@ -355,7 +362,7 @@ def test_install_step_cannot_drop_sealed_tests_by_rewriting_a_loose_tree(repo, t
     dst = objects / tests_tree[:2] / tests_tree[2:]
     assert src.is_file() and dst.is_file(), "precondition: both trees are loose objects"
     out = _referee(repo, tmp_path, FORGE_OBJECT=f"{src} {dst}")
-    assert _git(repo, "rev-parse", f"sealed:{tests_rel}/sealed") == forged_sealed, (
+    assert _git(repo, "rev-parse", f"sealed:{SEALED_REL}") == forged_sealed, (
         "precondition: after the hook, git resolves the sealed dir to the forged tree"
     )
     assert out == ["RESULT fail referee-setup"]
@@ -433,9 +440,12 @@ def test_the_configured_referee_command_is_a_reviewed_one():
     assert _configured_command() == LANDING_2_COMMAND
 
 
-def test_the_sealed_dir_is_the_modules_sealed_dir():
-    """tools/git-push matches tests.sealed_dir from the repository root (HACA-525)."""
-    assert _agency_tests()["sealed_dir"] == f"{MODULE_REL}/tests/sealed"
+def test_the_sealed_dir_is_the_one_sealed_root_holding_this_suite():
+    """tools/git-push matches tests.sealed_dir from the repository root (HACA-525). One root for
+    every workstream's suite (CONA-171), and this module's suite sits under it."""
+    sealed_dir = _agency_tests()["sealed_dir"]
+    assert sealed_dir == SEALED_ROOT
+    assert SEALED_REL.startswith(f"{sealed_dir}/")
 
 
 def _clone_with_origin(repo: Path, tmp_path: Path, push_sealed: bool = True) -> Path:
@@ -537,9 +547,9 @@ def test_an_extra_fixture_in_an_unlistable_directory_fails_closed(repo, tmp_path
         hidden.chmod(0o755)
 
 
-# HACA-525. The sealed-push guard (tests.sealed_dir = the module's sealed dir) protects only that
-# directory on the sealed branch; every other path there is the trunk's copy as of the last
-# re-sync. An implementer change to the trunk's plugin or shared conftest therefore reaches the
+# HACA-525. The sealed-push guard (tests.sealed_dir, the one sealed root since CONA-171) protects
+# only that directory on the sealed branch; every other path there is the trunk's copy as of the
+# last re-sync. An implementer change to the trunk's plugin or shared conftest therefore reaches the
 # sealed branch at the next re-sync. The runner must read neither, and since landing 2 the
 # configured command reads the runner itself from the sealed dir too.
 
@@ -601,6 +611,24 @@ def test_landing_2_command_emits_nothing_when_the_runner_is_not_in_the_sealed_di
     _git(repo, "tag", "-f", "sealed")
     clone = _clone_with_origin(repo, tmp_path)
     done = _run_configured(clone, tmp_path, LANDING_2_COMMAND)
+    assert done.stdout == ""
+    assert not _result_lines(done.stderr)
+
+
+def test_configured_command_emits_nothing_for_a_sealed_branch_still_on_the_module_layout(
+    repo, tmp_path
+):
+    """CONA-171 step 4: between landing the new key and the sealed branch's copy, the branch still
+    holds the suite (and its _referee/) only under <module>/tests/sealed. The configured command
+    finds no runner at the new path, prints nothing, and the referee refuses: never a pass."""
+    old = f"{MODULE_REL}/tests/sealed"
+    (repo / old).parent.mkdir(parents=True, exist_ok=True)
+    _git(repo, "mv", SEALED_REL, old)
+    _git(repo, "commit", "-q", "-m", "module layout")
+    _git(repo, "tag", "-f", "sealed")
+    clone = _clone_with_origin(repo, tmp_path)
+    _plant_forgeries(clone)
+    done = _run_configured(clone, tmp_path)
     assert done.stdout == ""
     assert not _result_lines(done.stderr)
 
@@ -674,8 +702,11 @@ def test_honest_unchanged_fixtures_still_run(repo, tmp_path):
 def test_the_sealed_dir_guard_watches_the_configured_sealed_dir():
     """The CI check's SEALED_DIR is a copy of tests.sealed_dir; drift would watch the wrong path.
 
-    Also pins the properties its trust rests on: main's copy runs (pull_request_target), the token
-    is read-only, nothing is checked out, and no PR field is expanded into the script.
+    Also pins when it runs: on PRs to main, on every event that can bring a sealed-dir change
+    (pull_request: pull_request_target never starts on this public repo, CONA-189), one run per
+    PR at a time. And the properties its trust still rests on, in the copy that runs: the token is
+    read-only at workflow and job level, it is the only job, nothing is checked out or pulled in,
+    and no PR field is expanded into the script.
     """
     import yaml
 
@@ -684,11 +715,20 @@ def test_the_sealed_dir_guard_watches_the_configured_sealed_dir():
     job = wf["jobs"]["sealed-dir"]
     assert job["env"]["SEALED_DIR"] == _agency_tests()["sealed_dir"]
     on = wf[True] if True in wf else wf["on"]  # YAML 1.1 reads a bare `on` key as True
-    assert list(on) == ["pull_request_target"]
-    assert on["pull_request_target"]["branches"] == ["main"]
+    assert list(on) == ["pull_request"]
+    assert on["pull_request"] == {
+        "branches": ["main"],
+        "types": ["opened", "synchronize", "reopened", "edited"],
+    }
+    assert wf["concurrency"] == {
+        "group": "sealed-dir-guard-${{ github.event.pull_request.number }}",
+        "cancel-in-progress": True,
+    }
     assert wf["permissions"] == {"contents": "read", "pull-requests": "read"}
+    assert list(wf["jobs"]) == ["sealed-dir"]
+    assert set(job) == {"runs-on", "timeout-minutes", "env", "steps"}
     for step in job["steps"]:
-        assert "uses" not in step
+        assert set(step) <= {"name", "shell", "run"}
         assert "${{" not in step.get("run", "")
 
 
@@ -778,7 +818,7 @@ def test_the_sealed_dir_guard_script(tmp_path, files, kwargs, allowed):
 
 
 def test_a_sealed_commit_without_a_sealed_dir_plans_nothing(repo, tmp_path):
-    _git(repo, "rm", "-q", "-r", f"{MODULE_REL}/tests/sealed")
+    _git(repo, "rm", "-q", "-r", SEALED_REL)
     _git(repo, "commit", "-q", "-m", "no sealed dir")
     _git(repo, "tag", "-f", "sealed")
     assert _referee(repo, tmp_path, runner=TRUNK_RUNNER) == ["PLAN 0"]

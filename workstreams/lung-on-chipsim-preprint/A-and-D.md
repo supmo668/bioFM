@@ -46,9 +46,12 @@ projects/lung-on-chipsim/
 │   ├── tables/adjudication_outcome.tex, evidence_bars.tex   GENERATED                       [U-006]
 │   └── figures/fig_adjudication_outcome.tex, fig_evidence_bars.tex   GENERATED pgfplots     [U-006]
 ├── chipsim/paper/               the package (skeleton committed with this A&D)
-├── scripts/sealed_suite_results.sh, referee_plugin.py   reviewed source of the referee (§8)
-└── tests/sealed/_referee/        plugin + conftest the referee runs; runner from landing 2 (§8)
+└── scripts/sealed_suite_results.sh, referee_plugin.py   reviewed source of the referee (§8)
 ```
+
+The sealed suite is not in the module. It sits at `tests/sealed/lung-on-chipsim-preprint/` from the
+repository root (CONA-171), with `_referee/` under it: the plugin, the conftest and the runner the
+referee runs (§8).
 
 `arxiv.toml` is **not** committed by the skeleton: the packaging workflow triggers on any
 `**/arxiv.toml`, and a paper with no manuscript would turn CI red. U-008 adds it with the
@@ -175,9 +178,10 @@ could plant a forged pass).
 
 - `tools/referee` runs it from the repository root. The runner stages the sealed suite (without
   its `_referee/`), the shared conftest `_referee/tests_conftest.py` and the result plugin
-  `_referee/referee_plugin.py`, all from the sealed commit's `tests/sealed/`, into
-  `<module>/.referee.XXXXXXXX/` (the plugin under a per-run module name), writes its own
-  `pytest.ini`, and runs `uv run --frozen --no-sync pytest` with `--confcutdir` = the stage,
+  `_referee/referee_plugin.py`, all from the sealed commit's
+  `tests/sealed/lung-on-chipsim-preprint/`, into `<module>/.referee.XXXXXXXX/` (the plugin under a
+  per-run module name), writes its own `pytest.ini`, and runs `uv run --frozen --no-sync pytest`
+  with `--confcutdir` = the stage,
   `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`, and `PYTEST_ADDOPTS` / `PYTEST_PLUGINS` / `PYTHONPATH`
   dropped. The runner first lists what it trusts from the sealed commit (the fixtures, the suite
   without `_referee/`, the two helpers' blob ids), then installs the branch's project
@@ -195,21 +199,34 @@ could plant a forged pass).
   Category = the test's `@pytest.mark.v2r_category("<category>")`; no marker → `uncategorised`,
   which the register halts on. A collection error is not converted into a result, so the run is
   unaccounted and halts. No assertion text, traceback or test name reaches stdout.
-- **Trust anchor (HACA-525).** `tests.sealed_dir` is `projects/lung-on-chipsim/tests/sealed`
-  (`tools/git-push` matches it from the repository root; the old `tests/sealed` matched nothing).
-  `tools/git-push` limits a Test Author push to the sealed branch to that directory; every other
+- **Trust anchor (HACA-525, CONA-171).** `tests.sealed_dir` is `tests/sealed`, the one sealed root,
+  and this workstream's suite is `tests/sealed/lung-on-chipsim-preprint/` under it (`tools/git-push`
+  matches the key from the repository root and takes one value; HACA-525 had
+  `projects/lung-on-chipsim/tests/sealed`, and CONA-171 moved the suite so that one key covers the
+  perturb-seq suite too).
+  `tools/git-push` limits a Test Author push to the sealed branch to the sealed root `tests/sealed`
+  (not to this workstream's directory under it; see "Not closed"); every other
   path there is the trunk's copy as of the last re-sync. So the plugin and the shared conftest the
-  referee runs live in `tests/sealed/_referee/`, copied by the Test Author from the reviewed trunk
-  sources `scripts/referee_plugin.py` and `tests/conftest.py`. On `main`, the sealed dir is meant
-  to change only by a merge of a `test/*-sealed` branch: the `sealed-dir-guard` workflow fails any
-  other PR that touches it, and the CTO refuses the same at landing.
+  referee runs live in `tests/sealed/lung-on-chipsim-preprint/_referee/`, copied by the Test Author
+  from the reviewed trunk sources `scripts/referee_plugin.py` and `tests/conftest.py`. On `main`,
+  the sealed dir is meant to change only by a merge of a `test/*-sealed` branch: the
+  `sealed-dir-guard` workflow fails any other PR that touches it, and the CTO refuses the same at
+  landing.
 - **Not closed:**
   - `tools/referee` reads the command line from the refereed checkout's `agency.yaml`
     (AIR-4491), so a branch that edits it bypasses all of the above. `tools/git-push` and the
     test-seal hook read `tests.sealed_dir` from the same checkout (`tools/referee` does not use
     it), so a branch that widens or moves it unguards the sealed dir after the next re-sync. A
-    diff to a `tests.referee_command_*` or `tests.sealed_dir` key is reviewed as a change to the
-    referee.
+    diff to a `tests.referee_command_*` or `tests.sealed_dir` key, or to
+    `.github/workflows/sealed-dir-guard.yml`, is reviewed as a change to the referee.
+  - Since CONA-189 `sealed-dir-guard` runs on `pull_request`, so a PR runs its own copy of
+    `.github/workflows/sealed-dir-guard.yml` and can edit the check away. The control is the CTO's
+    review of any diff to that file at landing, as a change to the referee. Every other workflow
+    file also runs from the PR's copy, so a PR that adds or edits any file under
+    `.github/workflows/` can defeat the guard without touching it (a workflow in the guard's
+    concurrency group cancels its run; one can post a status under its check name): that diff is
+    reviewed as a change to the referee too. No run starts on a PR with a merge conflict with
+    `main` (`pull_request` needs the merge ref), and a missing run is not a pass.
   - The command's own `git fetch` / `git show` run before the runner's `GIT_NO_REPLACE_OBJECTS=1`,
     so a replace ref a previous run's install step left in the shared `.git` can swap the runner.
     Landing 2 prefixes the command with `GIT_NO_REPLACE_OBJECTS=1`.
@@ -219,6 +236,15 @@ could plant a forged pass).
   - Nothing restricts who pushes a `test/*-sealed` branch; `tools/git-push` limits only what a
     Test Author push contains, and `sealed-dir-guard` trusts the branch name. The CTO checks who
     pushed it.
+  - One sealed root for every workstream (CONA-171): `tools/git-push` and `sealed-dir-guard` allow
+    any `test/*-sealed` head to change any workstream's directory under `tests/sealed/`, so another
+    workstream's sealed branch could change this suite or its `_referee/` runner. The CTO checks
+    at landing that a sealed branch's diff stays in its own workstream's directory. A guard rule
+    tying `test/<ws>-sealed` to `tests/sealed/<ws>/` would close this; it is not built.
+  - Until the CONA-171 step-5 trunk PR deletes it, a stale copy of this suite stays at
+    `projects/lung-on-chipsim/tests/sealed/` on `main`. Nothing reads it, but it is outside the
+    sealed dir: `tools/git-push` and `sealed-dir-guard` no longer guard it, and only the test-seal
+    hook's text match keeps agents from reading it.
   - The test-seal hook lets only the Test Author and the referee read `tests/sealed/`, so no
     reviewer or CTO agent can check that the `_referee/` copies match the reviewed trunk sources
     (from landing 2, the runner too). A blob-hash compare in CI on `test/*-sealed` PRs would close
@@ -230,9 +256,23 @@ could plant a forged pass).
   runner read `_referee/`; the command still pipes `scripts/sealed_suite_results.sh` from the sealed
   branch. That runner needs `_referee/`, so the Test Author's re-sync of `main` onto the sealed
   branch carries the three `_referee/` files in the same push (`PLAN 171` after). Landing 2 points
-  the command at `tests/sealed/_referee/sealed_suite_results.sh`; `main` must still report
+  the command at `tests/sealed/_referee/sealed_suite_results.sh` (under the module's sealed dir,
+  before CONA-171 moved it); `main` must still report
   `PLAN 171`. Out of order, the referee fails closed (`RESULT fail referee-setup` or no output),
   never open.
+- **Landing order (CONA-171).** Step 1 (DevOps, trunk PR) sets `tests.sealed_dir: tests/sealed`,
+  points the runner's `sealed_rel` and the configured command at
+  `tests/sealed/lung-on-chipsim-preprint/` and moves `sealed-dir-guard` to the new root. Step 2
+  (Test Author) copies the suite, its conftest and `_referee/` to that directory on
+  `test/lung-on-chipsim-preprint-sealed`. The sealed branch merges step 1 first, so `tools/git-push`
+  reads the new root from the pushing checkout; a copy pushed before that merge is checked against
+  the old root and refused. Step 3 (DevOps) runs the referee from step 1 and from `main` against
+  step 2's head; the two outputs must be identical. Step 4: the CTO lands step 1 and step 2 in one
+  run, and checks that step 2's diff over step 1 stays in `tests/sealed/lung-on-chipsim-preprint/`.
+  Between the two landings the configured command finds no runner at the new path and prints
+  nothing, which the referee refuses (closed, never open). Step 5 (a trunk PR, cut only once step 1
+  is on `main`; before that the old directory is still the sealed dir and the guard refuses the
+  delete) removes the stale copy at `projects/lung-on-chipsim/tests/sealed/`.
 - The module loop's `pytest -q` does not collect `tests/sealed` (`norecursedirs` in
   `pyproject.toml`); the referee passes the directory explicitly, which pytest still collects.
 - **Probe, 2026-11-30** (throwaway module, not the sealed tree): four tests across pass, fail,
@@ -244,7 +284,8 @@ could plant a forged pass).
 ## 9. Worklist
 
 `.aiadlc/v2r/register.json`, nine units U-001..U-009, every R1–R9 named in `satisfies`, sealed
-tests under `projects/lung-on-chipsim/tests/sealed/`. Proposed ceilings (PVR A7): `max_drains 2`,
+tests under `tests/sealed/lung-on-chipsim-preprint/` (CONA-171;
+`projects/lung-on-chipsim/tests/sealed/` before). Proposed ceilings (PVR A7): `max_drains 2`,
 `max_attempts 3`, `max_spend_usd 25`, `max_wall_clock_s 21600`. The order is in [`PLAN.md`](PLAN.md).
 
 ## 10. Open questions for the CTO
