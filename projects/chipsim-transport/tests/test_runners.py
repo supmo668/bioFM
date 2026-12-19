@@ -643,3 +643,34 @@ def test_arm_refuses_a_wrong_width_row(
 def test_arm_block_is_never_synthetic(tmp_path: Path, panel: Panel, ledger: Path) -> None:
     block = FeatureBlock.unavailable(ARM_LBM, "any reason")
     assert block.synthetic is False
+
+
+# ----------------------------------------------- never-fabricate contract (run)
+# The one thing this codebase must never do is let a coding agent emit invented
+# biological numbers. Both runners' `_execute` deliberately raise rather than
+# return synthetic feature rows. These tests reach the REAL `_execute` (they do
+# NOT monkeypatch it away, unlike test_molab_reports_zero_spend) so that a future
+# stub returning plausible rows is caught: the test goes red the moment the raise
+# is replaced by a fabricated return.
+
+
+def test_molab_run_raises_rather_than_fabricating(monkeypatch: pytest.MonkeyPatch) -> None:
+    runner = MolabRunner(url="https://sb-test.sb.molab.run", token="t")
+    # A READY probe, so run() passes the usability check and reaches _execute.
+    monkeypatch.setattr(
+        runner, "probe", lambda: RunnerHealth(state=RunnerState.READY, detail="fake ready")
+    )
+    with pytest.raises(RunnerError, match="not implemented"):
+        runner.run(GpuJob(leg=GpuLeg.SANITY_PROBE, payload={}))
+
+
+def test_vertex_run_raises_rather_than_fabricating(tmp_path: Path) -> None:
+    # Past a matching leg and a PASSING spend guard (exit 0), the escalation
+    # path must still reach the real _execute and raise, not fabricate rows.
+    tool = tmp_path / "tools" / "spend"
+    tool.parent.mkdir(parents=True)
+    tool.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    tool.chmod(0o755)
+    runner = VertexRunner(finding(leg=GpuLeg.CORPUS_PASS), SpendGuard(tmp_path))
+    with pytest.raises(RunnerError, match="not implemented"):
+        runner.run(GpuJob(leg=GpuLeg.CORPUS_PASS, payload={}))
