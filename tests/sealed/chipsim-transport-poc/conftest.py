@@ -33,6 +33,11 @@ _DELIVERABLE = {
     "test_provenance": "provenance",
     "test_corpus": "corpus",
     "test_split": "corpus",
+    # AM-4 (gap 7): the three §2.1 file schemas. Their own deliverable, because "the
+    # pre-registered bar as a file" is a different thing from the bar as an object: the
+    # config is what a reviewer reads, and a failure here is a failure of pre-registration
+    # rather than of arithmetic.
+    "test_configs": "config",
     "test_features": "features",
     "test_policy": "runner-policy",
     "test_runners": "runner-policy",

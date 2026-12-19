@@ -18,6 +18,7 @@ from datetime import date
 import pytest
 
 from chipsim_transport.provenance import (
+    SOURCED_KINDS,
     Kind,
     Provenance,
     ProvenanceError,
@@ -92,3 +93,20 @@ def test_r1_provenance_is_immutable() -> None:
     p = cited("TDC", "q", WHEN)
     with pytest.raises(dataclasses.FrozenInstanceError):
         p.source = "somewhere else"  # type: ignore[misc]
+
+
+def test_r1_sourced_is_defined_by_the_kind_set_not_by_its_name() -> None:
+    """AM-4 (gap 9): `is_sourced` is `kind in SOURCED_KINDS`, and the set is cited|derived.
+
+    It was previously defined only by what the word suggests, which left the one case that
+    matters undecided: a *derived* number — one computed from cited inputs — owes evidence
+    too, and an implementation that read "sourced" as "cited" would have let derived values
+    through the checks that ask for a quote.
+    """
+    assert set(SOURCED_KINDS) == {Kind.CITED, Kind.DERIVED}
+    assert Kind.ASSUMED not in SOURCED_KINDS
+
+
+def test_r1_derived_is_sourced_and_assumed_is_not() -> None:
+    assert derived("computed from TDC Y", "mean of 3 rows", WHEN).is_sourced is True
+    assert assumed("engineering judgement", "+/- 20%").is_sourced is False

@@ -10,26 +10,32 @@ Two defects this is written against, both of which a plausible implementation wa
    An implementation that "helpfully" applies log10 produces values far outside the declared
    envelope, which is what `corpus.units` exists to catch.
 
-No test here touches the network. `load_corpus` is the one piece of R1 the contract gives no
-offline seam for (no loader injection point), so it is reported as a §2 gap on HACA-648 rather
-than guessed at here: a network test would also be a permanent `skip`, which the referee counts
-as a not-pass forever.
+No test here touches the network. AM-4 (gap 1) closed the §2 hole this module reported: R1's
+"every record carries cited provenance to its TDC source" was previously only reachable over
+the network, and a network test is a permanent `skip`, which the referee counts as a not-pass
+forever. `load_corpus(loader=)` is now the seam, and the section at the foot of this file
+exercises R1 through it — including the exact provenance §2 states, since a `cited` declaration
+whose quote does not repeat the source row is a citation nobody can check.
 """
 
 from __future__ import annotations
 
 import dataclasses
+from datetime import date
 
 import pytest
 
 import cs_helpers as H
 from chipsim_transport.corpus.ingest import (
+    SOURCES,
     TASK_EFFLUX,
     TASK_PERMEABILITY,
     CompoundRecord,
     CorpusError,
     canonical_id,
+    load_corpus,
 )
+from chipsim_transport.provenance import Kind
 from chipsim_transport.corpus.units import (
     LOG_PAPP_MAX,
     LOG_PAPP_MIN,
@@ -154,3 +160,127 @@ def test_r1_every_record_carries_sourced_provenance() -> None:
     assert rec.provenance.is_sourced is True
     field_names = {f.name for f in dataclasses.fields(CompoundRecord)}
     assert {"compound_id", "smiles", "source_id", "source", "target", "task", "provenance"} <= field_names
+
+
+# ── R1 through the `loader=` seam (A&D §2, AM-4 gap 1) ───────────────────────
+#
+# §2 states the seam changes where the rows come from AND NOTHING ELSE: the provenance a record
+# carries is the same on both paths. So these tests are the ones that make R1 acceptance 1 and 3
+# checkable at all — "every record carries cited provenance to its TDC source", asserted on
+# every record, offline, with the quote and the retrieval date §2 spells out.
+
+
+def _loaded(rows=None, *, name: str = "Caco2_Wang", retrieved=H.RETRIEVED, tmp_path=None):
+    loader = H.recording_loader({name: H.tdc_frame(rows if rows is not None else H.TDC_ROWS)})
+    records = load_corpus([name], tmp_path, retrieved=retrieved, loader=loader)
+    return records, loader
+
+
+def test_r1_every_loaded_record_carries_cited_provenance(tmp_path) -> None:
+    """R1 acceptance 1, on every record rather than on one: a corpus with a single un-sourced
+    row is a corpus whose provenance claim is false."""
+    records, _ = _loaded(tmp_path=tmp_path)
+    assert len(records) == len(H.TDC_ROWS)
+    for rec in records:
+        assert rec.provenance.kind == Kind.CITED
+        assert rec.provenance.is_sourced is True
+        assert rec.provenance.retrieved == H.RETRIEVED
+
+
+def test_r1_the_citation_names_the_tdc_source_it_came_from(tmp_path) -> None:
+    """§2: `source=f"TDC ADME(name={spec.tdc_name!r})"`. A citation that does not say which
+    dataset it read is not a citation anybody can follow back."""
+    records, _ = _loaded(tmp_path=tmp_path)
+    for rec in records:
+        assert rec.provenance.source == "TDC ADME(name='Caco2_Wang')"
+        assert rec.source == "Caco2_Wang"
+
+
+def test_r1_the_quote_repeats_the_source_row_verbatim(tmp_path) -> None:
+    """§2 pins the quote to the row as the source gave it — raw Drug_ID, raw SMILES, raw Y.
+
+    The raw SMILES specifically: the fixture rows are written non-canonically, so an
+    implementation that quotes its own canonicalised string is quoting itself, not the source.
+    """
+    records, _ = _loaded(tmp_path=tmp_path)
+    by_source_id = {r.source_id: r for r in records}
+    for drug_id, raw_smiles, y in H.TDC_ROWS:
+        rec = by_source_id[drug_id]
+        assert rec.provenance.quote == f"Drug_ID={drug_id!r}, Drug={raw_smiles!r}, Y={y!r}"
+        assert raw_smiles in rec.provenance.quote
+
+
+def test_r1_the_loader_is_called_once_per_source_with_the_cache_dir(tmp_path) -> None:
+    """`loader(spec.tdc_name, cache_dir)`: the seam is where the rows come from, so a loader
+    called with anything else is a different contract than the production path's."""
+    _records, loader = _loaded(tmp_path=tmp_path)
+    assert loader.calls == [("Caco2_Wang", tmp_path)]
+
+
+def test_r1_identity_is_canonical_but_the_source_id_is_raw(tmp_path) -> None:
+    """AM-2 again, now on the ingest path: `compound_id` is the canonical SMILES and
+    `source_id` is the untouched `Drug_ID`."""
+    records, _ = _loaded(tmp_path=tmp_path)
+    for (drug_id, raw_smiles, _y), rec in zip(H.TDC_ROWS, records):
+        assert rec.source_id == drug_id
+        assert rec.compound_id == canonical_id(raw_smiles)
+        assert rec.smiles == rec.compound_id
+
+
+def test_r1_the_target_is_not_transformed_on_ingest(tmp_path) -> None:
+    """M-1: `Y` is already log10 Papp. `float(Y)`, untransformed, is the whole rule."""
+    records, _ = _loaded(tmp_path=tmp_path)
+    assert [r.target for r in records] == [float(y) for _id, _s, y in H.TDC_ROWS]
+
+
+def test_r1_the_task_comes_from_the_source_spec(tmp_path) -> None:
+    records, _ = _loaded(tmp_path=tmp_path)
+    assert {r.task for r in records} == {SOURCES["Caco2_Wang"].task}
+    assert SOURCES["Caco2_Wang"].task == TASK_PERMEABILITY
+
+
+def test_r1_the_registered_sources_are_the_two_the_pvr_names() -> None:
+    """M-2: the efflux loader answers to `pgp_broccatelli`, not `Pgp`. Pinning the registry
+    keeps the PVR's wording defect from reappearing as a runtime ValueError."""
+    assert set(SOURCES) == {"Caco2_Wang", "pgp_broccatelli"}
+    assert SOURCES["pgp_broccatelli"].task == TASK_EFFLUX
+    for spec in SOURCES.values():
+        assert spec.tdc_name and spec.description and spec.licence
+
+
+def test_r1_an_unknown_source_name_is_refused(tmp_path) -> None:
+    with pytest.raises(CorpusError):
+        load_corpus(["Pgp"], tmp_path, loader=H.recording_loader())
+
+
+@pytest.mark.parametrize("missing", ["Drug_ID", "Drug", "Y"])
+def test_r1_a_frame_missing_a_required_column_is_refused(tmp_path, missing: str) -> None:
+    """The same refusal on both paths. A loader frame without `Y` cannot produce a target, and
+    quietly dropping the column would produce a corpus of records with no measurements."""
+    columns = tuple(c for c in ("Drug_ID", "Drug", "Y") if c != missing)
+    rows = tuple(tuple(v for c, v in zip(("Drug_ID", "Drug", "Y"), row) if c != missing) for row in H.TDC_ROWS)
+    loader = H.recording_loader({"Caco2_Wang": H.tdc_frame(rows, columns=columns)})
+    with pytest.raises(CorpusError):
+        load_corpus(["Caco2_Wang"], tmp_path, loader=loader)
+
+
+def test_r1_an_empty_frame_is_refused_rather_than_an_empty_corpus(tmp_path) -> None:
+    """A zero-row corpus is the shape a silent fetch failure takes: everything downstream
+    "succeeds" on nothing."""
+    loader = H.recording_loader({"Caco2_Wang": H.tdc_frame(())})
+    with pytest.raises(CorpusError):
+        load_corpus(["Caco2_Wang"], tmp_path, loader=loader)
+
+
+def test_r1_the_retrieval_date_defaults_to_today(tmp_path) -> None:
+    """`retrieved` dates the citation. Defaulting it to `date.today()` keeps a record from
+    carrying no date at all; a fixed wrong date would be worse than none."""
+    records, _ = _loaded(retrieved=None, tmp_path=tmp_path)
+    assert {r.provenance.retrieved for r in records} == {date.today()}
+
+
+def test_r1_the_loaded_corpus_passes_its_own_unit_envelope(tmp_path) -> None:
+    """End to end on the offline path: ingest produces a corpus that `assert_corpus_units`
+    accepts — the two halves of R1 agreeing rather than each being right alone."""
+    records, _ = _loaded(tmp_path=tmp_path)
+    assert_corpus_units(records)

@@ -11,9 +11,13 @@ Four plausible wrong implementations are targeted here:
    (M-4) fail the whole pipeline instead of producing the honest, publishable state AM-1
    decided on: score what is available, emit no delta for the pair, record the reason.
 
-Metric names: §2 types `metric` as a bare `str` and names no constants, so this suite uses the
-lowercase names of §6.1 (`rmse`, `auc`) and declares them in the null bar it builds. That is
-reported as a residual §2 gap on HACA-648 rather than silently assumed.
+Metric names: AM-4 (gap 2) pinned them. The first pass of this suite had to guess, and guessed
+`"auc"` where the registered name is `roc_auc` — a drift that would have scored a metric the
+bar has no direction for. They are now imported, never spelled, and `test_the_metric_vocabulary`
+below asserts the vocabulary itself.
+
+`EvalReport.arms` is nested `arm -> metric -> ArmScore` (AM-4): one run scores both permeability
+metrics, which AM-1's flat mapping could not hold.
 """
 
 from __future__ import annotations
@@ -26,22 +30,31 @@ import cs_helpers as H
 from chipsim_transport.corpus.scaffold import assign_scaffolds
 from chipsim_transport.corpus.split import LeakageError, Split, scaffold_split
 from chipsim_transport.eval.harness import (
+    METRIC_DIRECTION,
+    METRIC_RMSE,
+    METRIC_ROC_AUC,
+    METRIC_SPEARMAN,
     ArmScore,
+    ArmUnavailableError,
     EvalHarness,
     SeedError,
     SyntheticDataError,
 )
-from chipsim_transport.eval.nullbar import NullBar, NullBarError, load_null_bar
+from chipsim_transport.eval.nullbar import (
+    HIGHER_IS_BETTER,
+    LOWER_IS_BETTER,
+    VERDICT_NEGATIVE,
+    VERDICT_NULL,
+    VERDICT_POSITIVE,
+    NullBarError,
+    load_null_bar,
+)
 from chipsim_transport.features.base import ARM_FALLBACK, ARM_LBM, FeatureBlock
 
 SEEDS = (0, 1, 2, 3, 4)
-METRIC = "rmse"
+METRIC = METRIC_RMSE
 
-BAR = NullBar(
-    sd_multiple=2.0,
-    registered_sha256="0" * 64,
-    metrics={"rmse": "lower_is_better", "auc": "higher_is_better"},
-)
+BAR = H.bar()
 
 
 def fixture():
@@ -155,10 +168,12 @@ def test_a3_an_unavailable_arm_completes_the_run_and_records_its_reason() -> Non
     report = EvalHarness(BAR).score(blocks, records, split, seeds=SEEDS)
 
     assert ARM_FALLBACK in report.arms
+    assert report.arms[ARM_FALLBACK][METRIC_RMSE].arm == ARM_FALLBACK
     assert ARM_LBM in report.unavailable
     assert "410" in report.unavailable[ARM_LBM]
     assert report.deltas == ()
     assert tuple(report.seeds) == SEEDS
+    assert report.complete is False, "an incomplete run must say so; it is a reportable state"
 
 
 def test_a3_an_unavailable_arm_is_never_scored_as_zero() -> None:
@@ -177,11 +192,47 @@ def test_r5_two_available_arms_produce_a_delta_with_a_verdict() -> None:
     report = EvalHarness(BAR).score(ok_blocks(records), records, split, seeds=SEEDS)
     assert set(report.arms) == {ARM_FALLBACK, ARM_LBM}
     assert dict(report.unavailable) == {}
+    assert report.complete is True
     assert len(report.deltas) >= 1
     for delta in report.deltas:
-        assert delta.verdict in {"positive", "null", "negative"}
+        assert delta.verdict in {VERDICT_POSITIVE, VERDICT_NULL, VERDICT_NEGATIVE}
         assert delta.null_bar == BAR
         assert delta.verdict == BAR.verdict(delta.value, delta.spread, delta.metric)
+        assert delta.is_null is (delta.verdict == VERDICT_NULL)
+
+
+def test_r5_a_run_scores_both_permeability_metrics() -> None:
+    """§6.1 asks for RMSE *and* Spearman on one run, which is why AM-4 nested `arms` by
+    metric. A report that can hold only one score per arm quietly drops the second endpoint."""
+    records, split = fixture()
+    report = EvalHarness(BAR).score(ok_blocks(records), records, split, seeds=SEEDS)
+    for arm in (ARM_FALLBACK, ARM_LBM):
+        assert set(report.arms[arm]) == {METRIC_RMSE, METRIC_SPEARMAN}
+        for metric, score in report.arms[arm].items():
+            assert score.metric == metric
+            assert score.arm == arm
+    assert {d.metric for d in report.deltas} == {METRIC_RMSE, METRIC_SPEARMAN}
+
+
+def test_r5_the_metrics_a_run_exercises_are_the_run_s_to_choose() -> None:
+    """`metrics=` is an argument because which head a run scores is a property of the run.
+    Asking for one metric must produce exactly that one, not the default pair."""
+    records, split = fixture()
+    report = EvalHarness(BAR).score(
+        ok_blocks(records), records, split, seeds=SEEDS, metrics=(METRIC_SPEARMAN,)
+    )
+    assert set(report.arms[ARM_FALLBACK]) == {METRIC_SPEARMAN}
+    assert {d.metric for d in report.deltas} == {METRIC_SPEARMAN}
+
+
+def test_r5_an_unknown_metric_name_is_refused() -> None:
+    """A metric outside the registered vocabulary is not a spelling difference: the bar has
+    no direction for it, so no verdict computed on it means anything."""
+    records, split = fixture()
+    with pytest.raises(ValueError):
+        EvalHarness(BAR).score_arm(
+            ok_blocks(records)[ARM_FALLBACK], records, split, seeds=SEEDS, metric="auc"
+        )
 
 
 # ── M7: leakage is re-checked at score time ──────────────────────────────────
@@ -215,29 +266,165 @@ def test_m7_a_leaking_split_is_refused_at_score_time() -> None:
 
 
 def test_r5_a_delta_inside_the_band_is_a_null() -> None:
-    assert BAR.verdict(-1.0, 1.0, "rmse") == "null"
-    assert BAR.verdict(1.0, 1.0, "auc") == "null"
-    assert BAR.verdict(0.0, 0.0001, "rmse") == "null"
+    assert BAR.verdict(-1.0, 1.0, METRIC_RMSE) == VERDICT_NULL
+    assert BAR.verdict(1.0, 1.0, METRIC_ROC_AUC) == VERDICT_NULL
+    assert BAR.verdict(0.0, 0.0001, METRIC_RMSE) == VERDICT_NULL
 
 
 def test_r5_a_delta_beyond_the_band_in_the_right_direction_is_positive() -> None:
-    assert BAR.verdict(-3.0, 1.0, "rmse") == "positive"   # lower RMSE is better
-    assert BAR.verdict(3.0, 1.0, "auc") == "positive"
+    assert BAR.verdict(-3.0, 1.0, METRIC_RMSE) == VERDICT_POSITIVE   # lower RMSE is better
+    assert BAR.verdict(3.0, 1.0, METRIC_ROC_AUC) == VERDICT_POSITIVE
 
 
 def test_r5_a_delta_beyond_the_band_in_the_wrong_direction_is_negative() -> None:
-    assert BAR.verdict(3.0, 1.0, "rmse") == "negative"
-    assert BAR.verdict(-3.0, 1.0, "auc") == "negative"
+    assert BAR.verdict(3.0, 1.0, METRIC_RMSE) == VERDICT_NEGATIVE
+    assert BAR.verdict(-3.0, 1.0, METRIC_ROC_AUC) == VERDICT_NEGATIVE
 
 
 def test_r5_the_band_scales_with_the_spread_not_with_the_value() -> None:
     """2x the pooled SD: a large improvement with a larger spread is still a null, which is
     the whole point of pre-registering a bar in units of seed variance."""
-    assert BAR.verdict(-3.0, 10.0, "rmse") == "null"
-    assert BAR.verdict(-3.0, 0.1, "rmse") == "positive"
+    assert BAR.verdict(-3.0, 10.0, METRIC_RMSE) == VERDICT_NULL
+    assert BAR.verdict(-3.0, 0.1, METRIC_RMSE) == VERDICT_POSITIVE
+
+
+def test_r5_the_threshold_is_the_sd_multiple_times_the_spread() -> None:
+    """Stated so the band is arithmetic a reader can check, not a number inside a method."""
+    assert BAR.threshold(1.0) == pytest.approx(2.0)
+    assert BAR.threshold(0.25) == pytest.approx(0.5)
+    assert BAR.threshold(0.0) == pytest.approx(0.0)
+
+
+def test_r5_a_zero_spread_is_a_null_and_never_a_free_significance() -> None:
+    """AM-4 states it outright: with five seeds an exactly-zero spread is far more often a
+    degenerate setup than perfect agreement. A bar that divided by it would turn every
+    non-zero delta, however tiny, into a positive finding."""
+    assert BAR.verdict(-5.0, 0.0, METRIC_RMSE) == VERDICT_NULL
+    assert BAR.verdict(5.0, 0.0, METRIC_ROC_AUC) == VERDICT_NULL
+
+
+def test_r5_the_bar_knows_each_registered_metric_s_direction() -> None:
+    assert BAR.direction(METRIC_RMSE) == LOWER_IS_BETTER
+    assert BAR.direction(METRIC_SPEARMAN) == HIGHER_IS_BETTER
+    assert BAR.direction(METRIC_ROC_AUC) == HIGHER_IS_BETTER
+
+
+@pytest.mark.parametrize("metric", ["auc", "rmse ", "RMSE", "accuracy"])
+def test_r5_an_unregistered_metric_has_no_direction_and_no_verdict(metric: str) -> None:
+    """The failure AM-4's gap 2 prevented, asserted rather than assumed: a near-miss name is
+    an unregistered metric, and a bar that guessed a direction for it would report a verdict
+    nobody pre-registered."""
+    with pytest.raises(NullBarError):
+        BAR.direction(metric)
+    with pytest.raises(NullBarError):
+        BAR.verdict(-3.0, 0.1, metric)
+
+
+def test_the_metric_vocabulary_is_the_three_registered_names() -> None:
+    """AM-4 gap 2. These strings are the contract between the bar's file, the harness and the
+    report; pinning them here is what keeps `auc` from drifting back in."""
+    assert METRIC_RMSE == "rmse"
+    assert METRIC_SPEARMAN == "spearman"
+    assert METRIC_ROC_AUC == "roc_auc"
+    assert dict(METRIC_DIRECTION) == {
+        METRIC_RMSE: LOWER_IS_BETTER,
+        METRIC_SPEARMAN: HIGHER_IS_BETTER,
+        METRIC_ROC_AUC: HIGHER_IS_BETTER,
+    }
+
+
+# ── gap 3: where ArmUnavailableError actually comes from ─────────────────────
+
+
+def test_a3_score_arm_refuses_an_unavailable_block() -> None:
+    """AM-4 corrected the trigger: `score_arm`, not `delta()`. An unavailable block has no
+    rows, so a score computed from it would be a number about nothing."""
+    records, split = fixture()
+    block = FeatureBlock.unavailable(ARM_LBM, "molab terminated (HTTP 410)")
+    with pytest.raises(ArmUnavailableError):
+        EvalHarness(BAR).score_arm(block, records, split, seeds=SEEDS, metric=METRIC)
+
+
+def test_r5_delta_refuses_two_scores_on_different_metrics() -> None:
+    """Subtracting an RMSE from a Spearman produces a float, and the float is meaningless."""
+    lbm = ArmScore(arm=ARM_LBM, metric=METRIC_RMSE, per_seed=(1.0, 2.0, 3.0, 4.0, 5.0))
+    fallback = ArmScore(arm=ARM_FALLBACK, metric=METRIC_SPEARMAN, per_seed=(1.0, 2.0, 3.0, 4.0, 5.0))
+    with pytest.raises(ValueError):
+        EvalHarness(BAR).delta(lbm, fallback)
+
+
+def test_r5_delta_computes_the_difference_and_the_pooled_spread() -> None:
+    """§2's arithmetic, asserted: value is lbm - fallback, spread is the quadrature sum. A
+    delta that reported one arm's spread would understate the uncertainty it is judged against."""
+    lbm = ArmScore(arm=ARM_LBM, metric=METRIC_RMSE, per_seed=(1.0, 1.0, 1.0, 3.0, 4.0))
+    fallback = ArmScore(arm=ARM_FALLBACK, metric=METRIC_RMSE, per_seed=(2.0, 2.0, 4.0, 4.0, 6.0))
+    delta = EvalHarness(BAR).delta(lbm, fallback)
+    assert delta.metric == METRIC_RMSE
+    assert delta.value == pytest.approx(lbm.mean - fallback.mean)
+    assert delta.spread == pytest.approx((lbm.spread**2 + fallback.spread**2) ** 0.5)
+    assert delta.verdict == BAR.verdict(delta.value, delta.spread, METRIC_RMSE)
 
 
 def test_r5_an_absent_null_bar_is_an_error_not_a_default(tmp_path) -> None:
     """"We will pre-register it" is a promise; a missing file must not become a free pass."""
     with pytest.raises(NullBarError):
         load_null_bar(tmp_path / "nullbar.yaml")
+
+
+# ── Seeds, as AM-4 restated them ─────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("seeds", [(0, 1, 2, 3, 0), (7, 7, 7, 7, 7)])
+def test_m8_a_repeated_seed_is_refused(seeds) -> None:
+    """Five runs of the same seed are one run reported five times: the spread collapses to
+    zero and the mean gains a precision it does not have. The count is not the point; the
+    independence is."""
+    records, split = fixture()
+    with pytest.raises(SeedError):
+        EvalHarness(BAR).score_arm(
+            ok_blocks(records)[ARM_FALLBACK], records, split, seeds=seeds, metric=METRIC
+        )
+
+
+@pytest.mark.parametrize("seeds", [(0, 1, 2, 3, 0), (7, 7, 7, 7, 7)])
+def test_m8_score_refuses_a_repeated_seed_too(seeds) -> None:
+    records, split = fixture()
+    with pytest.raises(SeedError):
+        EvalHarness(BAR).score(ok_blocks(records), records, split, seeds=seeds)
+
+
+@pytest.mark.parametrize("per_seed", [(), (2.0,)])
+def test_m8_a_score_with_fewer_than_two_values_has_zero_spread(per_seed) -> None:
+    """AM-4: a single value has no sample spread, and ddof=1 on one value is a division by
+    zero — a NaN that would propagate into a pooled spread and poison a verdict. `score_arm`
+    cannot reach this state (MIN_SEEDS is 5); an ArmScore built directly can."""
+    score = ArmScore(arm=ARM_LBM, metric=METRIC, per_seed=per_seed)
+    assert score.spread == pytest.approx(0.0)
+
+
+def test_a3_a_non_finite_metric_is_a_non_result() -> None:
+    """AM-4 gap 3's second trigger, exercised through the contract rather than by forcing a
+    NaN: a block of constant features makes Spearman undefined on at least one seed, and a
+    harness that reported the NaN as a score would publish it as a number.
+
+    Either refusal is correct — `ArmUnavailableError` for the non-finite metric, or no
+    accepted score at all. What may not happen is a finished `ArmScore` carrying a NaN.
+    """
+    import dataclasses
+    import math
+
+    import numpy as np
+
+    records, split = fixture()
+    block = H.block_for(records, arm=ARM_FALLBACK, n_features=3, noise=0.0, seed=3)
+    flat = dataclasses.replace(
+        block, matrix=np.zeros_like(np.asarray(block.matrix, dtype=float))
+    )
+    try:
+        score = EvalHarness(BAR).score_arm(
+            flat, records, split, seeds=SEEDS, metric=METRIC_SPEARMAN
+        )
+    except ArmUnavailableError:
+        return
+    assert all(math.isfinite(v) for v in score.per_seed)
+    assert math.isfinite(score.mean) and math.isfinite(score.spread)

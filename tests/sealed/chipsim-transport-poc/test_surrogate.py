@@ -18,7 +18,7 @@ import pytest
 
 import cs_helpers as H
 from chipsim_transport.corpus.scaffold import assign_scaffolds
-from chipsim_transport.corpus.split import scaffold_split
+from chipsim_transport.corpus.split import LeakageError, scaffold_split
 from chipsim_transport.surrogate.model import (
     SurrogatePrediction,
     TrainedSurrogate,
@@ -151,3 +151,39 @@ def test_r4_prediction_tracks_the_signal_in_the_features() -> None:
     trained = TransportSurrogate(seed=0).fit(block, records, split)
     values = [p.log_papp for p in trained.predict(block, split.held_out)]
     assert len(set(np.round(values, 6))) > 1
+
+
+# ── M7 / AM-4 (gap 4): selecting on held-out is a call that is refused ───────
+#
+# §2 previously said `select_on` "raises LeakageError if asked to select on split.held_out"
+# while giving no way to ask. AM-4 added the `fold=` keyword precisely so the refusal is a
+# call a caller can write — which is also the only way a test can prove the refusal exists.
+
+
+def test_m7_selecting_on_the_held_out_fold_is_refused() -> None:
+    """The mistake M7 names: selection on held-out turns the held-out score into a training
+    signal, and the reported delta into fiction. It is one keyword away, so it is refused."""
+    records, split, block = _fixture()
+    trained = TransportSurrogate(seed=0).fit(block, records, split)
+    with pytest.raises(LeakageError):
+        trained.select_on(block, records, split, fold="held_out")
+
+
+@pytest.mark.parametrize("fold", ["train", "test", "HELD_OUT", "", "all"])
+def test_m7_only_the_validation_fold_may_be_selected_on(fold: str) -> None:
+    """Not a blocklist of one name. Selecting on train overfits the selection quietly, and an
+    unrecognised fold name must not fall through to "whatever the default was"."""
+    records, split, block = _fixture()
+    trained = TransportSurrogate(seed=0).fit(block, records, split)
+    with pytest.raises(LeakageError):
+        trained.select_on(block, records, split, fold=fold)
+
+
+def test_m7_the_default_fold_is_validation() -> None:
+    """The safe call is the short one: `select_on(block, records, split)` reads val."""
+    import inspect
+
+    records, split, block = _fixture()
+    trained = TransportSurrogate(seed=0).fit(block, records, split)
+    assert np.isfinite(float(trained.select_on(block, records, split, fold="val")))
+    assert inspect.signature(type(trained).select_on).parameters["fold"].default == "val"

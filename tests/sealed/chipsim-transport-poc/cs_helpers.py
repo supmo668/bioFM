@@ -1,14 +1,21 @@
 """Fixtures and stubs for the chipsim-transport-poc sealed suite.
 
-Everything here is built from the A&D §2 interface contract only. Nothing imports, reads or
-reasons about `projects/chipsim-transport/`'s internals: the stubs below implement the §2
-protocols (`Runner`, and the duck-typed surface `RunnerPolicy` exposes to `BoltzArm`) so the
-suite can exercise the contract boundary without a GPU, a network or a credential.
+Everything here is built from the A&D §2 interface contract only (as revised by AM-1, AM-2,
+AM-4 and AM-5). Nothing imports, reads or reasons about `projects/chipsim-transport/`'s
+internals: the stubs below implement the §2 protocols (`Runner`, and the duck-typed surface
+`RunnerPolicy` exposes to `BoltzArm`) so the suite can exercise the contract boundary without a
+GPU, a network or a credential.
+
+AM-4 added two injectable seams and three file schemas. Both seams are driven from here —
+`load_corpus(loader=)` via `tdc_frame`/`recording_loader`, `load_panel(fetch=)` via
+`fasta_fetch` — and the config writers below emit §2.1 YAML as text, so the suite needs neither
+the network nor a YAML library of its own.
 """
 
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import http.server
 import threading
 from dataclasses import dataclass
@@ -23,6 +30,16 @@ from chipsim_transport.corpus.ingest import (
     TASK_PERMEABILITY,
     CompoundRecord,
     canonical_id,
+)
+from chipsim_transport.eval.harness import (
+    METRIC_RMSE,
+    METRIC_ROC_AUC,
+    METRIC_SPEARMAN,
+)
+from chipsim_transport.eval.nullbar import (
+    HIGHER_IS_BETTER,
+    LOWER_IS_BETTER,
+    NullBar,
 )
 from chipsim_transport.features.base import ARM_FALLBACK, ArmStatus, FeatureBlock
 from chipsim_transport.provenance import cited
@@ -273,3 +290,184 @@ def write_ledger(path: Path, rows: Sequence[str] = (), *, heading: str | None = 
 def finding_row(leg: str, kind: str, *, measured_at: str | None = None, evidence: str = "measured") -> str:
     stamp = measured_at if measured_at is not None else MEASURED_AT.isoformat()
     return FINDING_ROW.format(leg=leg, kind=kind, measured_at=stamp, evidence=evidence)
+
+
+# ── The pre-registered bar (§2, §2.1; AM-4 gaps 2 and 7) ─────────────────────
+
+#: The registered vocabulary, as §2 pins it. The suite declares the bar over all three so a
+#: test may ask about either head without rebuilding one.
+BAR_METRICS: Mapping[str, str] = {
+    METRIC_RMSE: LOWER_IS_BETTER,
+    METRIC_SPEARMAN: HIGHER_IS_BETTER,
+    METRIC_ROC_AUC: HIGHER_IS_BETTER,
+}
+
+
+def expected_stamp(sd_multiple: float, metrics: Mapping[str, str]) -> str:
+    """`content_hash` recomputed from §2's stated formula, independently of the code.
+
+    The point of the stamp is that somebody other than the stamper can recompute it. If this
+    function and `chipsim_transport.eval.nullbar.content_hash` ever disagree, the pre-registered
+    bar in `configs/nullbar.yaml` means whatever the implementation currently says it means —
+    which is the opposite of pre-registration.
+    """
+    payload = f"sd_multiple={sd_multiple!r};metrics=" + ";".join(
+        f"{k}={metrics[k]}" for k in sorted(metrics)
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def bar(*, sd_multiple: float = 2.0, metrics: Mapping[str, str] | None = None) -> NullBar:
+    """An in-memory `NullBar` whose stamp matches its own content."""
+    m = dict(BAR_METRICS if metrics is None else metrics)
+    return NullBar(
+        sd_multiple=sd_multiple,
+        registered_sha256=expected_stamp(sd_multiple, m),
+        metrics=m,
+    )
+
+
+def write_nullbar(
+    path: Path,
+    *,
+    sd_multiple: float = 2.0,
+    metrics: Mapping[str, str] | None = None,
+    stamp: str | None = None,
+    omit: Sequence[str] = (),
+    comment: str = "",
+    key_order: Sequence[str] | None = None,
+) -> Path:
+    """Write a §2.1 `nullbar.yaml`, as text.
+
+    `stamp` defaults to the hash of the content actually written, so the file is accepted;
+    pass one explicitly (or change the content after stamping) to build the moved bar.
+    `comment` and `key_order` exist to assert the other half of the rule: cosmetic edits are
+    not the bar moving.
+    """
+    m = dict(BAR_METRICS if metrics is None else metrics)
+    order = list(key_order) if key_order is not None else list(m)
+    lines = []
+    if comment:
+        lines.append(f"# {comment}")
+    if "sd_multiple" not in omit:
+        lines.append(f"sd_multiple: {sd_multiple!r}")
+    if "metrics" not in omit:
+        lines.append("metrics:")
+        lines.extend(f"  {k}: {m[k]}" for k in order)
+    if "registered_sha256" not in omit:
+        lines.append(f'registered_sha256: "{stamp if stamp is not None else expected_stamp(sd_multiple, m)}"')
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+BARRIER_FIELDS = ("area_cm2", "volume_apical_ml", "volume_basolateral_ml")
+BARRIER_VALUES = {"area_cm2": 1.12, "volume_apical_ml": 0.5, "volume_basolateral_ml": 1.5}
+
+
+def write_barrier(
+    path: Path,
+    *,
+    values: Mapping[str, float] | None = None,
+    omit: Sequence[str] = (),
+    untagged: Sequence[str] = (),
+    kind: str = "assumed",
+) -> Path:
+    """Write a §2.1 `barrier.yaml`: three numeric fields, each with its own provenance block."""
+    v = dict(BARRIER_VALUES if values is None else values)
+    lines: list[str] = []
+    for name in BARRIER_FIELDS:
+        if name in omit:
+            continue
+        lines.append(f"{name}:")
+        lines.append(f"  value: {v[name]!r}")
+        if name in untagged:
+            continue
+        lines.append("  provenance:")
+        lines.append(f"    kind: {kind}")
+        lines.append('    source: "sealed-suite fixture"')
+        if kind == "assumed":
+            lines.append('    width: "fixture geometry, +/- 50%"')
+        else:
+            lines.append('    quote: "fixture quote"')
+            lines.append(f"    retrieved: {RETRIEVED.isoformat()}")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+PANEL_MEMBERS = (("ABCB1", "P08183"), ("SLC15A1", "P46059"))
+
+
+def write_panel(
+    path: Path,
+    *,
+    members: Sequence[tuple[str, str]] = PANEL_MEMBERS,
+    drop: str | None = None,
+    empty: bool = False,
+    with_sequence: bool = False,
+) -> Path:
+    """Write a §2.1 `panel.yaml`. `drop` omits a key from the first member."""
+    lines = ["members:"]
+    if empty:
+        lines = ["members: []"]
+    else:
+        for i, (gene, accession) in enumerate(members):
+            first = True
+            for key, value in (("gene", gene), ("uniprot", accession)):
+                if i == 0 and key == drop:
+                    continue
+                prefix = "  - " if first else "    "
+                lines.append(f"{prefix}{key}: {value}")
+                first = False
+            if with_sequence:
+                lines.append("    sequence: MKLV")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+def fasta_fetch(sequences: Mapping[str, str] | None = None, *, fail: bool = False):
+    """A `load_panel(fetch=)` stand-in: accession -> FASTA text. Records what it was asked."""
+    table = dict(sequences or {acc: "MKLVACDEFG" for _, acc in PANEL_MEMBERS})
+    asked: list[str] = []
+
+    def fetch(accession: str) -> str:
+        asked.append(accession)
+        if fail or accession not in table:
+            raise RuntimeError(f"fixture fetch failure for {accession}")
+        return f">sp|{accession}|FIXTURE\n{table[accession]}\n"
+
+    fetch.asked = asked  # type: ignore[attr-defined]
+    return fetch
+
+
+# ── The `load_corpus(loader=)` seam (AM-4 gap 1) ─────────────────────────────
+
+#: Rows in the shape §2 requires of the loader's frame: at least Drug_ID, Drug, Y. The SMILES
+#: here are deliberately NOT canonical — the source's own string is what a quote must repeat,
+#: and the canonical form is what identity is keyed on. A row that is already canonical cannot
+#: tell those two apart.
+TDC_ROWS = (
+    ("2", "C1=CC=CC=C1CC", -5.12),
+    ("4711", "CCO", -4.30),
+    ("17", "C1=CC=NC=C1C", -6.01),
+)
+
+
+def tdc_frame(rows: Sequence[tuple[str, str, float]] = TDC_ROWS, *, columns=("Drug_ID", "Drug", "Y")):
+    """A pandas frame in the shape §2's `loader` contract promises."""
+    import pandas as pd
+
+    return pd.DataFrame([dict(zip(columns, row)) for row in rows], columns=list(columns))
+
+
+def recording_loader(frames: Mapping[str, Any] | None = None, *, default=None):
+    """A `load_corpus(loader=)` stand-in. Records every `(tdc_name, cache_dir)` it was called with."""
+    calls: list[tuple[str, Path]] = []
+
+    def loader(tdc_name: str, cache_dir: Path):
+        calls.append((tdc_name, Path(cache_dir)))
+        if frames is not None and tdc_name in frames:
+            return frames[tdc_name]
+        return tdc_frame() if default is None else default
+
+    loader.calls = calls  # type: ignore[attr-defined]
+    return loader

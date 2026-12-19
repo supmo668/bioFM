@@ -22,7 +22,7 @@ import pytest
 
 from chipsim_transport.provenance import ProvenanceError, assumed
 from chipsim_transport.sandbox.barrier import BarrierParams
-from chipsim_transport.sandbox.transport import TransportTrace, simulate
+from chipsim_transport.sandbox.transport import SandboxError, TransportTrace, simulate
 
 WIDTH = "fixture geometry, +/- 50%"
 NUMERIC_FIELDS = ("area_cm2", "volume_apical_ml", "volume_basolateral_ml")
@@ -112,7 +112,12 @@ def test_r4_concentration_is_not_the_conserved_quantity() -> None:
 
 
 def test_r4_mass_conservation_failure_is_raised_not_ignored() -> None:
-    """Hand-built: apical drains and nothing arrives. The assertion must refuse it."""
+    """Hand-built: apical drains and nothing arrives. The assertion must refuse it.
+
+    AM-4 (gap 5) named the type: `SandboxError`, from `sandbox.transport`. The first pass of
+    this suite could only write `Exception` here, which would have been satisfied by an
+    AttributeError from a method that did not exist.
+    """
     bar = barrier(v_a=0.5, v_b=1.5)
     leaking = TransportTrace(
         times_s=(0.0, 1.0, 2.0),
@@ -120,7 +125,7 @@ def test_r4_mass_conservation_failure_is_raised_not_ignored() -> None:
         c_basolateral=(0.0, 0.0, 0.0),
         barrier=bar,
     )
-    with pytest.raises(Exception):
+    with pytest.raises(SandboxError):
         leaking.assert_mass_conserved()
 
 
@@ -184,3 +189,71 @@ def _steps_to_half_equilibrium(trace: TransportTrace) -> int:
     gap = np.abs(a - b)
     reached = np.nonzero(gap <= 0.5 * gap[0])[0]
     return int(reached[0]) if reached.size else len(gap) + 1
+
+
+# ── AM-4 (gap 5): the named refusal, and `equilibrium_fraction` ──────────────
+
+
+def test_r4_a_sandbox_error_is_a_value_error() -> None:
+    """§2 subclasses it from `ValueError`, so a caller that catches the general type still
+    catches a broken trace rather than letting it past as an unrelated exception."""
+    assert issubclass(SandboxError, ValueError)
+
+
+def test_r4_an_empty_trace_is_refused() -> None:
+    """A simulation that produced no steps conserves mass vacuously. Nothing may pass by
+    having run zero steps."""
+    empty = TransportTrace(times_s=(), c_apical=(), c_basolateral=(), barrier=barrier())
+    with pytest.raises(SandboxError):
+        empty.assert_mass_conserved()
+
+
+def test_r4_amount_appearing_from_an_empty_system_is_refused() -> None:
+    """The mirror of a leak, and the one that fabricates rather than loses: a system dosed
+    with nothing that ends with something in the basolateral compartment."""
+    appearing = TransportTrace(
+        times_s=(0.0, 1.0),
+        c_apical=(0.0, 0.0),
+        c_basolateral=(0.0, 3.0),
+        barrier=barrier(),
+    )
+    with pytest.raises(SandboxError):
+        appearing.assert_mass_conserved()
+
+
+def test_r4_a_drift_inside_the_tolerance_is_accepted() -> None:
+    """Floating-point stepping drifts; `rtol` is the stated allowance. A guard with no
+    tolerance would fail every real integration and be switched off."""
+    bar = barrier(v_a=0.5, v_b=1.5)
+    drifted = TransportTrace(
+        times_s=(0.0, 1.0),
+        c_apical=(10.0, 10.0 * (1.0 + 1e-9)),
+        c_basolateral=(0.0, 0.0),
+        barrier=bar,
+    )
+    drifted.assert_mass_conserved()
+    with pytest.raises(SandboxError):
+        drifted.assert_mass_conserved(rtol=1e-12)
+
+
+def test_r4_equilibrium_fraction_is_zero_at_the_start_and_rises() -> None:
+    """A single number the report and the notebook can quote for "did this run go anywhere".
+    At t=0 the whole dose is apical, so no transport has happened yet."""
+    trace = run(1.0e-5)
+    assert 0.0 <= trace.equilibrium_fraction <= 1.0
+    start = TransportTrace(
+        times_s=(0.0,), c_apical=(10.0,), c_basolateral=(0.0,), barrier=barrier()
+    )
+    assert start.equilibrium_fraction == pytest.approx(0.0)
+    assert trace.equilibrium_fraction > start.equilibrium_fraction
+
+
+def test_r4_zero_papp_never_leaves_the_start() -> None:
+    """The companion to "zero Papp means no transport", in the one number a reader sees."""
+    assert run(0.0).equilibrium_fraction == pytest.approx(0.0)
+
+
+def test_r4_a_faster_compound_is_further_toward_equilibrium() -> None:
+    """The ordering the metric exists for. A fraction that did not separate these two would
+    be a number with no information in it."""
+    assert run(1.0e-5).equilibrium_fraction > run(1.0e-6).equilibrium_fraction

@@ -22,6 +22,7 @@ from chipsim_transport.features.base import (
     ARM_LBM,
     ArmStatus,
     FeatureBlock,
+    FeatureError,
 )
 from chipsim_transport.features.cache import FeatureCache
 from chipsim_transport.features.fallback import DESCRIPTORS, FallbackArm
@@ -161,11 +162,21 @@ def test_r2_the_lbm_arm_names_itself(tmp_path) -> None:
 
 
 def _panel():
-    """A `Panel` with no members: the panel is not what these tests are about, and §2 lets
-    one be constructed directly."""
-    from chipsim_transport.features.panel import Panel
+    """A one-member `Panel`: the panel is not what these tests are about, but AM-4 makes an
+    empty one a `PanelError`, so it can no longer stand in for "don't care"."""
+    from chipsim_transport.provenance import cited
+    from chipsim_transport.features.panel import Panel, PanelMember
 
-    return Panel(members=())
+    return Panel(
+        members=(
+            PanelMember(
+                gene="ABCB1",
+                accession="P08183",
+                sequence="MKLVACDEFG",
+                provenance=cited("UniProt P08183", "fixture sequence", H.RETRIEVED),
+            ),
+        )
+    )
 
 
 # ── Feature cache (R8, M7) ───────────────────────────────────────────────────
@@ -206,3 +217,131 @@ def test_m7_the_cache_key_is_the_compound_and_never_the_fold(tmp_path) -> None:
 
     assert set(inspect.signature(FeatureCache.get).parameters) == {"self", "compound_id"}
     assert set(inspect.signature(FeatureCache.put).parameters) == {"self", "compound_id", "row"}
+
+
+# ── Block lookups (AM-4 gap 9) ───────────────────────────────────────────────
+#
+# §2 now names the exception and defines `is_sourced` by its set rather than by its name. The
+# failure a named exception prevents is the quiet one: `row_for` on a missing id returning an
+# empty array, or a zero row, which then trains a model on a compound nobody has features for.
+
+
+def test_r3_an_available_block_says_so() -> None:
+    block = H.block_for(H.permeability_records(H.BENZENE))
+    assert block.available is True
+    assert FeatureBlock.unavailable(ARM_LBM, "no runner").available is False
+
+
+def test_r3_row_for_an_unknown_compound_raises_feature_error() -> None:
+    block = H.block_for(H.permeability_records(H.BENZENE))
+    with pytest.raises(FeatureError):
+        block.row_for("CCCCCCCCCCCCO")
+
+
+def test_r3_row_for_on_an_unavailable_block_raises_feature_error() -> None:
+    block = FeatureBlock.unavailable(ARM_LBM, "molab terminated (HTTP 410)")
+    with pytest.raises(FeatureError):
+        block.row_for("CCO")
+
+
+def test_r3_subset_returns_the_rows_in_the_order_asked_for() -> None:
+    """§2 is explicit that order follows the request, because a fold is a reordered subset of
+    the corpus. A `subset` that returned block order would silently pair every row of a fold
+    with another compound's label — a leak-shaped bug that no shape assertion catches."""
+    records = H.permeability_records(H.BENZENE)
+    block = H.block_for(records, n_features=3)
+    ids = [records[3].compound_id, records[0].compound_id, records[7].compound_id]
+    rows = np.asarray(block.subset(ids), dtype=float)
+    assert rows.shape == (3, len(block.feature_names))
+    for i, cid in enumerate(ids):
+        assert np.allclose(rows[i], np.asarray(block.row_for(cid), dtype=float))
+
+
+def test_r3_subset_of_a_repeated_id_repeats_the_row() -> None:
+    """Not deduplication: `subset` builds a design matrix, and the caller asked for n rows."""
+    records = H.permeability_records(H.BENZENE)
+    block = H.block_for(records, n_features=3)
+    cid = records[2].compound_id
+    rows = np.asarray(block.subset([cid, cid]), dtype=float)
+    assert rows.shape == (2, len(block.feature_names))
+    assert np.allclose(rows[0], rows[1])
+
+
+def test_r3_subset_with_an_unknown_id_raises_feature_error() -> None:
+    records = H.permeability_records(H.BENZENE)
+    block = H.block_for(records, n_features=3)
+    with pytest.raises(FeatureError):
+        block.subset([records[0].compound_id, "CCCCCCCCCCCCO"])
+
+
+def test_r3_subset_on_an_unavailable_block_raises_feature_error() -> None:
+    block = FeatureBlock.unavailable(ARM_LBM, "no runner")
+    with pytest.raises(FeatureError):
+        block.subset(["CCO"])
+
+
+def test_r3_an_empty_subset_is_an_empty_matrix_not_an_error() -> None:
+    """A fold can legitimately be empty; asking for nothing is not a missing compound."""
+    block = H.block_for(H.permeability_records(H.BENZENE), n_features=3)
+    rows = np.asarray(block.subset([]), dtype=float)
+    assert rows.size == 0
+
+
+# ── AM-5: one row per molecule, not one per record ───────────────────────────
+
+
+def _duplicated_records():
+    """The real shape AM-5 found: a molecule measured in both source sets arrives twice, once
+    per task. It is one molecule, so it is one feature row."""
+    smiles = H.BENZENE[:4]
+    permeability = H.permeability_records(smiles)
+    efflux = H.efflux_records(smiles[:2])
+    return permeability + efflux
+
+
+def test_r3_an_arm_emits_one_row_per_distinct_compound() -> None:
+    records = _duplicated_records()
+    distinct = []
+    for rec in records:
+        if rec.compound_id not in distinct:
+            distinct.append(rec.compound_id)
+    assert len(distinct) < len(records), "the fixture must contain a compound in both sets"
+
+    block = FallbackArm().featurize(records)
+    assert block.compound_ids == tuple(distinct), "first-seen order, one row per molecule"
+    assert np.asarray(block.matrix, dtype=float).shape[0] == len(distinct)
+
+
+def test_r3_a_compound_measured_twice_gets_one_lookup(tmp_path) -> None:
+    """The cost half of AM-5: featurisation is a function of the molecule, so a duplicate
+    must not be a second paid answer. Asserted on the block rather than on the arm's
+    internals — a block with one row per molecule cannot have been built from two."""
+    block = FallbackArm().featurize(_duplicated_records())
+    assert len(set(block.compound_ids)) == len(block.compound_ids)
+    for cid in block.compound_ids:
+        assert np.asarray(block.row_for(cid), dtype=float).shape == (len(block.feature_names),)
+
+
+# ── Panel (§2, AM-4) ─────────────────────────────────────────────────────────
+
+
+def test_r2_an_empty_panel_cannot_be_constructed() -> None:
+    """A panel with no members scores every compound against nothing, and the shapes agree."""
+    from chipsim_transport.features.panel import Panel, PanelError
+
+    with pytest.raises(PanelError):
+        Panel(members=())
+
+
+def test_r2_the_panel_names_its_genes_in_order() -> None:
+    panel = _panel()
+    assert panel.genes == tuple(m.gene for m in panel.members)
+
+
+def test_r2_panel_feature_names_are_gene_qualified() -> None:
+    """`f"{gene}.{name}"`, member-major. Unqualified per-member names collide the moment the
+    panel holds two transporters, and the collision is silent."""
+    panel = _panel()
+    names = panel.feature_names(("affinity", "contacts"))
+    assert names == tuple(f"{g}.{n}" for g in panel.genes for n in ("affinity", "contacts"))
+    assert len(set(names)) == len(names)
