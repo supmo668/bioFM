@@ -173,6 +173,13 @@ def _(mo):
         Bemis–Murcko scaffold-disjoint (ml lens M7). No scaffold appears in two
         folds, and the check is re-run at score time, not just at split time —
         a split can be correct when made and corrupted later by a re-ingest.
+
+        **The split is resampled per seed (AM-6).** The harness derives
+        `scaffold_split(records, seed=<eval seed>)` for every one of the ≥5 eval
+        seeds, so the across-seed spread measures split variance together with
+        surrogate variance — the sampling distribution the null bar is
+        calibrated against. The fold sizes below are the representative
+        `seeds[0]` split, shown for orientation only.
         """
     )
 
@@ -247,13 +254,16 @@ def _(mo):
 
 
 @app.cell
-def _(blocks, config, ctx, mo, records, split):
+def _(blocks, config, ctx, mo, records):
     from chipsim_transport.eval.harness import ArmUnavailableError
     from chipsim_transport.pipeline import evaluate
 
     result = None
     try:
-        result = evaluate(blocks, records, split, config=config, ctx=ctx)
+        # AM-6: the harness resamples the scaffold split per seed, so no split
+        # is passed in; the split shown in section 3 is the representative
+        # seeds[0] split, for fold-size display only.
+        result = evaluate(blocks, records, config=config, ctx=ctx)
         _scores_md = "\n".join(
             f"| `{_arm}` | {_metric} | {_s.mean:.4f} | {_s.spread:.4f} |"
             for _arm, _by_metric in result.arms.items()

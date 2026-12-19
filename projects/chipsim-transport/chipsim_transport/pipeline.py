@@ -62,7 +62,6 @@ class PipelineConfig:
     sources: tuple[str, ...] = tuple(SOURCES)
     held_out_frac: float = 0.2
     val_frac: float = 0.1
-    split_seed: int = 0
     seeds: tuple[int, ...] = DEFAULT_SEEDS
     trace: bool = True
     metrics: tuple[str, ...] = (METRIC_RMSE, METRIC_SPEARMAN)
@@ -89,7 +88,6 @@ class PipelineConfig:
             "sources": list(self.sources),
             "held_out_frac": self.held_out_frac,
             "val_frac": self.val_frac,
-            "split_seed": self.split_seed,
             "seeds": list(self.seeds),
             "metrics": list(self.metrics),
             "limit": self.limit,
@@ -235,11 +233,16 @@ def _take_compounds(records: Sequence[CompoundRecord], n: int) -> list[CompoundR
 
 @stage("split", serialise=_split_out, deserialise=_split_in)
 def build_split(records: Sequence[CompoundRecord], *, config: PipelineConfig) -> Split:
+    # AM-6: the harness resamples the scaffold split per eval seed and no longer
+    # takes a split. This representative split is for the report's Method-section
+    # fold-size display only, derived from the first eval seed (CTO ruling,
+    # 2026-12-19): with per-seed resampling there is no single canonical split,
+    # so the report shows the seeds[0] split's fold sizes.
     return scaffold_split(
         records,
         held_out_frac=config.held_out_frac,
         val_frac=config.val_frac,
-        seed=config.split_seed,
+        seed=config.seeds[0],
     )
 
 
@@ -298,19 +301,18 @@ def featurize(
 def evaluate(
     blocks: dict[str, FeatureBlock],
     records: Sequence[CompoundRecord],
-    split: Split,
     *,
     config: PipelineConfig,
     ctx: StageContext | None = None,
 ) -> EvalReport:
     # Still traced (R7), just not checkpointed -- see the note above.
+    # AM-6: no split is passed; the harness resamples the scaffold split per seed.
     if ctx is not None:
         ctx.ensure_tracing()
     bar = load_null_bar(config.module_root / "configs" / "nullbar.yaml")
     return EvalHarness(bar).score(
         blocks,
         records,
-        split,
         seeds=config.seeds,
         metrics=config.metrics,
     )
@@ -322,10 +324,12 @@ def run(config: PipelineConfig | None = None) -> tuple[EvalReport, str]:
     ctx = StageContext(CheckpointStore(config.checkpoint_dir), trace=config.trace)
 
     records = ingest(config, ctx=ctx)
-    split = build_split(records, config=config, ctx=ctx)
     blocks = featurize(records, config=config, ctx=ctx)
-    result = evaluate(blocks, records, split, config=config, ctx=ctx)
+    result = evaluate(blocks, records, config=config, ctx=ctx)
 
+    # Representative split for the report's fold-size display only (AM-6; the
+    # harness resamples the split per seed and does not use this one).
+    split = build_split(records, config=config, ctx=ctx)
     text = render_report(
         result,
         blocks=blocks,

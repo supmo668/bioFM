@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from chipsim_transport.corpus.scaffold import assign_scaffolds
-from chipsim_transport.corpus.split import LeakageError, scaffold_split
+from chipsim_transport.corpus.split import LeakageError
 from chipsim_transport.eval.harness import (
     METRIC_RMSE,
     METRIC_SPEARMAN,
@@ -222,29 +222,30 @@ def test_missing_bar_is_refused(tmp_path: Path) -> None:
 
 @pytest.fixture
 def scored(permeability_records, efflux_records):
+    # AM-6: the harness derives the scaffold split per seed, so the fixture no
+    # longer builds one -- it hands the harness the records and a real arm.
     records = assign_scaffolds([*permeability_records, *efflux_records])
-    split = scaffold_split(records, held_out_frac=0.3, val_frac=0.2, seed=0)
     block = FallbackArm().featurize(records)
-    return records, split, block
+    return records, block
 
 
 def test_fewer_than_five_seeds_is_refused(scored) -> None:
-    records, split, block = scored
+    records, block = scored
     h = EvalHarness(bar())
     with pytest.raises(SeedError, match="5 required"):
-        h.score_arm(block, records, split, seeds=(0, 1), metric=METRIC_RMSE)
+        h.score_arm(block, records, seeds=(0, 1), metric=METRIC_RMSE)
 
 
 def test_duplicate_seeds_are_refused(scored) -> None:
-    records, split, block = scored
+    records, block = scored
     h = EvalHarness(bar())
     with pytest.raises(SeedError, match="duplicate seeds"):
-        h.score_arm(block, records, split, seeds=(0, 0, 1, 2, 3), metric=METRIC_RMSE)
+        h.score_arm(block, records, seeds=(0, 0, 1, 2, 3), metric=METRIC_RMSE)
 
 
 def test_synthetic_block_cannot_be_scored(scored) -> None:
     # The integrity rule: synthetic may reach a test, never a result.
-    records, split, block = scored
+    records, block = scored
     fake = FeatureBlock(
         arm=ARM_LBM,
         compound_ids=block.compound_ids,
@@ -254,34 +255,44 @@ def test_synthetic_block_cannot_be_scored(scored) -> None:
     )
     h = EvalHarness(bar())
     with pytest.raises(SyntheticDataError, match="synthetic"):
-        h.score_arm(fake, records, split, seeds=SEEDS, metric=METRIC_RMSE)
+        h.score_arm(fake, records, seeds=SEEDS, metric=METRIC_RMSE)
 
 
 def test_unavailable_arm_cannot_be_scored_directly(scored) -> None:
-    records, split, _ = scored
+    records, _ = scored
     h = EvalHarness(bar())
     with pytest.raises(ArmUnavailableError, match="did not run"):
         h.score_arm(
             FeatureBlock.unavailable(ARM_LBM, "molab terminated"),
             records,
-            split,
             seeds=SEEDS,
             metric=METRIC_RMSE,
         )
 
 
-def test_leakage_is_rechecked_at_score_time(scored) -> None:
-    records, split, block = scored
+def test_leakage_is_rechecked_at_score_time(scored, monkeypatch) -> None:
+    # AM-6: the split is derived per seed from the scored records, so the old
+    # "corpus drifts between split time and score time" path is no longer
+    # constructible through the public API. The score-time re-check (M7) still
+    # exists as defence in depth; force a corrupted split to prove the harness
+    # surfaces LeakageError at score time rather than scoring through it.
+    records, block = scored
+    import chipsim_transport.eval.harness as harness_mod
+
+    class _BadSplit:
+        def assert_scaffold_disjoint(self, records) -> None:
+            raise LeakageError("forced: a scaffold spans two folds")
+
+    monkeypatch.setattr(harness_mod, "scaffold_split", lambda *a, **k: _BadSplit())
     h = EvalHarness(bar())
-    # Corpus drifts between split time and score time.
     with pytest.raises(LeakageError):
-        h.score_arm(block, records[:3], split, seeds=SEEDS, metric=METRIC_RMSE)
+        h.score_arm(block, records, seeds=SEEDS, metric=METRIC_RMSE)
 
 
 def test_score_arm_reports_every_seed(scored) -> None:
-    records, split, block = scored
+    records, block = scored
     h = EvalHarness(bar())
-    s = h.score_arm(block, records, split, seeds=SEEDS, metric=METRIC_RMSE)
+    s = h.score_arm(block, records, seeds=SEEDS, metric=METRIC_RMSE)
     assert len(s.per_seed) == len(SEEDS)
     assert s.mean >= 0.0
 
@@ -302,7 +313,7 @@ def test_score_completes_with_an_unavailable_arm(scored) -> None:
 
     score() must neither raise nor invent the arm.
     """
-    records, split, block = scored
+    records, block = scored
     h = EvalHarness(bar())
     report = h.score(
         {
@@ -310,7 +321,6 @@ def test_score_completes_with_an_unavailable_arm(scored) -> None:
             ARM_LBM: FeatureBlock.unavailable(ARM_LBM, "molab sandbox terminated"),
         },
         records,
-        split,
         seeds=SEEDS,
         metrics=(METRIC_RMSE,),
     )
@@ -322,7 +332,7 @@ def test_score_completes_with_an_unavailable_arm(scored) -> None:
 
 
 def test_score_emits_a_delta_when_both_arms_ran(scored) -> None:
-    records, split, block = scored
+    records, block = scored
     # A second real arm: a deterministic linear projection of the same features.
     other = FeatureBlock(
         arm=ARM_LBM,
@@ -334,7 +344,6 @@ def test_score_emits_a_delta_when_both_arms_ran(scored) -> None:
     report = h.score(
         {ARM_FALLBACK: block, ARM_LBM: other},
         records,
-        split,
         seeds=SEEDS,
         metrics=(METRIC_RMSE,),
     )

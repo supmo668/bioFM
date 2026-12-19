@@ -37,6 +37,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from chipsim_transport.corpus.ingest import TASK_EFFLUX, TASK_PERMEABILITY
+from chipsim_transport.corpus.split import scaffold_split
 from chipsim_transport.eval.nullbar import HIGHER_IS_BETTER, LOWER_IS_BETTER
 from chipsim_transport.features.base import ARM_FALLBACK, ARM_LBM
 from chipsim_transport.surrogate.model import Head, TransportSurrogate
@@ -167,12 +168,19 @@ class EvalHarness:
         self,
         block: FeatureBlock,
         records: Sequence[CompoundRecord],
-        split: Split,
         *,
         seeds: Sequence[int],
         metric: str,
     ) -> ArmScore:
-        """Held-out score for one arm, one metric, over `seeds`."""
+        """Held-out score for one arm, one metric, over `seeds`.
+
+        AM-6: the split is seed-driven, not passed in. For each eval seed the
+        harness derives `scaffold_split(records, seed=<eval seed>)`, so the
+        scaffold split is *resampled* for every seed and the across-seed spread
+        measures split variance together with surrogate variance -- the sampling
+        distribution the §6.3 null bar is calibrated against. A single fixed
+        split shared across seeds collapses that SD to model tie-break noise.
+        """
         self._check_seeds(seeds)
         self._check_synthetic(block)
         if not block.available:
@@ -180,11 +188,13 @@ class EvalHarness:
         if metric not in METRIC_DIRECTION:
             raise ValueError(f"unknown metric {metric!r}")
 
-        # M7, at the place the number is made.
-        split.assert_scaffold_disjoint(records)
-
         values: list[float] = []
         for seed in seeds:
+            # The split is resampled per seed (AM-6). M7 disjointness is
+            # re-asserted at score time for every seed's split -- the place the
+            # number is made, not only the place the split was built.
+            split = scaffold_split(records, seed=seed)
+            split.assert_scaffold_disjoint(records)
             value = self._one_seed(block, records, split, seed=seed, metric=metric)
             if not math.isfinite(value):
                 # A NaN metric is a non-result, not a result that happens to be
@@ -273,12 +283,16 @@ class EvalHarness:
         self,
         blocks: Mapping[str, FeatureBlock],
         records: Sequence[CompoundRecord],
-        split: Split,
         *,
         seeds: Sequence[int],
         metrics: Sequence[str] = (METRIC_RMSE, METRIC_SPEARMAN),
     ) -> EvalReport:
-        """Score every available arm and produce deltas where both arms ran."""
+        """Score every available arm and produce deltas where both arms ran.
+
+        AM-6: no `split` is passed in; `score_arm` derives the scaffold split
+        per seed from `records`, so every arm is scored on the same per-seed
+        resampled splits (the derivation is deterministic in the seed).
+        """
         self._check_seeds(seeds)
         for block in blocks.values():
             self._check_synthetic(block)
@@ -294,7 +308,7 @@ class EvalHarness:
             if not block.available:
                 continue
             scores[name] = {
-                metric: self.score_arm(block, records, split, seeds=seeds, metric=metric)
+                metric: self.score_arm(block, records, seeds=seeds, metric=metric)
                 for metric in metrics
             }
 

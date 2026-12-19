@@ -259,7 +259,6 @@ def test_a_config_change_changes_the_key() -> None:
 
     base = PipelineConfig.default()
     for field, value in (
-        ("split_seed", 7),
         ("held_out_frac", 0.3),
         ("seeds", (0, 1, 2, 3, 4, 5)),
         ("metrics", (METRIC_RMSE,)),
@@ -293,21 +292,24 @@ def test_unavailable_arm_reports_rather_than_fabricates() -> None:
     assert "no network" in (block.reason or "")
 
 
-def test_non_finite_metric_is_refused_not_reported() -> None:
+def test_non_finite_metric_is_refused_not_reported(monkeypatch) -> None:
     """A NaN metric is a non-result, not a result that happens to be NaN."""
+    import chipsim_transport.eval.harness as harness_mod
     from chipsim_transport.eval.harness import EvalHarness
 
     harness = EvalHarness(_bar())
     block = _block(ARM_FALLBACK, IDS)
     records = _records(IDS)
-    # Stand in for the one place a NaN is actually born: a held-out fold too
-    # small for the metric. Patching here keeps the test about the guard.
+    # AM-6: the harness derives the split per seed. Pin that derivation to a
+    # known one-per-fold split so the test stays about the NaN guard, not about
+    # how three compounds happen to split. Stand in for the one place a NaN is
+    # actually born: a held-out fold too small for the metric.
+    monkeypatch.setattr(harness_mod, "scaffold_split", lambda *a, **k: _split(IDS))
     harness._one_seed = lambda *a, **k: float("nan")  # type: ignore[method-assign]
     with pytest.raises(ArmUnavailableError, match="non-finite"):
         harness.score_arm(
             block,
             records,
-            _split(IDS),
             seeds=(0, 1, 2, 3, 4),
             metric=METRIC_RMSE,
         )
