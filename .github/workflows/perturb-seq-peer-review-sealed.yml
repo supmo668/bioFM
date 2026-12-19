@@ -2,7 +2,7 @@ name: perturb-seq-peer-review-sealed
 
 # The perturb-seq-peer-review sealed suite in CI, with poppler installed (CONA-210, decided on CONA-207).
 #
-# The 15 package/T4.3 tests that read the double-blind PDF skip on any host without pdftotext and
+# The 17 package/T4.3 tests that read the double-blind PDF skip on any host without pdftotext and
 # pdfinfo, and no other workflow ran this suite, so a checker change that broke the anonymity check
 # went uncaught. This job installs poppler-utils and runs the agency.yaml line
 # tests.referee_command_perturb-seq-eval on the PR's checkout, the way tools/referee runs it (eval from
@@ -26,6 +26,15 @@ name: perturb-seq-peer-review-sealed
 # citations tests turning from skip to run once their date passes. The daily run on main catches either
 # within a day. GitHub runs schedules on the default branch only. In a public repository it disables
 # them after 60 days with no repository activity, and they stay off until someone re-enables the workflow.
+#
+# Scheduled failures (CONA-223): GitHub mails a failed scheduled run only to the last editor of the
+# cron line, so the notify-scheduled-failure job opens a GitHub issue (title below) on a failed
+# schedule run, or comments on it while it is still open. Close the issue once the suite is green
+# again. To check the path, dispatch with simulate_scheduled_failure: the suite job fails at once
+# and the notify job runs as for a schedule, marking its issue text as simulated.
+#
+# Concurrency (CONA-223): the group names the event, so a schedule run on main never replaces a
+# pending push run on main (or the other way round).
 
 on:
   push:
@@ -45,12 +54,17 @@ on:
     # 06:17 UTC daily, off the top of the hour when GitHub's scheduler is busiest.
     - cron: "17 6 * * *"
   workflow_dispatch:
+    inputs:
+      simulate_scheduled_failure:
+        description: "Fail the suite job at once and run the scheduled-failure notification"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: perturb-seq-peer-review-sealed-${{ github.ref }}
+  group: perturb-seq-peer-review-sealed-${{ github.event_name }}-${{ github.ref }}
   # Cancel superseded PR runs only: every main commit keeps its own record.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -59,6 +73,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - name: Simulated failure (dispatch input simulate_scheduled_failure)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.simulate_scheduled_failure }}
+        run: |
+          echo "::error::Simulated failure: checks the scheduled-failure notification."
+          exit 1
+
       # The PR head, not the synthetic merge commit: the result is for the commit the PR names.
       # Full history: the referee line fetches the sealed branch into this clone.
       - uses: actions/checkout@v4
@@ -133,4 +153,43 @@ jobs:
             echo "--- non-pass lines of the referee output:"
             grep -vE '^RESULT pass ' "$out" || true
             exit 1
+          fi
+
+  notify-scheduled-failure:
+    needs: sealed-suite
+    if: >-
+      ${{ always() && needs.sealed-suite.result == 'failure' &&
+      (github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && inputs.simulate_scheduled_failure)) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or comment on the scheduled-failure issue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: "ci: perturb-seq-peer-review-sealed scheduled run failed"
+          SIMULATED: ${{ github.event_name == 'workflow_dispatch' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          note=""
+          [ "$SIMULATED" = "true" ] && note=" (simulated: workflow_dispatch with simulate_scheduled_failure, not a real failure)"
+          body="The perturb-seq-peer-review sealed suite failed on ${GITHUB_EVENT_NAME}${note}.
+
+          - run: ${RUN_URL}
+          - ref: ${GITHUB_REF} · commit ${GITHUB_SHA:0:8}
+
+          The run summary lists the PLAN and RESULT counts and the failing tests. Close this issue once the suite is green again."
+          num="$(gh issue list --state open --search "\"${TITLE}\" in:title" --json number,title --limit 50 \
+            | jq -r --arg t "$TITLE" 'map(select(.title == $t)) | .[0].number // empty')"
+          if [ -n "$num" ]; then
+            gh issue comment "$num" --body "$body"
+            echo "Commented on issue #${num}." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            url="$(gh issue create --title "$TITLE" --body "$body")"
+            echo "Opened ${url}." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
