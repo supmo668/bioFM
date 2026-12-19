@@ -368,8 +368,20 @@ def test_run_refuses_on_an_unusable_runner() -> None:
         runner.run(GpuJob(leg=GpuLeg.SANITY_PROBE, payload={}))
 
 
-def test_molab_reports_zero_spend() -> None:
-    assert MolabRunner(url="x", token="y").name == "molab"
+def test_molab_reports_zero_spend(monkeypatch: pytest.MonkeyPatch) -> None:
+    # molab is the no-spend default, and run() stamps usd=0.0 (molab.py). The
+    # name check alone never exercised that. Drive run() past the probe and the
+    # (deliberately unimplemented) sandbox execution with fakes, so the
+    # zero-spend property the test name promises is actually asserted.
+    runner = MolabRunner(url="https://sb-test.sb.molab.run", token="t")
+    assert runner.name == "molab"
+    monkeypatch.setattr(
+        runner, "probe", lambda: RunnerHealth(state=RunnerState.READY, detail="fake ready")
+    )
+    monkeypatch.setattr(runner, "_execute", lambda job: {"a": (1.0, 2.0), "b": (3.0, 4.0)})
+    result = runner.run(GpuJob(leg=GpuLeg.SANITY_PROBE, payload={}))
+    assert result.usd == 0.0
+    assert result.per_compound_seconds >= 0.0
 
 
 # -------------------------------------------------------------- T16 vertex
