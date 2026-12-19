@@ -2,23 +2,39 @@
 """Peer-review deliverable checker (C9 of workstreams/perturb-seq-peer-review/AND.md).
 
     check.py <deliverable> [--root DIR] [--pr-dir DIR] [--approvals FILE] [--today YYYY-MM-DD]
+             [--pdf FILE] [--zip FILE]
 
-Deliverables: lock, venues, review, changes, citations, caltech, all.
+Deliverables: lock, venues, review, changes, citations, caltech, anon, supplement, package,
+evidence, all.
 Exit 0 when the deliverable meets its contract; exit 1 with one line per violation on stdout.
 A named deliverable whose file is missing fails; `all` skips deliverables whose file is absent and
-always runs the lock check and the commit rule of `changes` (T2.3).
+always runs the lock check and the commit rule of `changes` (T2.3). `anon`, `package` and `evidence`
+read the chosen venue (venues.yaml): `all` runs `anon` once the package manuscript exists and the venue
+is double-blind, `package` once the package directory exists, `evidence` once its index exists.
+`--pdf` (for `anon`, used by scripts/paper/build_anon.py) reads that PDF instead of the package's.
+`supplement` checks the anonymised supplementary ZIP (`--zip`, default build/supplement/
+supplementary.zip, built by scripts/paper/build_supplement.py) with the terms `anon` uses; `all`
+runs it only when `--zip` names the ZIP (a local build left in build/ is not read).
 """
 
 from __future__ import annotations
 
 import argparse
 import ast
+import bz2
 import datetime as dt
+import gzip
 import hashlib
+import io
 import json
+import lzma
 import re
+import shutil
 import subprocess
 import sys
+import unicodedata
+import zipfile
+import zlib
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -62,6 +78,8 @@ class Ctx:
     pr_dir: Path
     approvals: Path
     today: dt.date
+    pdf: Path | None = None  # `anon --pdf`: the PDF T4.3 reads instead of the package manuscript
+    zip: Path | None = None  # `supplement --zip`: the ZIP to read instead of the default build
 
     def rel(self, path: Path) -> str:
         try:
@@ -719,28 +737,84 @@ def is_manuscript_source(rel: str) -> bool:
     return any(rel == m or (m.endswith("/") and rel.startswith(m)) for m in MANUSCRIPT_SOURCE)
 
 
-def _range_commits(ctx: Ctx) -> list[str] | None:
-    """Non-merge commits of v0.6.3..HEAD, oldest first; None when the base tag is missing."""
+def _range_commits(ctx: Ctx) -> list[tuple[str, bool]] | None:
+    """Commits of v0.6.3..HEAD as (sha, is a merge), merges included, oldest first; None when the
+    base tag is missing."""
     if _git(ctx, "rev-parse", "--verify", "--quiet", f"{BASE_TAG}^{{commit}}").returncode:
         return None
-    out = _git(ctx, "rev-list", "--reverse", "--no-merges", f"{BASE_TAG}..HEAD")
-    return out.stdout.split()
+    out = _git(ctx, "rev-list", "--reverse", "--parents", f"{BASE_TAG}..HEAD")
+    return [(line.split()[0], len(line.split()) > 2) for line in out.stdout.splitlines() if line]
 
 
-def _commit_files(ctx: Ctx, sha: str) -> list[str]:
-    """Project-relative paths a commit touches (paths outside the project keep their repo path)."""
-    out = _git(ctx, "diff-tree", "--no-commit-id", "--name-only", "-r", "--root", sha).stdout
-    return [_project_rel(ctx, p) for p in out.split("\n") if p]
+def _git_bytes(ctx: Ctx, *args: str | bytes) -> bytes:
+    return subprocess.run(
+        ["git", "-C", str(ctx.root), *args], capture_output=True, check=False
+    ).stdout
+
+
+def _merge_edits(ctx: Ctx, sha: str, name: bytes) -> bool:
+    """Whether merge `sha` itself edits path `name`: its combined diff (`--cc`) keeps a hunk."""
+    cmd = ("--literal-pathspecs", "diff-tree", "--no-commit-id", "--cc", "-p", sha, "--", name)
+    return bool(_git_bytes(ctx, *cmd).strip())
+
+
+def _merge_own_paths(ctx: Ctx, sha: str) -> list[bytes] | None:
+    """The paths a two-parent merge edits itself, judged against git's own merge of its parents
+    (`git merge-tree`): a path whose result differs from that automatic merge is the merge's
+    edit, unless git left it conflicted and the merge resolved it hunk by hunk from the parents
+    (no `--cc` hunk). So a clean merge (renames included) edits nothing, and a merge whose result
+    takes an older parent's manuscript (one at or before the base) is charged with that revert.
+    None when there is no automatic merge to compare with (an octopus merge, or an old git)."""
+    parents = _git(ctx, "rev-list", "--parents", "-n", "1", sha).stdout.split()[1:]
+    if len(parents) != 2:
+        return None
+    r = subprocess.run(
+        ["git", "-C", str(ctx.root), "merge-tree", "--write-tree", "-z", "--name-only", *parents],
+        capture_output=True,
+        check=False,
+    )
+    if r.returncode not in (0, 1):
+        return None
+    fields = r.stdout.split(b"\0")
+    auto, conflicted = fields[0].decode(), set()
+    for name in fields[1:]:
+        if not name:
+            break
+        conflicted.add(name)
+    own = _git_bytes(ctx, "diff-tree", "-z", "--no-commit-id", "--name-only", "-r", auto, sha)
+    return [n for n in own.split(b"\0") if n and (n not in conflicted or _merge_edits(ctx, sha, n))]
+
+
+def _commit_files(ctx: Ctx, sha: str, merge: bool = False) -> list[str]:
+    """Project-relative paths a commit touches (paths outside the project keep their repo path).
+
+    A merge touches only the paths it edits itself (`_merge_own_paths`): a conflict resolution
+    written anew, a line added in the merge, or a result that takes an older parent's version.
+    A clean merge, or a resolution that keeps one side, touches nothing itself; the commits it
+    brings in are in the range on their own. With no automatic merge to compare with, git's
+    combined diff (`--cc`) decides: a path with a hunk taken from no parent."""
+    # -z: git otherwise quotes a name with a non-ASCII or special character ("paper/sections/r\303...")
+    # and the quoted form would never match the manuscript source.
+    # bytes, decoded with backslashreplace: with -z git prints a name's raw bytes, and one that is
+    # not UTF-8 must be reported (as r\xe9.tex), not crash the deliverable.
+    names = _merge_own_paths(ctx, sha) if merge else None
+    if names is None:
+        names = _git_bytes(
+            ctx, "diff-tree", "-z", "--no-commit-id", "--name-only", "-r", "--root", "--cc", sha
+        ).split(b"\0")
+        if merge:
+            names = [n for n in names if n and _merge_edits(ctx, sha, n)]
+    return [_project_rel(ctx, n.decode("utf-8", "backslashreplace")) for n in names if n]
 
 
 def check_commits(ctx: Ctx, changes: list) -> list[str]:
     """T2.3 over the commits: every commit in v0.6.3..HEAD that touches the manuscript source is
-    listed in a change; a listed commit touches only the files its entries name and fixes one
-    finding; a change's commit is in the range."""
+    listed in a change; a listed commit touches no manuscript-source file its entries do not
+    name (CR15) and fixes one finding; a change's commit is in the range."""
     commits = _range_commits(ctx)
     if commits is None:
         return [f"changes: base tag {BASE_TAG} not found; the commit rule (T2.3) cannot run"]
-    in_range = set(commits)
+    in_range = {sha for sha, _ in commits}
     W = "change_list.yaml"
     errs: list[str] = []
     named: dict[str, set[str]] = {}  # full sha -> files its entries name
@@ -760,11 +834,13 @@ def check_commits(ctx: Ctx, changes: list) -> list[str]:
         files = c.get("files") if isinstance(c.get("files"), list) else []
         named.setdefault(sha, set()).update(_project_rel(ctx, f) for f in files)
         findings_of.setdefault(sha, set()).add(str(c.get("finding")))
-    for sha in commits:
-        touched = _commit_files(ctx, sha)
+    for sha, merge in commits:
+        touched = _commit_files(ctx, sha, merge)
         if sha in named:
+            # CR15: "touches only the files its entry names" counts the manuscript source only;
+            # every other path is outside T2.3 by name, so a listed commit may also touch one.
             for f in touched:
-                if f not in named[sha]:
+                if is_manuscript_source(f) and f not in named[sha]:
                     errs.append(
                         f"{W}: commit {sha[:8]} touches {f}, which no change entry for it names (T2.3)"
                     )
@@ -783,7 +859,7 @@ def check_commits(ctx: Ctx, changes: list) -> list[str]:
 
 
 def check_changes(ctx: Ctx) -> list[str]:
-    """T2.1 (with the change list present) and T2.3; T2.2's assert count is in the lock check."""
+    """T2.1 (once the change list exists, CR16) and T2.3; T2.2's assert count is in the lock check."""
     W = "change_list.yaml"
     path = ctx.pr_dir / W
     if not path.is_file():
@@ -1054,6 +1130,766 @@ def _caltech_citations(ctx: Ctx) -> list[str]:
     return errs
 
 
+# ---------------------------------------------------------------- anonymised copy (R4: T4.3)
+
+# The manuscript file of a venue package (C4); T4.3 reads it for a double-blind venue.
+MANUSCRIPT_PDF = "manuscript.pdf"
+_HYPHENS = "-\u00ad\u2010\u2011\u2012\u2013"
+
+
+def _anon_norm(text: str) -> str:
+    """Compare text as pdftotext may break it: compatibility forms (ligatures), case, every
+    whitespace and every hyphen dropped, so "Mang-\\nyin" and "MANG-YIN" both read "mangyin"."""
+    text = unicodedata.normalize("NFKC", text).casefold()
+    return "".join(ch for ch in text if not ch.isspace() and ch not in _HYPHENS)
+
+
+def anon_terms(project: Path) -> dict[str, str]:
+    """T4.3: what the anonymised PDF must not hold, each with a label for the report. Read from
+    CITATION.cff (every author's full name in both orders, affiliation, e-mail and ORCID; the
+    repository URL and the GitHub handle in it) and the paper's DOIs (CR8). A family name alone
+    is not a term: it would match ordinary words."""
+    terms: dict[str, str] = {d: "a paper DOI" for d in paper_dois(project)}
+    cff = project / "CITATION.cff"
+    doc = yaml.safe_load(cff.read_text()) if cff.is_file() else None
+    doc = doc if isinstance(doc, dict) else {}
+    for a in doc.get("authors") or []:
+        if not isinstance(a, dict):
+            continue
+        given, family = a.get("given-names"), a.get("family-names")
+        if filled(given) and filled(family):
+            terms[f"{given} {family}"] = "the author's name"
+            terms[f"{family}, {given}"] = "the author's name"
+        for key, label in (("affiliation", "the affiliation"), ("email", "the e-mail")):
+            if filled(a.get(key)):
+                terms[str(a[key])] = label
+        if filled(a.get("orcid")):
+            terms[str(a["orcid"]).rstrip("/").rsplit("/", 1)[-1]] = "the ORCID"
+    repo_url = doc.get("repository-code")
+    if filled(repo_url):
+        terms[str(repo_url)] = "the repository URL"
+        parts = urlsplit(str(repo_url))
+        path = [x for x in parts.path.split("/") if x]
+        terms[f"{parts.hostname}/{'/'.join(path)}"] = "the repository URL"
+        if path:
+            terms[f"{parts.hostname}/{path[0]}"] = "the GitHub handle"
+            terms[path[0]] = "the GitHub handle"
+        if len(path) >= 2:
+            terms[path[-1].removesuffix(".git")] = "the repository name"
+    return {t: label for t, label in terms.items() if _anon_norm(t)}
+
+
+def anon_violations(text: str, where: str, terms: dict[str, str]) -> list[str]:
+    """T4.3 on one text (the PDF's text or its metadata): one line per term found."""
+    body = _anon_norm(text)
+    found = sorted({label for t, label in terms.items() if _anon_norm(t) in body})
+    return [f"anon: {where} holds {label} (T4.3)" for label in found]
+
+
+def chosen_slug(ctx: Ctx) -> str | None:
+    """venues.yaml's chosen slug; None while there is no file, no choice or a stopped one."""
+    if not (ctx.pr_dir / "venues.yaml").is_file():
+        return None
+    doc, errs = load_yaml(ctx.pr_dir / "venues.yaml")
+    chosen = doc.get("chosen") if not errs and isinstance(doc, dict) else None
+    slug = chosen.get("slug") if isinstance(chosen, dict) else None
+    return str(slug) if filled(slug) else None
+
+
+def chosen_is_double_blind(ctx: Ctx) -> bool:
+    """T4.3 applies to a double-blind venue. A chosen venue missing from the shortlist, or with
+    no `blind` value, counts as double-blind (the check runs rather than being skipped)."""
+    slug = chosen_slug(ctx)
+    doc, errs = load_yaml(ctx.pr_dir / "venues.yaml")
+    for v in (doc.get("shortlist") or []) if not errs and isinstance(doc, dict) else []:
+        if isinstance(v, dict) and v.get("slug") == slug and v.get("blind") in ("single", "none"):
+            return False
+    return True
+
+
+def anon_pdf(ctx: Ctx) -> Path | None:
+    """The PDF T4.3 reads: `--pdf`, else the chosen venue's package manuscript."""
+    if ctx.pdf is not None:
+        return ctx.pdf
+    slug = chosen_slug(ctx)
+    return ctx.pr_dir / "package" / slug / MANUSCRIPT_PDF if slug else None
+
+
+def check_anon(ctx: Ctx) -> list[str]:
+    """T4.3: the anonymised PDF's text (pdftotext) and metadata (pdfinfo) hold none of the terms.
+    A missing tool fails closed; it is never skipped."""
+    if ctx.pdf is None and chosen_slug(ctx) and not chosen_is_double_blind(ctx):
+        return []  # T4.3 is for a double-blind venue only
+    pdf = anon_pdf(ctx)
+    if pdf is None:
+        return ["anon: venues.yaml names no chosen venue, so there is no package manuscript (T4.3)"]
+    if not pdf.is_file():
+        return [f"anon: {ctx.rel(pdf)} missing; T4.3 reads the built anonymised PDF"]
+    missing = [t for t in ("pdftotext", "pdfinfo") if shutil.which(t) is None]
+    if missing:
+        return [f"anon: {t} not found on PATH; T4.3 cannot read {ctx.rel(pdf)}" for t in missing]
+    terms = anon_terms(ctx.project)
+    if "the author's name" not in terms.values():
+        # fail closed: with no author in CITATION.cff only the DOIs would be checked
+        return [
+            f"anon: {ctx.rel(ctx.project / 'CITATION.cff')} names no author; T4.3 has no name to look for"
+        ]
+    errs: list[str] = []
+    for what, cmd in (
+        ("text", ["pdftotext", "-enc", "UTF-8", str(pdf), "-"]),
+        ("metadata", ["pdfinfo", "-enc", "UTF-8", str(pdf)]),
+    ):
+        r = subprocess.run(cmd, capture_output=True, check=False)
+        if r.returncode:
+            errs.append(f"anon: {cmd[0]} failed on {ctx.rel(pdf)} (exit {r.returncode}) (T4.3)")
+            continue
+        out = r.stdout.decode("utf-8", "replace")
+        errs += anon_violations(out, f"{ctx.rel(pdf)} {what}", terms)
+    # Link targets, XMP and other objects pdftotext does not print: the PDF's own bytes with
+    # every FlateDecode stream inflated and every hex and UTF-16 string decoded.
+    raw, bad = pdf_streams_text(pdf.read_bytes())
+    errs += [f"anon: {ctx.rel(pdf)} {b} (T4.3)" for b in bad]
+    errs += anon_violations(raw, f"{ctx.rel(pdf)} objects and streams", terms)
+    return errs
+
+
+_PDF_STREAM_RE = re.compile(rb">>\s*stream\r?\n")
+
+
+def pdf_streams_text(data: bytes) -> tuple[str, list[str]]:
+    """A PDF's bytes as text with each FlateDecode stream replaced by its inflated content, then
+    its hex, UTF-16 and escaped literal strings decoded and appended, and one line per FlateDecode
+    stream that does not inflate (read nothing from it: fail closed). Other filters (ASCII85,
+    ASCIIHex, LZW, RunLength, DCT and the rest) are read as their raw bytes."""
+    out: list[bytes] = []
+    bad: list[str] = []
+    pos = 0
+    for m in _PDF_STREAM_RE.finditer(data):
+        if m.start() < pos:
+            continue
+        end = data.find(b"endstream", m.end())
+        if end < 0:
+            bad.append("has a stream with no endstream; it could not be read")
+            break
+        head = data[max(0, data.rfind(b"obj", 0, m.start())) : m.start()]
+        body = data[m.end() : end]
+        out.append(data[pos : m.end()])
+        if b"/FlateDecode" in head:
+            try:
+                out.append(zlib.decompressobj().decompress(body, _SUPP_INFLATE_MAX + 1))
+            except zlib.error:
+                bad.append(f"has a FlateDecode stream at byte {m.end()} that could not be read")
+        else:
+            out.append(body)
+        pos = end
+    out.append(data[pos:])
+    joined = b"".join(out)
+    strings = pdf_strings_text(joined)
+    if b"\\" in joined:  # the escapes of every literal string decoded (`Ex\\141mple`, `Jos\\351`)
+        strings.append(_PDF_ESCAPE_RE.sub(_pdf_unescape, joined).decode("latin-1"))
+    return joined.decode("latin-1") + ("\n" + "\n".join(strings) if strings else ""), bad
+
+
+# A hex string: `<` (not a dictionary's `<<`), hex digits and white space, `>`. One character
+# class, so a long unclosed run backtracks linearly; an all-white-space match decodes to nothing.
+_PDF_HEX_RE = re.compile(rb"(?<!<)<([0-9A-Fa-f\s]+)>")
+# A literal string that opens with a byte-order mark, as raw bytes or as octal escapes.
+_PDF_BOM_LITERAL_RE = re.compile(rb"\((?:\xfe\xff|\xff\xfe|\\376\\377|\\377\\376)")
+_PDF_LITERAL_MAX = 1 << 16  # a literal string is read up to this many bytes of the file
+_PDF_ESCAPES = {ord("n"): 10, ord("r"): 13, ord("t"): 9, ord("b"): 8, ord("f"): 12}
+# One escape of a literal string (PDF 32000-1 7.3.4.2): up to three octal digits, a line
+# continuation, or any other byte. Decoded over the whole file, not per string, so the pass is
+# linear and needs no parse of where each literal starts; the raw bytes are matched as well.
+_PDF_ESCAPE_RE = re.compile(rb"\\([0-7]{1,3}|\r\n|.)", re.DOTALL)
+
+
+def _pdf_unescape(m: re.Match[bytes]) -> bytes:
+    e = m.group(1)
+    if e[:1].isdigit():
+        return bytes([int(e, 8) & 0xFF])
+    if e in (b"\r\n", b"\r", b"\n"):
+        return b""
+    return bytes([_PDF_ESCAPES.get(e[0], e[0])])
+
+
+def pdf_strings_text(data: bytes) -> list[str]:
+    """T4.3 and T4.6 (CONA-212): the PDF strings a byte search cannot read, decoded. Every hex string
+    (`<4164...>`), and every literal string that opens with a UTF-16 byte-order mark (FEFF, raw
+    or as `\\376\\377`), as text: UTF-16 when it opens with a BOM, UTF-8 with the UTF-8 BOM,
+    else Latin-1. A plain literal string's escapes are decoded by pdf_streams_text."""
+    found = [_pdf_text_string(_pdf_hex(m.group(1))) for m in _PDF_HEX_RE.finditer(data)]
+    # The next search starts where the literal ended, so each byte is read once (QG SEC-1): a
+    # BOM inside a literal is part of that literal's text, already decoded with it.
+    pos = 0
+    while m := _PDF_BOM_LITERAL_RE.search(data, pos):
+        body, pos = _pdf_literal(data, m.start() + 1)
+        found.append(_pdf_text_string(body))
+    return [s for s in found if s.strip()]
+
+
+def _pdf_hex(digits: bytes) -> bytes:
+    """A hex string's bytes; an odd last digit takes an implied 0 (PDF 32000-1 7.3.4.3)."""
+    digits = re.sub(rb"\s+", b"", digits)
+    return bytes.fromhex((digits + b"0" * (len(digits) % 2)).decode("ascii"))
+
+
+def _pdf_literal(data: bytes, i: int) -> tuple[bytes, int]:
+    """The bytes of the literal string whose `(` is at i - 1 (PDF 32000-1 7.3.4.2), and the
+    index just past it: escapes decoded, a backslash before an end of line dropped with it,
+    balanced parentheses kept. An unterminated string is read to _PDF_LITERAL_MAX bytes."""
+    out = bytearray()
+    depth = 1
+    stop = min(len(data), i + _PDF_LITERAL_MAX)
+    while i < stop:
+        c = data[i]
+        i += 1
+        if c == 0x5C and i < stop:  # backslash
+            e = data[i]
+            i += 1
+            if 0x30 <= e <= 0x37:  # up to three octal digits
+                n, k = e - 0x30, 1
+                while k < 3 and i < stop and 0x30 <= data[i] <= 0x37:
+                    n, k, i = n * 8 + data[i] - 0x30, k + 1, i + 1
+                out.append(n & 0xFF)
+            elif e in (0x0A, 0x0D):  # line continuation
+                if e == 0x0D and i < stop and data[i] == 0x0A:
+                    i += 1
+            else:
+                out.append(_PDF_ESCAPES.get(e, e))
+            continue
+        if c == 0x28:
+            depth += 1
+        elif c == 0x29:
+            depth -= 1
+            if depth == 0:
+                break
+        out.append(c)
+    return bytes(out), i
+
+
+def _pdf_text_string(b: bytes) -> str:
+    """A PDF text string's bytes as text, by its byte-order mark; Latin-1 without one."""
+    if b.startswith(b"\xfe\xff"):
+        return b[2:].decode("utf-16-be", "replace")
+    if b.startswith(b"\xff\xfe"):
+        return b[2:].decode("utf-16-le", "replace")
+    if b.startswith(b"\xef\xbb\xbf"):
+        return b[3:].decode("utf-8", "replace")
+    return b.decode("latin-1")
+
+
+def anon_present(ctx: Ctx) -> bool:
+    pdf = anon_pdf(ctx)
+    return pdf is not None and pdf.is_file() and chosen_is_double_blind(ctx)
+
+
+# ---------------------------------------------------------------- supplementary ZIP (R4: T4.6)
+
+# TMLR's author guide: "up to 100MB of supplementary material ... in PDF or ZIP format ... must be
+# anonymized". Read as decimal megabytes, the stricter reading.
+SUPPLEMENT_MAX_BYTES = 100_000_000
+SUPPLEMENT_ZIP = Path("build") / "supplement" / "supplementary.zip"
+# A compressed member is read inflated up to this size; a member larger than _SUPP_MEMBER_MAX is
+# not read. Either is a violation, never a skip.
+_SUPP_INFLATE_MAX = 1_000_000_000
+_SUPP_MEMBER_MAX = 200_000_000
+# A ZIP inside a ZIP is read this many levels down; deeper is a violation.
+_SUPP_MAX_DEPTH = 3
+HOME_RE = re.compile(r"(?:/home|/Users)/(?!anon\b)[A-Za-z0-9._-]+|[A-Za-z]:\\Users\\[^\\\s\"']+")
+_HEX_RE = re.compile(r"(?<![0-9A-Za-z])[0-9a-f]{7,40}(?![0-9A-Za-z])")
+
+
+def repo_commits(root: Path) -> tuple[set[str] | None, str | None]:
+    """Every commit of the repository (`git rev-list --all`), or None and the reason it could
+    not be read: a shallow clone hides commits, so it is a reason too."""
+    r = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "--is-shallow-repository"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if r.returncode:
+        return None, "the repository's commits could not be read (git rev-parse failed)"
+    if r.stdout.strip() == "true":
+        return None, "the clone is shallow, so its commit hashes cannot all be read"
+    r = subprocess.run(
+        ["git", "-C", str(root), "rev-list", "--all"], capture_output=True, text=True, check=False
+    )
+    if r.returncode:
+        return None, "the repository's commits could not be read (git rev-list failed)"
+    return set(r.stdout.split()), None
+
+
+def commit_tokens(text: str, commits: set[str]) -> list[str]:
+    """The hex strings in `text` (7 to 40 characters) that are a commit of the repository or the
+    start of one. A string of digits only counts from 12 characters, so dates and counts in run
+    files are not taken for hashes."""
+    by7: dict[str, list[str]] = {}
+    for c in commits:
+        by7.setdefault(c[:7], []).append(c)
+    found = []
+    for m in _HEX_RE.finditer(text):
+        t = m.group(0)
+        if t.isdigit() and len(t) < 12:
+            continue
+        if any(c.startswith(t) for c in by7.get(t[:7], ())):
+            found.append(t)
+    return found
+
+
+def supplement_text_violations(
+    text: str, what: str, terms: dict[str, str], commits: set[str]
+) -> list[str]:
+    """T4.6 on one text: the T4.3 terms, a home-directory path and a commit hash of the
+    repository."""
+    errs = [
+        e.replace("anon: ", "supplement: ", 1).replace("(T4.3)", "(T4.6)")
+        for e in anon_violations(text, what, terms)
+    ]
+    if HOME_RE.search(text):
+        errs.append(f"supplement: {what} holds a home-directory path (T4.6)")
+    if commit_tokens(text, commits):
+        errs.append(f"supplement: {what} holds a commit hash of the repository (T4.6)")
+    return errs
+
+
+def _supp_read(name: str, data: bytes, depth: int) -> tuple[list[tuple[str, bytes]], list[str]]:
+    """What a member holds, read by its content, not its name: [(name, text bytes)] and the
+    reasons a part could not be read (each one a violation). A ZIP is opened (up to
+    _SUPP_MAX_DEPTH levels), gzip, bzip2 and xz are inflated, a PDF is read as T4.3 reads it
+    (pdf_streams_text: FlateDecode streams inflated, hex, UTF-16 and escaped literal strings
+    decoded), UTF-16 with a byte-order mark is decoded; other bytes that are not UTF-8 are not
+    read."""
+    if data[:4] == b"PK\x03\x04" or data[:4] == b"PK\x05\x06":
+        if depth >= _SUPP_MAX_DEPTH:
+            return [], [f"{name} is a ZIP nested deeper than {_SUPP_MAX_DEPTH} levels; not read"]
+        try:
+            with zipfile.ZipFile(io.BytesIO(data)) as z:
+                return _supp_zip(z, f"{name}!", depth + 1)
+        except (zipfile.BadZipFile, OSError, EOFError, RuntimeError) as exc:
+            return [], [f"{name} could not be read as a ZIP ({exc.__class__.__name__})"]
+    for magic, opener, kind in (
+        (b"\x1f\x8b", lambda b: gzip.GzipFile(fileobj=b), "gzip"),
+        (b"BZh", bz2.BZ2File, "bzip2"),
+        (b"\xfd7zXZ\x00", lzma.LZMAFile, "xz"),
+    ):
+        if data.startswith(magic):
+            try:
+                with opener(io.BytesIO(data)) as f:
+                    inner = f.read(_SUPP_INFLATE_MAX + 1)
+            except (OSError, EOFError, lzma.LZMAError) as exc:
+                return [], [f"{name} could not be read as {kind} ({exc.__class__.__name__})"]
+            if len(inner) > _SUPP_INFLATE_MAX:
+                return [], [f"{name} inflates past {_SUPP_INFLATE_MAX} bytes; not read"]
+            return _supp_read(f"{name}!", inner, depth)
+    if data.startswith(b"%PDF"):
+        text, bad = pdf_streams_text(data)
+        return [(name, text.encode("utf-8", "surrogatepass"))], [f"{name} {b}" for b in bad]
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        try:
+            return [(name, data.decode("utf-16").encode("utf-8"))], []
+        except UnicodeDecodeError:
+            return [], [f"{name} could not be read as UTF-16"]
+    try:
+        data.decode("utf-8")
+        text = b"\x00" not in data  # text files hold no NUL bytes; a tar or binary format does
+    except UnicodeDecodeError:
+        text = False
+    if not text:
+        return [], [f"{name} is not text and not a format the check reads; not read"]
+    return [(name, data)], []
+
+
+def _supp_zip(
+    z: zipfile.ZipFile, prefix: str, depth: int
+) -> tuple[list[tuple[str, bytes]], list[str]]:
+    texts: list[tuple[str, bytes]] = []
+    bad: list[str] = []
+    if z.comment:
+        texts.append((f"{prefix}(archive comment)", z.comment))
+    for info in z.infolist():
+        name = f"{prefix}{info.filename}"
+        texts.append((f"{name} (name)", info.filename.encode("utf-8")))
+        if ".git" in re.split(r"[/!]", info.filename):
+            bad.append(f"{name} is in a .git directory")
+        if info.comment:
+            texts.append((f"{name} (comment)", info.comment))
+        if info.is_dir():
+            continue
+        if info.file_size > _SUPP_MEMBER_MAX:
+            bad.append(f"{name} is larger than {_SUPP_MEMBER_MAX} bytes; not read")
+            continue
+        try:
+            data = z.read(info)
+        except (zipfile.BadZipFile, OSError, EOFError, RuntimeError, zlib.error) as exc:
+            bad.append(f"{name} could not be read ({exc.__class__.__name__})")
+            continue
+        t, b = _supp_read(name, data, depth)
+        texts += t
+        bad += b
+    return texts, bad
+
+
+def supplement_violations(
+    zpath: Path, where: str, terms: dict[str, str], commits: set[str]
+) -> list[str]:
+    """T4.6: the ZIP is at most SUPPLEMENT_MAX_BYTES; it holds no `.git` directory at any depth;
+    no member's name, comment or content holds a T4.3 term, the repository's name, a
+    home-directory path or a commit hash of the repository; and every member is read (a member
+    the check cannot read is a violation, never a pass)."""
+    errs: list[str] = []
+    size = zpath.stat().st_size
+    if size > SUPPLEMENT_MAX_BYTES:
+        errs.append(
+            f"supplement: {where} is {size} bytes, over TMLR's 100 MB limit "
+            f"({SUPPLEMENT_MAX_BYTES} bytes) (T4.6)"
+        )
+    try:
+        z = zipfile.ZipFile(zpath)
+    except (zipfile.BadZipFile, OSError) as exc:
+        return errs + [
+            f"supplement: {where} is not a readable ZIP ({exc.__class__.__name__}) (T4.6)"
+        ]
+    with z:
+        texts, bad = _supp_zip(z, "", 0)
+    errs += [f"supplement: {where} member {b} (T4.6)" for b in bad]
+    for name, data in texts:
+        text = data.decode("utf-8", "replace")
+        errs += supplement_text_violations(text, f"{where} member {name}", terms, commits)
+    return errs
+
+
+def supplement_zip(ctx: Ctx) -> Path:
+    return ctx.zip if ctx.zip is not None else ctx.project / SUPPLEMENT_ZIP
+
+
+def check_supplement(ctx: Ctx) -> list[str]:
+    zpath = supplement_zip(ctx)
+    if not zpath.is_file():
+        builder = "scripts/paper/build_supplement.py"
+        return [f"supplement: {ctx.rel(zpath)} missing; {builder} builds it (T4.6)"]
+    terms = anon_terms(ctx.project)
+    if "the author's name" not in terms.values():
+        cff = ctx.rel(ctx.project / "CITATION.cff")
+        return [f"supplement: {cff} names no author; there is no name to look for (T4.6)"]
+    commits, why = repo_commits(ctx.root)
+    if commits is None:
+        return [f"supplement: {why}; T4.6 cannot check for them"]
+    return supplement_violations(zpath, ctx.rel(zpath), terms, commits)
+
+
+def supplement_present(ctx: Ctx) -> bool:
+    """`all` checks the ZIP it is given (`--zip`); a local build left in build/ is not read,
+    so `all` gives the same answer on every checkout."""
+    return ctx.zip is not None
+
+
+# ---------------------------------------------------------------- package (R4: T4.1, T4.2)
+
+STATEMENT_KEYS = (
+    "data_and_code_availability",
+    "prior_versions",
+    "preregistration",
+    "language_model_assistance",
+    "competing_interests",
+)
+PACKAGE_TEXT_FILES = ("cover_letter.md", "form_guide.md")
+# abstract.txt is the abstract the author pastes into the submission form (CONA-221). It is not
+# one of T4.1's required files: it is checked when the package has it (CR22).
+ABSTRACT_FILE = "abstract.txt"
+# The build record of the package manuscript (CI run, commit, sha256; CONA-206).
+PROVENANCE = "manuscript.provenance.yaml"
+DOI_RE = re.compile(r"10\.\d{4,9}/[^\s\"'<>()\]\[,;]+", re.IGNORECASE)
+
+
+def chosen_dir(ctx: Ctx, sub: str) -> Path | None:
+    slug = chosen_slug(ctx)
+    return ctx.pr_dir / sub / slug if slug else None
+
+
+def _statement_text(value: Any) -> str:
+    """A statement is text, or a mapping whose `text` is the statement (other keys, such as the
+    author's confirmation, describe it)."""
+    if isinstance(value, dict):
+        value = value.get("text")
+    return value.strip() if isinstance(value, str) else ""
+
+
+# ------------------------------------------------- the plain-text abstract (T4.1; CONA-221)
+
+# The abstract field of OpenReview's journal submission form, which TMLR runs on: `maxLength`
+# 5000 in openreview-py openreview/journal/invitation.py (evidence/tmlr/, the pinned commit).
+ABSTRACT_MAX_CHARS = 5000
+# The generated-number macros: scripts/paper/fill_v060_*.py name them \resX... and \explX...
+_GENERATED_NAME_RE = re.compile(r"\\(?:res|expl)[A-Z][A-Za-z]*")
+_ABSTRACT_RE = re.compile(r"\\begin\{abstract\}(.*?)\\end\{abstract\}", re.DOTALL)
+# A TeX comment also eats its line end and the next line's leading blanks.
+_TEX_COMMENT_RE = re.compile(r"(?<!\\)%[^\n]*(?:\n[ \t]*)?")
+_CITE_RE = re.compile(r"~?\\cite[A-Za-z]*\*?(?:\[[^\]]*\])*\{[^{}]*\}")
+_TEXTSC_RE = re.compile(r"\\textsc\{([^{}]*)\}")
+_MATH_NUMBER_RE = re.compile(r"\$(\d+(?:\.\d+)?)\$")
+# A value may hold one level of braces: a negative number is written \ensuremath{-0.715}.
+_NEWCOMMAND_RE = re.compile(r"\\newcommand\{\\([A-Za-z]+)\}\{((?:[^{}\n]|\{[^{}\n]*\})*)\}")
+_ENSUREMATH_RE = re.compile(r"\\ensuremath\{([^{}]*)\}")
+_MACRO_USE_RE = re.compile(r"\\([A-Za-z]+)(\{\})?")
+# What is not plain text outside math: a command, a TeX escape (\%, \&, ...) or a brace.
+_NOT_PLAIN_RE = re.compile(r"\\[A-Za-z]+|\\.|[{}]")
+_INLINE_MATH_RE = re.compile(r"\$[^$]*\$")
+
+
+class AbstractError(ValueError):
+    """paper.tex's abstract cannot be written as the plain text the form takes."""
+
+
+def generated_macros(project: Path) -> dict[str, str]:
+    """The generated numbers: each `\\newcommand{\\name}{value}` of the generated sections."""
+    macros: dict[str, str] = {}
+    for rel in GENERATED:
+        f = project / rel
+        if f.is_file():
+            text = f.read_text(encoding="utf-8", errors="replace")
+            for name, value in _NEWCOMMAND_RE.findall(text):
+                macros[name] = _ENSUREMATH_RE.sub(r"\1", value)
+    return macros
+
+
+def abstract_plain_text(project: Path) -> str:
+    """The abstract environment of paper.tex as the plain text the author pastes into the form:
+    comments and citation marks removed, small capitals unwrapped, a bare number in math taken
+    out of it, each generated number written out, ties and line breaks one space. Formulas stay
+    TeX, which the form accepts. Raises AbstractError when what is left is not plain text: a
+    generated number that is not defined, or a command, TeX escape or brace outside math."""
+    tex_path = project / "paper" / "paper.tex"
+    if not tex_path.is_file():
+        raise AbstractError("paper/paper.tex not found")
+    tex = _TEX_COMMENT_RE.sub("", tex_path.read_text(encoding="utf-8", errors="replace"))
+    found = _ABSTRACT_RE.findall(tex)
+    if len(found) != 1:
+        raise AbstractError(
+            "paper/paper.tex has no abstract environment"
+            if not found
+            else f"paper/paper.tex has {len(found)} abstract environments, not one"
+        )
+    body = _CITE_RE.sub("", found[0])
+    body = _TEXTSC_RE.sub(r"\1", body)
+    body = _MATH_NUMBER_RE.sub(r"\1", body)
+    macros = generated_macros(project)
+    body = _MACRO_USE_RE.sub(lambda m: macros.get(m.group(1), m.group(0)), body)
+    text = " ".join(body.replace("~", " ").split())
+    undefined = _GENERATED_NAME_RE.findall(text)
+    if undefined:
+        raise AbstractError(
+            f"paper/paper.tex's abstract uses {', '.join(sorted(set(undefined)))}, which no "
+            "generated section defines"
+        )
+    outside = _NOT_PLAIN_RE.findall(_INLINE_MATH_RE.sub(" ", text))
+    if outside:
+        raise AbstractError(
+            f"paper/paper.tex's abstract keeps {', '.join(sorted(set(outside)))} outside math, "
+            "not plain text"
+        )
+    return text
+
+
+def _abstract_errors(ctx: Ctx, d: Path, W: str) -> list[str]:
+    """T4.1 (CONA-221): abstract.txt is paper.tex's abstract as plain text, generated numbers
+    written out, within the form's character limit."""
+    got = (d / ABSTRACT_FILE).read_text(encoding="utf-8", errors="replace").rstrip("\n")
+    errs: list[str] = []
+    if len(got) > ABSTRACT_MAX_CHARS:
+        errs.append(
+            f"package: {W}/{ABSTRACT_FILE} is {len(got)} characters, over the form's "
+            f"{ABSTRACT_MAX_CHARS:,} (T4.1)"
+        )
+    try:
+        want = abstract_plain_text(ctx.project)
+    except AbstractError as exc:
+        return errs + [f"package: {W}/{ABSTRACT_FILE} cannot be checked: {exc} (T4.1)"]
+    if got != want:
+        i = next((k for k, (a, b) in enumerate(zip(got, want)) if a != b), min(len(got), len(want)))
+        errs.append(
+            f"package: {W}/{ABSTRACT_FILE} is not the abstract of "
+            f"{ctx.rel(ctx.project / 'paper' / 'paper.tex')} with the generated numbers written "
+            f"out, from character {i + 1}: the file has {got[i : i + 40]!r}, paper.tex gives "
+            f"{want[i : i + 40]!r} (T4.1)"
+        )
+    return errs
+
+
+def check_package(ctx: Ctx) -> list[str]:
+    """T4.1: the chosen venue's package holds the manuscript PDF, the cover letter, the form
+    guide and the five statements, and its plain-text abstract, when it has one, is paper.tex's
+    (CR22); T4.2: every checklist item has an https source and is met."""
+    d = chosen_dir(ctx, "package")
+    if d is None:
+        return ["package: venues.yaml names no chosen venue, so there is no package (T4.1)"]
+    W = ctx.rel(d)
+    errs: list[str] = []
+    if not (d / MANUSCRIPT_PDF).is_file():
+        errs.append(
+            f"package: {W}/{MANUSCRIPT_PDF} missing, the manuscript in the venue's format (T4.1)"
+        )
+    elif (d / PROVENANCE).is_file():
+        rec, lerrs = load_yaml(d / PROVENANCE)
+        want = rec.get("sha256") if not lerrs and isinstance(rec, dict) else None
+        got = hashlib.sha256((d / MANUSCRIPT_PDF).read_bytes()).hexdigest()
+        if lerrs:
+            errs.extend(f"package: {W}/{e} (T4.1)" for e in lerrs)
+        elif not isinstance(rec, dict):
+            errs.append(f"package: {W}/{PROVENANCE} is not a mapping (T4.1)")
+        elif not isinstance(want, str) or not want.strip():
+            errs.append(f"package: {W}/{PROVENANCE} has no sha256 of the manuscript (T4.1)")
+        elif want != got:
+            errs.append(
+                f"package: {W}/{MANUSCRIPT_PDF} sha256 {got[:12]} is not the {PROVENANCE} "
+                f"sha256 ({str(want)[:12]}): the manuscript is not the build its record names (T4.1)"
+            )
+    for name in PACKAGE_TEXT_FILES:
+        f = d / name
+        if not f.is_file():
+            errs.append(f"package: {W}/{name} missing (T4.1)")
+        elif not f.read_text(encoding="utf-8", errors="replace").strip():
+            errs.append(f"package: {W}/{name} is empty (T4.1)")
+    abstract = d / ABSTRACT_FILE
+    if abstract.is_file():
+        if not abstract.read_text(encoding="utf-8", errors="replace").strip():
+            errs.append(f"package: {W}/{ABSTRACT_FILE} is empty (T4.1)")
+        else:
+            errs += _abstract_errors(ctx, d, W)
+
+    if not (d / "statements.yaml").is_file():
+        errs.append(f"package: {W}/statements.yaml missing (T4.1)")
+    else:
+        doc, lerrs = load_yaml(d / "statements.yaml")
+        if lerrs or not isinstance(doc, dict):
+            errs += lerrs or [f"package: {W}/statements.yaml top level must be a mapping (T4.1)"]
+        else:
+            for key in STATEMENT_KEYS:
+                if not _statement_text(doc.get(key)):
+                    errs.append(f"package: {W}/statements.yaml {key} is missing or empty (T4.1)")
+            prior = _statement_text(doc.get("prior_versions"))
+            dois = paper_dois(ctx.project)
+            if prior and not any(m.rstrip(".").lower() in dois for m in DOI_RE.findall(prior)):
+                errs.append(
+                    f"package: {W}/statements.yaml prior_versions gives no DOI of the paper (T4.1)"
+                )
+
+    if not (d / "checklist.yaml").is_file():
+        errs.append(f"package: {W}/checklist.yaml missing (T4.2)")
+        return errs
+    doc, lerrs = load_yaml(d / "checklist.yaml")
+    if lerrs:
+        return errs + lerrs
+    items = doc.get("items") if isinstance(doc, dict) else None
+    if not isinstance(items, list) or not items:
+        return errs + [f"package: {W}/checklist.yaml lists no author-guideline item (T4.2)"]
+    for i, it in enumerate(items):
+        if not isinstance(it, dict):
+            errs.append(f"package: {W}/checklist.yaml items[{i}] is not a mapping (T4.2)")
+            continue
+        name = it.get("item") if filled(it.get("item")) else f"items[{i}]"
+        if https_host(it.get("source_url")) is None:
+            errs.append(f"package: checklist item {name!r} needs an https:// source_url (T4.2)")
+        if it.get("met") is not True:
+            errs.append(
+                f"package: checklist item {name!r} is not met (met: {it.get('met')!r}) (T4.2)"
+            )
+    return errs
+
+
+def package_present(ctx: Ctx) -> bool:
+    d = chosen_dir(ctx, "package")
+    return d is not None and d.is_dir()
+
+
+# ---------------------------------------------------------------- evidence (R5: T5.1, T5.2)
+
+EVIDENCE_KINDS = ("policy", "board", "receipt", "editor", "review", "decision", "other")
+CAPTURED_KINDS = ("policy", "board")  # T5.1: a capture of a venue page
+MESSAGE_KINDS = ("receipt", "editor", "review", "decision")  # T5.2: a venue message, dated
+
+
+def _venue_domains(ctx: Ctx, slug: str) -> list[str] | None:
+    doc, errs = load_yaml(ctx.pr_dir / "venues.yaml")
+    for v in (doc.get("shortlist") or []) if not errs and isinstance(doc, dict) else []:
+        if isinstance(v, dict) and v.get("slug") == slug and isinstance(v.get("domains"), list):
+            return [str(x).lower() for x in v["domains"]]
+    return None
+
+
+def _item_date(it: dict) -> dt.date | None:
+    if "date" in it:
+        return parse_date(it.get("date"))
+    t = parse_datetime(it.get("captured_at"))
+    return t.date() if t else None
+
+
+def check_evidence(ctx: Ctx) -> list[str]:
+    """T5.1: the chosen venue's index holds a policy and a board item, each a capture (URL,
+    capture time, file whose sha256 matches); T5.2: each venue message is an item with its kind
+    and date, and items are in date order."""
+    d = chosen_dir(ctx, "evidence")
+    if d is None:
+        return ["evidence: venues.yaml names no chosen venue, so there is no evidence index (T5.1)"]
+    W = f"{ctx.rel(d)}/index.yaml"
+    if not (d / "index.yaml").is_file():
+        return [f"evidence: {W} missing (T5.1)"]
+    doc, errs = load_yaml(d / "index.yaml")
+    if errs:
+        return errs
+    items = doc.get("items") if isinstance(doc, dict) else None
+    if not isinstance(items, list):
+        return [f"evidence: {W} items must be a list (T5.1)"]
+    domains = _venue_domains(ctx, d.name)
+    if domains is None:
+        errs.append(
+            f"evidence: venues.yaml gives no domains for the chosen venue {d.name}, so no "
+            "capture's host can be checked (T5.1)"
+        )
+        domains = []
+    kinds: set[str] = set()
+    last: dt.date | None = None
+    for i, it in enumerate(items):
+        where = f"evidence: {W} items[{i}]"
+        if not isinstance(it, dict):
+            errs.append(f"{where} is not a mapping (T5.1)")
+            continue
+        kind = it.get("kind")
+        if kind not in EVIDENCE_KINDS:
+            errs.append(f"{where} kind {kind!r} is not one of {', '.join(EVIDENCE_KINDS)} (T5.2)")
+            continue
+        kinds.add(kind)
+        where = f"{where} ({kind})"
+        if kind in CAPTURED_KINDS:
+            cap = {**it, "url": it.get("source_url")}
+            errs += [f"{e} (T5.1)" for e in check_capture(ctx, cap, where, domains)]
+        else:
+            if kind in MESSAGE_KINDS and parse_date(it.get("date")) is None:
+                errs.append(f"{where} needs its date (T5.2)")
+            rel = it.get("file")
+            path = ctx.pr_dir / rel if isinstance(rel, str) and rel else None
+            if path is None or not path.is_file() or not path.resolve().is_relative_to(ctx.pr_dir):
+                errs.append(f"{where}: file {rel!r} not found under {ctx.rel(ctx.pr_dir)} (T5.2)")
+            elif hashlib.sha256(path.read_bytes()).hexdigest() != str(it.get("sha256", "")).lower():
+                errs.append(f"{where}: sha256 of {rel} does not match (T5.2)")
+        when = _item_date(it)
+        if when is not None:
+            if last is not None and when < last:
+                errs.append(
+                    f"{where} dated {when} comes after an item dated {last}: items must be in date order (T5.2)"
+                )
+            last = max(last, when) if last else when
+    for kind in CAPTURED_KINDS:
+        if kind not in kinds:
+            errs.append(f"evidence: {W} holds no {kind} item (T5.1)")
+    return errs
+
+
+def evidence_present(ctx: Ctx) -> bool:
+    d = chosen_dir(ctx, "evidence")
+    return d is not None and (d / "index.yaml").is_file()
+
+
 # ---------------------------------------------------------------- dispatch
 
 
@@ -1063,6 +1899,7 @@ class Deliverable:
     files: tuple[str, ...]  # PR-dir-relative files that make the deliverable present
     run: Callable[[Ctx], list[str]]
     named_files: tuple[str, ...] = ()  # files required only when the deliverable is named
+    present: Callable[[Ctx], bool] | None = None  # for `all`, in place of `files`
 
 
 def deliverables() -> dict[str, Deliverable]:
@@ -1073,6 +1910,10 @@ def deliverables() -> dict[str, Deliverable]:
         "changes": Deliverable("changes", (), check_changes, ("change_list.yaml",)),
         "citations": Deliverable("citations", ("citations.yaml",), check_citations),
         "caltech": Deliverable("caltech", (), check_caltech),
+        "anon": Deliverable("anon", (), check_anon, present=anon_present),
+        "supplement": Deliverable("supplement", (), check_supplement, present=supplement_present),
+        "package": Deliverable("package", (), check_package, present=package_present),
+        "evidence": Deliverable("evidence", (), check_evidence, present=evidence_present),
     }
 
 
@@ -1084,6 +1925,8 @@ def main(argv: list[str] | None = None, out: Callable[[str], None] = print) -> i
     ap.add_argument("--pr-dir", type=Path, help="peer-review directory")
     ap.add_argument("--approvals", type=Path, help="approvals.md of the workstream")
     ap.add_argument("--today", type=dt.date.fromisoformat, help="date the check runs as")
+    ap.add_argument("--pdf", type=Path, help="anon: the PDF to read (default: the package's)")
+    ap.add_argument("--zip", type=Path, help="supplement: the ZIP to read (default: the build's)")
     args = ap.parse_args(argv)
 
     if args.root is None:
@@ -1099,6 +1942,8 @@ def main(argv: list[str] | None = None, out: Callable[[str], None] = print) -> i
         pr_dir=(args.pr_dir or project / PR_REL).resolve(),
         approvals=(args.approvals or root / APPROVALS_REL).resolve(),
         today=args.today or dt.datetime.now(dt.timezone.utc).date(),
+        pdf=args.pdf.resolve() if args.pdf else None,
+        zip=args.zip.resolve() if args.zip else None,
     )
 
     def run(d: Deliverable) -> list[str]:
@@ -1112,7 +1957,10 @@ def main(argv: list[str] | None = None, out: Callable[[str], None] = print) -> i
     errs: list[str] = []
     if args.deliverable == "all":
         for d in table.values():
-            if all((ctx.pr_dir / f).exists() for f in d.files) or not d.files:
+            if d.present is not None:
+                if d.present(ctx):
+                    errs += run(d)
+            elif all((ctx.pr_dir / f).exists() for f in d.files) or not d.files:
                 errs += run(d)
     else:
         d = table[args.deliverable]

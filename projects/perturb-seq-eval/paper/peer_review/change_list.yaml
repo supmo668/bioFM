@@ -410,3 +410,53 @@ changes:
   before: main body pages 1 to 24 (article class), probe/recommender and implementation in the body
   after: main body pages 1 to 22; probe/recommender (sec:probe) and implementation (sec:impl) in the appendix; re-measure
     in the TMLR stylefile at R4
+- id: CH44
+  finding: F43
+  location: paper.tex first page, TeX comment above the language-model footnote (Reviewer's verdict on CONA-192)
+  files:
+  - paper/paper.tex
+  commit: 4cf7853547b29c869cc4dae176bd3a250c2ffb83
+  before: no record in the source that the footnote's responsibility sentence is the author's to confirm
+  after: a TeX comment that the sentence "The hypotheses, criteria and amendments were decided by the author, who is responsible
+    for the ideas, claims and results" awaits the author's confirmation (card on CONA-146); the sentence is unchanged and
+    nothing changes in the built PDF
+- id: CH45
+  finding: F42
+  location: paper.tex preamble (\ifanon switch) and author block
+  files:
+  - paper/paper.tex
+  commit: 14d6121c1a8c4f8cc2a22697d372fee6e4d7fcb1
+  before: \anonfalse fixed in the source; the author block (name, affiliation, e-mail, ORCID) in every build
+  after: \anontrue when scripts/paper/build_anon.py defines \paperanon; the anonymised build's author block reads "Anonymous
+    authors"; the named build defines nothing and is unchanged
+- id: CH46
+  finding: F41
+  location: paper.tex preamble (page layout) and bibliography style
+  files:
+  - paper/paper.tex
+  commit: 7b4806ef5eeeee778cef12d16cbf1c424b1aa0c3
+  before: article layout (geometry, 1in margins) and plainnat in every build
+  after: a venue build (build_anon.py) loads the venue's stylefile (TMLR, vendored unedited in paper/styles/tmlr) and its
+    bibliography style, where F41's main-body length is re-measured; the named build is unchanged
+- id: CH47
+  finding: F42
+  location: paper.tex preamble, after the generated macros (amendments table and the corrections appendix)
+  files:
+  - paper/paper.tex
+  commit: 3183b9d9ae4d6de5f34318f555c54475effb1d11
+  before: the anonymised build printed the lock commit hashes of the six amendments and the 0.5.0 record commit, each
+    searchable to the named repository
+  after: under \ifanon the seven commit macros read "withheld for review"; the locked generated files are not edited and the
+    named build is unchanged (pr-prep quality-gate finding S1)
+- id: CH48
+  finding: F42
+  location: paper.tex preamble (\anonhash), the amendments table (results.tex) and the corrections appendix (corrections.tex)
+  files:
+  - paper/paper.tex
+  - paper/sections/results.tex
+  - paper/sections/corrections.tex
+  commit: a500878bc477c4973130cca4fd10802b9f5d346e
+  before: CH47 withheld the seven commit hashes by redefining their result macros under \ifanon, which the v0.6.0
+    invariant forbids (a result macro is defined only by the locked generator)
+  after: each of the seven use sites is wrapped in \anonhash, which prints the hash in the named build and "withheld for
+    review" in the anonymised one; no result macro is redefined and the named build is unchanged (pr-prep finding S1)

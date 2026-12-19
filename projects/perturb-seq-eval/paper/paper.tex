@@ -5,7 +5,9 @@
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
 \usepackage{microtype}
-\usepackage[margin=1in]{geometry}
+% A venue build (scripts/paper/build_anon.py) defines \venuepreamble to load the venue's stylefile,
+% which sets its own page layout; the named build keeps the article layout.
+\ifdefined\venuepreamble\venuepreamble\else\usepackage[margin=1in]{geometry}\fi
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
 \usepackage{graphicx}
@@ -26,11 +28,12 @@
 \graphicspath{{figures/}}
 
 % ---- Double-blind switch (D4) ----
-% \anontrue builds the anonymised copy for a double-blind venue. So far only the Code and data
-% paragraph uses it (review finding F42); the anonymised build itself, with the author block and
-% the check of the built PDF, is PLAN task 4.1.
+% The anonymised copy for a double-blind venue is built by scripts/paper/build_anon.py, which
+% defines \paperanon before it inputs this file (\anontrue). It drops the author block below and
+% the repository link of the Code and data paragraph (review finding F42); check.py anon (T4.3)
+% checks the built PDF. The named build defines nothing and is unchanged.
 \newif\ifanon
-\anonfalse
+\ifdefined\paperanon\anontrue\else\anonfalse\fi
 
 % ---- Result values ----
 % Every result value is a macro generated from artifacts/v0.6.0 (no number is typed by hand):
@@ -43,6 +46,11 @@
 % JSON by scripts/paper/make_v060_figures.py.
 \input{sections/generated_numbers}
 \input{sections/generated_exploratory}
+% The anonymised build withholds the commit hashes of the locked generator's output (the amendment
+% locks and the 0.5.0 record): a hash can be searched to the named repository. The generated files
+% are locked and their macros are not redefined; each use site is wrapped in \anonhash, which prints
+% the hash in the named build and "withheld for review" in the anonymised one.
+\newcommand{\anonhash}[1]{\ifanon withheld for review\else #1\fi}
 
 % ---- Title ----
 \title{Does Multi-Agent Confidence Predict Task Difficulty, or Only React to It?\\
@@ -50,12 +58,16 @@
 \hypersetup{pdftitle={Does Multi-Agent Confidence Predict Task Difficulty, or
   Only React to It? A Pre-registered Test on Perturb-seq}}
 
+\ifanon
+\author{Anonymous authors}
+\else
 \author{%
   Mang-yin Mo\\
   Carnegie Mellon University\\
   \texttt{mangyinm@alumni.cmu.edu}\\
   ORCID: 0009-0009-5233-3142%
 }
+\fi
 
 \date{}
 
@@ -64,6 +76,9 @@
 
 \maketitle
 % Language-model use statement, required by TMLR as a first-page footnote (review finding F43).
+% AWAITS THE AUTHOR'S CONFIRMATION: the sentence "The hypotheses, criteria and amendments were
+% decided by the author, who is responsible for the ideas, claims and results" is a statement in
+% the author's name; the author confirms it on a card on CONA-146. Not to be reworded meanwhile.
 \begingroup
 \renewcommand{\thefootnote}{}
 \footnotetext{\emph{Use of language models.} Language-model agents (Anthropic Claude
@@ -740,7 +755,7 @@ rater is not yet validated.
 
 % =====================================================================
 \small
-\bibliographystyle{plainnat}
+\ifdefined\venuebst\bibliographystyle{\venuebst}\else\bibliographystyle{plainnat}\fi
 \bibliography{references}
 
 \normalsize

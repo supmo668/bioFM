@@ -849,6 +849,7 @@ findings:
   status: fixed
   change_ids:
   - CH43
+  - CH46
   needs_new_experiment_or_locked_change: false
   venue_criteria: [SR1]
 - id: F42
@@ -869,6 +870,9 @@ findings:
   status: fixed
   change_ids:
   - CH41
+  - CH45
+  - CH47
+  - CH48
   needs_new_experiment_or_locked_change: false
   venue_criteria: [SR2]
 - id: F43
@@ -888,6 +892,7 @@ findings:
   status: fixed
   change_ids:
   - CH42
+  - CH44
   needs_new_experiment_or_locked_change: false
   venue_criteria: [SR4]
 venue_addendum:

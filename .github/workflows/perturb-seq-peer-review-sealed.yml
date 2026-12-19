@@ -1,0 +1,136 @@
+name: perturb-seq-peer-review-sealed
+
+# The perturb-seq-peer-review sealed suite in CI, with poppler installed (CONA-210, decided on CONA-207).
+#
+# The 15 package/T4.3 tests that read the double-blind PDF skip on any host without pdftotext and
+# pdfinfo, and no other workflow ran this suite, so a checker change that broke the anonymity check
+# went uncaught. This job installs poppler-utils and runs the agency.yaml line
+# tests.referee_command_perturb-seq-eval on the PR's checkout, the way tools/referee runs it (eval from
+# the repository root, stdout and stderr together). It fails on:
+#   - any `RESULT fail` (a `RESULT fail referee-setup` included),
+#   - a missing `PLAN <n>`, more than one, or a RESULT count that does not equal n,
+#   - any package/T4.3 test that skips, fails, or no package/T4.3 test at all.
+# Other skips are reported, not failed: the date-bound citations tests (citations/CR14,
+# citations/T8.2) skip by design.
+#
+# The suite and its runner come from the sealed branch (the referee line fetches it), never from the
+# branch under test; the code under test is this checkout's. The referee line builds its own Python
+# with uv under $TMPDIR, so this job gives it uv and sets TMPDIR to the runner's temp dir.
+#
+# Referee change (AIR-4491, the note above the referee lines in agency.yaml): this file is under
+# .github/workflows/, so a diff to it is reviewed as a change to the referee. Its concurrency group is
+# its own (perturb-seq-peer-review-sealed-*), never sealed-dir-guard's.
+#
+# Daily schedule (CONA-214): two changes start no push or pull_request run here, an update to the
+# sealed branch test/perturb-seq-peer-review-sealed (the referee line fetches it) and the date-bound
+# citations tests turning from skip to run once their date passes. The daily run on main catches either
+# within a day. GitHub runs schedules on the default branch only. In a public repository it disables
+# them after 60 days with no repository activity, and they stay off until someone re-enables the workflow.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "workstreams/perturb-seq-peer-review/**"
+      - "projects/perturb-seq-eval/**"
+      - "agency.yaml"
+      - ".github/workflows/perturb-seq-peer-review-sealed.yml"
+  pull_request:
+    paths:
+      - "workstreams/perturb-seq-peer-review/**"
+      - "projects/perturb-seq-eval/**"
+      - "agency.yaml"
+      - ".github/workflows/perturb-seq-peer-review-sealed.yml"
+  schedule:
+    # 06:17 UTC daily, off the top of the hour when GitHub's scheduler is busiest.
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: perturb-seq-peer-review-sealed-${{ github.ref }}
+  # Cancel superseded PR runs only: every main commit keeps its own record.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  sealed-suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # The PR head, not the synthetic merge commit: the result is for the commit the PR names.
+      # Full history: the referee line fetches the sealed branch into this clone.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Install poppler-utils
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q poppler-utils
+          command -v pdftotext && command -v pdfinfo
+          pdfinfo -v 2>&1 | head -1
+
+      - name: tests.referee_command_perturb-seq-eval
+        shell: bash
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          cmd="$(uv run -q --no-project --no-config --python 3.12 --with pyyaml==6.0.3 python -I -c '
+          import sys, yaml
+          v = (yaml.safe_load(open("agency.yaml")) or {}).get("tests", {}).get("referee_command_perturb-seq-eval")
+          sys.exit("tests.referee_command_perturb-seq-eval is not set in agency.yaml") if not isinstance(v, str) or not v.strip() else print(v)
+          ')"
+          sealed="$(git ls-remote origin refs/heads/test/perturb-seq-peer-review-sealed | cut -f1)"
+          echo "commit=$(git rev-parse HEAD) sealed=${sealed}"
+          out="$RUNNER_TEMP/referee.out"
+          # As tools/referee does: eval from the repository root, stdout and stderr together.
+          (cd "$(git rev-parse --show-toplevel)" && eval "$cmd") >"$out" 2>&1 || true
+          echo "--- referee output: $(grep -c '' "$out" || true) lines"
+
+          plans="$(grep -cE '^PLAN [0-9]+$' "$out" || true)"
+          plan="$(sed -n -E 's/^PLAN ([0-9]+)$/\1/p' "$out" | head -1)"
+          results="$(grep -cE '^RESULT (pass|fail|skip) ' "$out" || true)"
+          pass="$(grep -cE '^RESULT pass ' "$out" || true)"
+          fail="$(grep -cE '^RESULT fail ' "$out" || true)"
+          skip="$(grep -cE '^RESULT skip ' "$out" || true)"
+          t43_pass="$(grep -cxF 'RESULT pass package/T4.3' "$out" || true)"
+          t43_skip="$(grep -cxF 'RESULT skip package/T4.3' "$out" || true)"
+          t43_fail="$(grep -cxF 'RESULT fail package/T4.3' "$out" || true)"
+
+          {
+            echo "### perturb-seq-peer-review sealed suite"
+            echo ""
+            echo "event ${GITHUB_EVENT_NAME} · commit $(git rev-parse --short HEAD) · sealed ${sealed:0:8}"
+            echo ""
+            echo "PLAN ${plan:-missing} · ${results} results · ${pass} pass · ${fail} fail · ${skip} skip"
+            echo ""
+            echo "package/T4.3: ${t43_pass} pass · ${t43_fail} fail · ${t43_skip} skip"
+            echo ""
+            echo "Skips and fails by category:"
+            echo '```'
+            grep -E '^RESULT (fail|skip) ' "$out" | sort | uniq -c || true
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+          bad=0
+          if [ "$plans" -ne 1 ]; then
+            echo "::error::Expected one PLAN line, got ${plans}."; bad=1
+          elif [ "$results" -ne "$plan" ]; then
+            echo "::error::PLAN ${plan} but ${results} RESULT lines."; bad=1
+          fi
+          [ "${plan:-0}" -gt 0 ] || { echo "::error::PLAN is missing or 0: the suite did not run."; bad=1; }
+          [ "$fail" -eq 0 ] || { echo "::error::${fail} RESULT fail line(s)."; bad=1; }
+          [ "$t43_skip" -eq 0 ] || { echo "::error::${t43_skip} package/T4.3 test(s) skipped: is poppler on PATH?"; bad=1; }
+          [ "$t43_pass" -gt 0 ] || { echo "::error::No package/T4.3 test passed."; bad=1; }
+          if [ "$bad" -ne 0 ]; then
+            echo "--- non-pass lines of the referee output:"
+            grep -vE '^RESULT pass ' "$out" || true
+            exit 1
+          fi

@@ -2,7 +2,7 @@
 
 Source task: CONA-158 (design), parent CONA-146. Requirements: `PVR.md` (R1 to R8), approved 2026-12-15 (approvals row 7).
 Research: `research/research-brief.md` (not repeated here). Status: approved blueprint (approvals row 12, at `7c8ac433`);
-the contract readings CR1 to CR14 were added after it.
+the contract readings CR1 to CR21 were added after it.
 
 The work is a paper, not a service. The "system" is a set of files under version control, a small checker that makes
 every deliverable testable, the existing build and deposit pipeline of `projects/perturb-seq-eval`, and the cards the
@@ -90,12 +90,13 @@ All new files are under `projects/perturb-seq-eval/` unless noted. `PR/` below m
 | C1 | `PR/review_report.yaml` + `PR/review_report.md` | R1 findings and their R2 status | R1, R2 | manuscript 0.6.3 (tag `v0.6.3`) |
 | C2 | `PR/change_list.yaml` | R2 changes, one per edit, each tied to a finding | R2, R4 | C1 |
 | C3 | `PR/venues.yaml` + `PR/venues.md` | R3 shortlist, exclusions, the chosen venue and its card | R3, R4, R5, R7 | research q1 |
-| C4 | `PR/package/<venue-slug>/` | R4 package: manuscript in venue format, `cover_letter.md`, `statements.yaml`, `form_guide.md`, `checklist.yaml`, `receipt.yaml` | R4 | C2, C3, C7 |
+| C4 | `PR/package/<venue-slug>/` | R4 package: manuscript in venue format (`manuscript.pdf`, CR17) with its build record `manuscript.provenance.yaml` (CI run, commit, sha256), `cover_letter.md`, `statements.yaml`, `form_guide.md`, `checklist.yaml`, `supplementary.yaml` (the supplementary ZIP's build record; the ZIP itself is rebuilt, not committed), `receipt.yaml`; optional: `abstract.txt` (the plain-text abstract, checked when present, CR22) | R4 | C2, C3, C7, C7a |
 | C5 | `PR/evidence/<venue-slug>/index.yaml` + captured files | R5 dated proof and venue correspondence | R5 | C3 |
 | C6 | `PR/preprint.yaml` | R7 server, reason, link, date, cross-links | R7 | C3, the archived version |
-| C7 | `paper.tex` `\ifanon` switch and `scripts/paper/build_anon.py` | builds `build/anon/paper.pdf` for a double-blind venue | R4 | D4 |
+| C7 | `paper.tex` `\ifanon` switch and `scripts/paper/build_anon.py` | builds `build/anon/paper.pdf` for a double-blind venue and measures the main body in TMLR's measure (`page_count.json`); run in CI by `.github/workflows/peer-review-anon.yml` (CONA-206) | R4 | D4 |
+| C7a | `scripts/paper/build_supplement.py` | builds `build/supplement/supplementary.zip` (code, run files, pre-registration) from git's index, leaves out the files it names with reasons, and replaces the repository's commit hashes, name and home paths in the shipped copy (CONA-206) | R4 | C9 |
 | C8 | `PR/citations.yaml` + `scripts/peer_review/citations.py` | R8 log; `citations.py collect --month YYYY-MM` appends one entry per tracked paper from open sources, "not read" on any failure | R8 | open APIs (resource `citation-apis`) |
-| C9 | `scripts/peer_review/check.py` | the checker: `check.py <deliverable>` exits 0 when that file meets its contract, 1 with one line per violation; `check.py all` runs every deliverable present | every test | C1 to C8 |
+| C9 | `scripts/peer_review/check.py` | the checker: `check.py <deliverable>` exits 0 when that file meets its contract, 1 with one line per violation; `check.py all` runs every deliverable present (`supplement` only when `--zip` names the ZIP) | every test | C1 to C8, C7a |
 | C10 | `tests/test_peer_review.py` | unit tests of C9 and C8 on fixtures; the sealed suite tests the same contract | quality gate | C9 |
 | C11 | `workstreams/perturb-seq-peer-review/approvals.md` (existing) | each card's answer as an approvals row (`tools/approval-log`) | R2 to R7 | cards |
 | C12 | `paper/SUBMISSION.md` (existing) | updated to point at C6 and the new archive version; no new runbook | R7 | C6 |
@@ -172,7 +173,7 @@ editorial_board: <capture>}}`, where a capture is `{url, captured_at, file, sha2
 desk-rejected or whose fee was declined, with the date and reason; R3's last line).
 
 `evidence/<slug>/index.yaml`: `items: [{kind: policy|board|receipt|editor|review|decision|other, source_url,
-captured_at, file, sha256, wayback_url?}]`. `file` exists and its sha256 matches.
+captured_at, date?, file, sha256, wayback_url?}]`. `file` exists and its sha256 matches.
 
 `preprint.yaml`: `{server, reason, standing_row, archive_version, status: proposed|posted|not_posted|stopped, url?,
 doi?, date?, zenodo_related_identifiers_file?, preprint_page_capture?, not_posted_reason?}`. The two evidence files are
@@ -192,8 +193,8 @@ month.
 
 State lives only in these files and the approvals log. The deposit state is the pipeline's own state file.
 
-**Contract readings** (CTO rulings of 2026-12-17: CR1 to CR5 on CONA-169, the others on the task each names). CR1
-to CR10 and CR12 to CR14 clarify the schema above and add no requirement. CR11 adds two: `citations.yaml` tracks
+**Contract readings** (CTO rulings: CR1 to CR5 on CONA-169, 2026-12-17; the others on the task and the date each names). CR1
+to CR10 and CR12 to CR21 clarify the schema above and add no requirement. CR11 adds two: `citations.yaml` tracks
 exactly one paper, and a `manuscript` block that gives both a DOI and a title must match on both.
 
 - CR1. A capture's `file` (a venue's `proof` in C3, an item in `evidence/<slug>/index.yaml` in C5) and a source's
@@ -254,6 +255,61 @@ exactly one paper, and a `manuscript` block that gives both a DOI and a title mu
   fails; it does not extend the range of months the rule requires.
 - CR14. CR2, a date where a time is expected (CTO ruling 4 on CONA-183, 2026-12-17). Where a UTC time is expected
   (for example `made_at`, `captured_at`), a date with no time is midnight UTC, quoted or not.
+- CR15. T2.3, a listed commit that also touches a path outside the rule (CTO ruling on CONA-197, 2026-12-18).
+  "Every other path is outside this rule by name" covers all of T2.3, so the clause "a listed commit touches only
+  the files its entry names" counts manuscript-source paths only. A listed commit that also touches
+  `paper/SUBMISSION.md`, `paper/peer_review/`, a path outside the project or another path outside the rule passes;
+  one that touches a manuscript-source file its entries do not name fails. The two generated files are left to the
+  lock check (T2.4), as T2.3 says.
+- CR16. T2.1, when it binds (CTO direction on CONA-199, 2026-12-18: record what the checker does). T2.1 says "at the
+  end of phase 3" and does not say when that is. `check.py` reads it from the change list: once
+  `PR/change_list.yaml` exists, `changes` and `all` fail on every blocking or major finding still `open`; while it
+  does not exist, `all` does not check T2.1 (and `changes` fails on the missing file). A change list that does not
+  load, or is not a mapping, fails on that error and T2.1 is not reported until it is fixed.
+- CR17. T4.1 and C4, the name of the manuscript PDF (CTO ruling on CONA-207, 2026-12-18). The package's manuscript
+  PDF is `PR/package/<venue-slug>/manuscript.pdf`. C7's `build/anon/paper.pdf` is the build output it is copied
+  from.
+- CR18. T2.3, what a merge commit touches (CTO ruling on CONA-207, amended on CONA-209, 2026-12-18). A merge commit
+  touches the files where its tree differs from the clean merge of its two parents.
+  - A clean merge of commits that are each listed passes with no entry of its own.
+  - An edit made during the merge, or a conflict resolved to new text, on a manuscript-source file needs a change
+    entry that names that file.
+  - An unlisted commit on the merged branch still fails.
+  - A conflict resolved by keeping one parent's hunks, with no new text, touches nothing.
+  - A merge whose result takes an older parent's version of a file (one at or before the merge base) touches that
+    file.
+  - For a merge with more than two parents, or where git cannot compute the clean merge (`git merge-tree
+    --write-tree` is not available), the merge touches the files whose combined diff (`--cc`) has a hunk taken from
+    no parent.
+- CR19. T4.1, the five statement keys (CTO ruling on CONA-207, amended on CONA-209, 2026-12-18). They are the
+  snake_case names of the five statements: `data_and_code_availability`, `prior_versions`, `preregistration`,
+  `language_model_assistance` and `competing_interests`. These are the keys `check.py` reads and the keys in
+  `package/tmlr/statements.yaml`. A statement whose `text` is empty counts as empty. A statement is a plain string,
+  or a mapping whose `text` is the statement. `prior_versions` must give at least one of the paper's DOIs. Other keys
+  in `statements.yaml` (`funding`, `licence`, `authorship`, `broader_impact`, `no_parallel_submission`,
+  `human_subjects`) are not checked. A mapping may also carry `author_confirmation` (`awaiting` or `confirmed`),
+  `confirmed_by` (the card and its date) and `decided_by`; `check.py` does not read them, and the project's tests on
+  the committed package do (CONA-217). `form_text` (CONA-221) is the text entered in the submission form's field for that
+  statement when it differs from `text` (`competing_interests` → Competing Interests, `human_subjects` → Human
+  Subjects Reporting); `check.py` does not read it either.
+- CR20. T5.1, "one" (CTO ruling on CONA-207, 2026-12-18). "One `policy` and one `board` item" means at least one of
+  each.
+- CR21. T5.2, date order (CTO ruling on CONA-207, amended on CONA-209, 2026-12-18). An item's date is its `date`
+  field when it has one; otherwise it is the calendar day of its `captured_at` (CR14 applies). A `receipt`,
+  `editor`, `review` or `decision` item must have a `date`. Dates are compared by calendar day and must not
+  decrease: two items on the same day pass in either order. An item with no date is left out of the order check.
+- CR22. T4.1, the plain-text abstract (CONA-221, 2026-12-19). `abstract.txt` in the package is the abstract the
+  author pastes into the submission form. It is not one of T4.1's required files (CTO decision on CONA-221, 2026-12-19): it is
+  checked when the package has it, and the project's tests on the committed package require the TMLR package's. It is the `abstract` environment of `paper/paper.tex` with comments and citation
+  marks removed, `\textsc{}` unwrapped, a bare number in math taken out of it, each generated number
+  (the two `GENERATED` files, `paper/sections/generated_numbers.tex` and `generated_exploratory.tex`; a negative one
+  unwrapped from `\ensuremath{}`) written out, after the bare numbers left math (so a generated number in math stays
+  in math, as in the author's kit) and white space made single spaces; formulas stay TeX, which the
+  form accepts. `check.py package` fails when the file is present and empty or is not that text (it names the first differing character),
+  when that text uses a generated number no generated section defines or keeps a command, a TeX escape or a brace
+  outside math, and when the file
+  is over the form's 5,000 characters (`maxLength` of the `abstract` field in openreview-py's journal form; the
+  capture is in `PR/evidence/tmlr/`).
 
 ## Failure handling
 
@@ -282,7 +338,7 @@ Each check below is a C9 rule or a test in C10, and the sealed suite tests the s
 | R1 | C1, C9 | D1, D2, Q4 | none | 1–2 |
 | R2 | C1, C2, C9, C13, manuscript | D2, D3, Q2, Q6 | K2 | 3 |
 | R3 | C3, C9 | D1, D2, Q7, Q4 | K1 | 1 |
-| R4 | C4, C7, C9 | D2, D4, Q7, Q2 | K1b, K3 | 4 |
+| R4 | C4, C7, C7a, C9 | D2, D4, Q7, Q2 | K1b, K3 | 4 |
 | R5 | C5, C9 | D2, Q5 | K3 | 4 |
 | R6 | C9 | none | none (row 6) | 1 |
 | R7 | C6, C12, C9 | D5, Q2, Q3 | K4 | 5 |
@@ -309,11 +365,12 @@ Each check below is a C9 rule or a test in C10, and the sealed suite tests the s
 - T3.5 A double-blind venue is in `shortlist` only with `anonymised_copy_with_public_version: allows`; otherwise it is excluded with that reason.
 - T3.6 A venue is in `shortlist` only with `prior_publication: allows` and a `prior_publication_source` URL; `forbids` or `not read` puts it in `excluded` with that reason.
 
-### R4: package (C4, C7)
-- T4.1 The package directory has the manuscript PDF in the venue's format, `cover_letter.md`, `statements.yaml` (data and code availability, prior versions with their DOIs, pre-registration, language-model assistance, competing interests: all five keys non-empty) and `form_guide.md`.
+### R4: package (C4, C7, C7a)
+- T4.1 The package directory has the manuscript PDF in the venue's format (`manuscript.pdf`, CR17), `cover_letter.md`, `statements.yaml` (data and code availability, prior versions with their DOIs, pre-registration, language-model assistance, competing interests: all five keys non-empty) and `form_guide.md`. An `abstract.txt`, when present, must be the plain-text abstract (CR22); a package without one is not checked for it. When the build record `manuscript.provenance.yaml` is present (CONA-206), it must load as a mapping whose `sha256` is the manuscript PDF's; a package with no build record is not checked for one.
 - T4.2 `checklist.yaml` lists each author-guideline item with its source URL and `met: true`; any `false` fails.
-- T4.3 For a double-blind venue, the anonymised PDF's text and metadata contain none of: the author's name, ORCID, affiliation, GitHub handle, repository URL, or any of the paper's Zenodo or Figshare DOIs.
+- T4.3 For a double-blind venue, the anonymised PDF's text and metadata contain none of: the author's name, ORCID, affiliation, GitHub handle, repository URL, or any of the paper's Zenodo or Figshare DOIs. Since CONA-206 the PDF's objects and inflated streams (link targets, XMP) are read too, and the repository's name is a term. Since CONA-212 their hex strings, UTF-16 strings and literal-string escapes (`\141`, `\351`) are decoded before the match; streams under a filter other than FlateDecode (ASCII85, LZW and the rest) are read as raw bytes.
 - T4.4 After K3: `receipt.yaml` holds the manuscript number, the date, the `manuscript_version` and an evidence item in C5.
+- T4.6 The anonymised supplementary ZIP (C7a; CONA-206) is at most 100 MB, holds no `.git` directory at any depth, and no member name, comment or content holds a T4.3 term, a home-directory path or a commit hash of the repository. Members are read by their content (nested ZIPs, gzip, bzip2, xz, PDFs as T4.3 reads them, UTF-16); a member the check cannot read fails, and so does a shallow clone (its commits cannot all be read).
 - T4.5 Archive before submit: with `manuscript_version: "0.6.4"`, the receipt date is on or after the publish date in `publish.state.v064.json`, unless `archive_timing: after`, an approvals row records it and the chosen venue is double-blind. With `"0.6.3"`, a K2 no-go approvals row exists.
 
 ### R5: evidence (C5)
