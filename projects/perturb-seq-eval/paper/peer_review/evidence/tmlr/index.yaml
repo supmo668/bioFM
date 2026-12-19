@@ -66,3 +66,12 @@ items:
   captured_at: "2026-12-19T00:55:09Z"
   file: evidence/tmlr/openreview_py-journal_invitation-7490e93-2026-12-19.py.txt
   sha256: 9c06f99571de8bf6a03063034b881c1f36c696f3bbf45b56f61990e8f285c1a7
+- kind: other
+  title: >-
+    The licence of openreview-py at the same commit (MIT), kept with the form-source capture above, which is a copy of
+    one of its files (QG S2, CONA-221).
+  source_url: https://raw.githubusercontent.com/openreview/openreview-py/7490e93deab0650d23abc26e9d7e2887d0882831/LICENSE
+  commit: 7490e93deab0650d23abc26e9d7e2887d0882831
+  captured_at: "2026-12-19T01:13:17Z"
+  file: evidence/tmlr/openreview_py-LICENSE-7490e93-2026-12-19.txt
+  sha256: 9f5c0544e4910f63d7e2a90486c37b858ea27ff4dbc454d4ace0794ef447433e
