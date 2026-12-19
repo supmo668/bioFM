@@ -45,7 +45,11 @@ def make_policy(repo, ledger, *, vertex_factory=None, spend_exit=0):
     molab = H.StubRunner(name="molab")
     created = []
 
-    def default_factory(finding):
+    # §2 declares `vertex_factory=None` and states no call signature beyond the finding it must be
+    # handed (§A2). The double accepts whatever else the policy passes (e.g. the spend guard, as
+    # `VertexRunner(finding, spend_guard)` takes), so these tests check which finding reaches the
+    # factory and never how many arguments it is called with (HACA-662).
+    def default_factory(finding, *_args, **_kwargs):
         created.append(finding)
         return H.StubRunner(name="vertex")
 
