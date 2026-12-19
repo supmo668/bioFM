@@ -3227,6 +3227,22 @@ PACKAGE_FILES = (
     "statements.yaml",
     "form_guide.md",
     "checklist.yaml",
+    "abstract.txt",
+)
+
+# A paper.tex abstract with what the plain text drops or writes out (CONA-221): a citation, small
+# capitals, a bare number in math, a generated number with and without `{}`, a tie, a comment.
+FIXTURE_ABSTRACT_TEX = (
+    "\\begin{abstract}\n"
+    "\\textsc{CATTS}~\\citep{lee2026catts} gates compute on $41$ tasks; % a comment\n"
+    "its $\\rho=\\resRho$ is low, and \\resTally{}.\n"
+    "\\end{abstract}\n"
+)
+FIXTURE_GENERATED = (
+    "\\newcommand{\\resRho}{0.286}\n\\newcommand{\\resTally}{four of five are supported}\n"
+)
+FIXTURE_ABSTRACT_TXT = (
+    "CATTS gates compute on 41 tasks; its $\\rho=0.286$ is low, and four of five are supported."
 )
 
 
@@ -3249,6 +3265,10 @@ def make_package(repo: Path, slug: str = "tmlr") -> Path:
     (d / "manuscript.pdf").write_bytes(b"%PDF-1.5 fake")
     (d / "cover_letter.md").write_text("Dear editors,\n")
     (d / "form_guide.md").write_text("| Field | Value |\n")
+    paper = repo / PROJ / "paper"
+    (paper / "paper.tex").write_text("\\documentclass{article}\n" + FIXTURE_ABSTRACT_TEX)
+    (paper / "sections" / "generated_numbers.tex").write_text(FIXTURE_GENERATED)
+    (d / "abstract.txt").write_text(FIXTURE_ABSTRACT_TXT + "\n")
     statements = {
         k: {"text": f"{k} text", "author_confirmation": "awaiting"} for k in STATEMENT_KEYS
     }
@@ -3347,6 +3367,58 @@ def test_t42_an_empty_checklist_fails(repo):
     write_yaml(d / "checklist.yaml", {"items": []})
     code, lines = run(repo, "package")
     assert code == 1 and any("checklist.yaml" in ln and "T4.2" in ln for ln in lines), lines
+
+
+def test_t41_the_abstract_text_is_paper_tex_as_plain_text(repo):
+    """CONA-221: citations and small capitals go, bare numbers leave math, generated numbers are
+    written out, formulas stay TeX (the form accepts it), white space is one space."""
+    make_package(repo)
+    assert check.abstract_plain_text(repo / PROJ) == FIXTURE_ABSTRACT_TXT
+
+
+def test_t41_an_abstract_that_differs_from_paper_tex_fails(repo):
+    d = make_package(repo)
+    (d / "abstract.txt").write_text(FIXTURE_ABSTRACT_TXT.replace("41", "42") + "\n")
+    code, lines = run(repo, "package")
+    assert code == 1 and any(
+        "abstract.txt" in ln and "paper.tex" in ln and "character 24" in ln and "T4.1" in ln
+        for ln in lines
+    ), lines
+
+
+def test_t41_an_abstract_behind_a_changed_generated_number_fails(repo):
+    make_package(repo)
+    gen = repo / PROJ / "paper" / "sections" / "generated_numbers.tex"
+    gen.write_text(FIXTURE_GENERATED.replace("0.286", "0.301"))
+    code, lines = run(repo, "package")
+    assert code == 1 and any("abstract.txt" in ln and "T4.1" in ln for ln in lines), lines
+
+
+def test_t41_an_abstract_over_the_forms_5000_characters_fails(repo):
+    d = make_package(repo)
+    long = "word " * 1001
+    tex = repo / PROJ / "paper" / "paper.tex"
+    tex.write_text(f"\\begin{{abstract}}\n{long}\n\\end{{abstract}}\n")
+    (d / "abstract.txt").write_text(long.strip() + "\n")
+    code, lines = run(repo, "package")
+    assert code == 1 and any(
+        "abstract.txt" in ln and "5,000" in ln and "5004" in ln for ln in lines
+    ), lines
+
+
+@pytest.mark.parametrize(
+    "tex, says",
+    [
+        ("no abstract here\n", "no abstract environment"),
+        ("\\begin{abstract}\nTwo \\emph{words}.\n\\end{abstract}\n", "\\emph"),
+        ("\\begin{abstract}\n$\\resMissing$ tasks.\n\\end{abstract}\n", "\\resMissing"),
+    ],
+)
+def test_t41_an_abstract_that_cannot_be_written_as_plain_text_fails(repo, tex, says):
+    make_package(repo)
+    (repo / PROJ / "paper" / "paper.tex").write_text(tex)
+    code, lines = run(repo, "package")
+    assert code == 1 and any("abstract" in ln and says in ln for ln in lines), lines
 
 
 def test_t41_package_without_a_chosen_venue_fails(repo):
@@ -3588,7 +3660,43 @@ def test_p4_items_awaiting_the_author_stay_unmet():
         assert met[name] is False, name
 
 
-@pytest.mark.parametrize("name", ["cover_letter.md", "form_guide.md"])
+def test_p4_the_committed_abstract_is_the_papers_and_fits_the_form():
+    """CONA-221: the abstract the author pastes is paper.tex's, with the generated numbers, and
+    within the form's 5,000 characters."""
+    text = (REAL_PACKAGE / "abstract.txt").read_text(encoding="utf-8")
+    assert text.endswith("\n") and text.rstrip("\n") == check.abstract_plain_text(ROOT)
+    assert len(text.rstrip("\n")) <= check.ABSTRACT_MAX_CHARS == 5000
+
+
+def test_p4_the_form_texts_are_the_kits_and_start_with_n_a():
+    """CONA-221: the two form fields the author fills are recorded as the kit gives them; both
+    fields take "N/A", and both are read by the editors and authors only."""
+    doc = yaml.safe_load((REAL_PACKAGE / "statements.yaml").read_text())
+    assert doc["competing_interests"]["form_text"] == (
+        "N/A. The author declares no competing interests."
+    )
+    assert doc["human_subjects"]["form_text"] == (
+        "N/A. The work involves no human subjects. Its data are public Perturb-seq screens of the"
+        " K562 cell line (Adamson et al. 2016; Norman et al. 2019)."
+    )
+
+
+def test_p4_the_form_guide_lists_every_form_field_with_its_source():
+    """CONA-221: the form guide names each field of the pinned openreview-py form and its source,
+    and no longer says the fields cannot be listed."""
+    text = (REAL_PACKAGE / "form_guide.md").read_text()
+    for field in (
+        "Title", "Abstract", "Authors", "PDF", "Submission Type", "Supplementary Material",
+        "Previous TMLR Submission URL", "Changes Since Last Submission", "Competing Interests",
+        "Human Subjects Reporting",
+    ):
+        assert f"| {field}" in text, field
+    assert re.search(r"openreview-py.*\b[0-9a-f]{40}\b", text)
+    assert "invitation.py" in text and "evidence/tmlr/" in text
+    assert "no field is listed" not in text and "form field not read" not in text
+
+
+@pytest.mark.parametrize("name", ["cover_letter.md", "form_guide.md", "abstract.txt"])
 def test_p4_files_that_go_with_the_submission_are_anonymous(name):
     text = (REAL_PACKAGE / name).read_text()
     assert check.anon_violations(text, name, check.anon_terms(ROOT)) == []
