@@ -3393,6 +3393,16 @@ def test_t41_a_package_without_an_abstract_passes(repo):
     assert code == 0 and not any("abstract.txt" in ln for ln in lines), lines
 
 
+def test_t41_a_package_without_an_abstract_does_not_read_paper_tex_abstract(repo):
+    """With no abstract.txt, paper.tex's abstract is not checked: one it could not turn into
+    plain text is not a package error."""
+    d = make_package(repo)
+    (d / "abstract.txt").unlink()
+    (repo / PROJ / "paper" / "paper.tex").write_text("no abstract here\n")
+    code, lines = run(repo, "package")
+    assert code == 0 and not any("abstract" in ln for ln in lines), lines
+
+
 def test_t41_an_empty_abstract_fails(repo):
     d = make_package(repo)
     (d / "abstract.txt").write_text("\n")
