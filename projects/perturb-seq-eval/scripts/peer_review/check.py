@@ -1593,9 +1593,10 @@ STATEMENT_KEYS = (
     "language_model_assistance",
     "competing_interests",
 )
-# abstract.txt is the abstract the author pastes into the submission form (CONA-221).
+PACKAGE_TEXT_FILES = ("cover_letter.md", "form_guide.md")
+# abstract.txt is the abstract the author pastes into the submission form (CONA-221). It is not
+# one of T4.1's required files: it is checked when the package has it (CR22).
 ABSTRACT_FILE = "abstract.txt"
-PACKAGE_TEXT_FILES = ("cover_letter.md", "form_guide.md", ABSTRACT_FILE)
 # The build record of the package manuscript (CI run, commit, sha256; CONA-206).
 PROVENANCE = "manuscript.provenance.yaml"
 DOI_RE = re.compile(r"10\.\d{4,9}/[^\s\"'<>()\]\[,;]+", re.IGNORECASE)
@@ -1717,7 +1718,8 @@ def _abstract_errors(ctx: Ctx, d: Path, W: str) -> list[str]:
 
 def check_package(ctx: Ctx) -> list[str]:
     """T4.1: the chosen venue's package holds the manuscript PDF, the cover letter, the form
-    guide, the plain-text abstract (paper.tex's) and the five statements; T4.2: every checklist item has an https source and is met."""
+    guide and the five statements, and its plain-text abstract, when it has one, is paper.tex's
+    (CR22); T4.2: every checklist item has an https source and is met."""
     d = chosen_dir(ctx, "package")
     if d is None:
         return ["package: venues.yaml names no chosen venue, so there is no package (T4.1)"]
@@ -1748,7 +1750,11 @@ def check_package(ctx: Ctx) -> list[str]:
             errs.append(f"package: {W}/{name} missing (T4.1)")
         elif not f.read_text(encoding="utf-8", errors="replace").strip():
             errs.append(f"package: {W}/{name} is empty (T4.1)")
-        elif name == ABSTRACT_FILE:
+    abstract = d / ABSTRACT_FILE
+    if abstract.is_file():
+        if not abstract.read_text(encoding="utf-8", errors="replace").strip():
+            errs.append(f"package: {W}/{ABSTRACT_FILE} is empty (T4.1)")
+        else:
             errs += _abstract_errors(ctx, d, W)
 
     if not (d / "statements.yaml").is_file():
