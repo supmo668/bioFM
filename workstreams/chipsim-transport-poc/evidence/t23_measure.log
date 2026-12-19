@@ -1,0 +1,11 @@
+# T23 panel timing/VRAM measurement on the live PAIR molab sandbox (sb-161357b3dfd377d8.sb.molab.run)
+# GPU: NVIDIA RTX PRO 6000 Blackwell Server Edition (physical 97887 MiB; molab policy VRAM = 32 GiB, A&D/PVR).
+# boltz 2.2.1, torch 2.15.0+cu132, batch 1, --no_kernels pure-PyTorch triangle path (conservative upper bound,
+# same path as the T22 ABCB1 run for comparability). MSA via --use_msa_server.
+WARMUP start
+warmup rc=0 wall=66.13s peak=3035MiB over_base=3035MiB aff=True conf=True
+ABCG2|C0|MSAGEN rc=0 wall=103.67s peak=15659MiB over_base=15659MiB aff=True conf=True
+ABCG2|C1|MSACACHE rc=0 wall=101.57s peak=15605MiB over_base=15605MiB aff=True conf=True
+SLC15A1|C0|MSAGEN rc=0 wall=106.83s peak=16903MiB over_base=16903MiB aff=True conf=True
+SLC15A1|C1|MSACACHE rc=0 wall=107.72s peak=16837MiB over_base=16837MiB aff=True conf=True
+ALL_DONE

@@ -1,0 +1,18 @@
+{
+  "_note": "Verbatim boltz 2.2.1 output for one representative co-fold (ABCG2 x compound C0) on the live PAIR molab sandbox, 2026-12-19. Demonstrates that the four PER_MEMBER_FEATURES (features/lbm.py) are real, present and extractable from a live GPU co-fold: affinity_pred<-affinity_pred_value, affinity_probability<-affinity_probability_binary, iptm<-iptm, complex_plddt<-complex_plddt.",
+  "affinity": {
+    "affinity_pred_value": 1.3184928894042969,
+    "affinity_probability_binary": 0.26305797696113586,
+    "affinity_pred_value1": 1.3934441804885864,
+    "affinity_probability_binary1": 0.26379188895225525,
+    "affinity_pred_value2": 1.2435414791107178,
+    "affinity_probability_binary2": 0.2623240649700165
+  },
+  "confidence_select": {
+    "iptm": 0.8930018544197083,
+    "complex_plddt": 0.8287046551704407,
+    "ptm": 0.867447555065155,
+    "complex_iplddt": 0.8023636937141418
+  },
+  "confidence_keys": ["chains_ptm","complex_ipde","complex_iplddt","complex_pde","complex_plddt","confidence_score","iptm","ligand_iptm","pair_chains_iptm","protein_iptm","ptm"]
+}

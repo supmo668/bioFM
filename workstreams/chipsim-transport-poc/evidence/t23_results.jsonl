@@ -1,0 +1,5 @@
+{"name": "warmup", "tag": "warmup", "rc": 0, "wall_s": 66.13, "peak_mem_mib": 3035, "base_mem_mib": 0, "peak_over_base_mib": 3035, "seq_len": 10, "affinity_present": true, "confidence_present": true, "stderr_tail": ""}
+{"name": "ABCG2_C0", "tag": "ABCG2|C0|MSAGEN", "rc": 0, "wall_s": 103.67, "peak_mem_mib": 15659, "base_mem_mib": 0, "peak_over_base_mib": 15659, "seq_len": 655, "affinity_present": true, "confidence_present": true, "stderr_tail": ""}
+{"name": "ABCG2_C1", "tag": "ABCG2|C1|MSACACHE", "rc": 0, "wall_s": 101.57, "peak_mem_mib": 15605, "base_mem_mib": 0, "peak_over_base_mib": 15605, "seq_len": 655, "affinity_present": true, "confidence_present": true, "stderr_tail": ""}
+{"name": "SLC15A1_C0", "tag": "SLC15A1|C0|MSAGEN", "rc": 0, "wall_s": 106.83, "peak_mem_mib": 16903, "base_mem_mib": 0, "peak_over_base_mib": 16903, "seq_len": 708, "affinity_present": true, "confidence_present": true, "stderr_tail": ""}
+{"name": "SLC15A1_C1", "tag": "SLC15A1|C1|MSACACHE", "rc": 0, "wall_s": 107.72, "peak_mem_mib": 16837, "base_mem_mib": 0, "peak_over_base_mib": 16837, "seq_len": 708, "affinity_present": true, "confidence_present": true, "stderr_tail": ""}
