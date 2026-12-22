@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "workstream": "organ-chip-sim",
+  "updated_at": "2026-12-22T07:17:17.018876+00:00",
+  "linear": {
+    "initiative_url": "",
+    "initiative_id": ""
+  },
+  "paperclip": {
+    "parent": "",
+    "phases": {
+      "define": "CONA-233"
+    }
+  },
+  "github": {
+    "repo": ""
+  },
+  "phases": {
+    "pvr": {
+      "status": "in-progress",
+      "artifact": "",
+      "linear": "",
+      "paperclip": "",
+      "gh": "",
+      "commit": "",
+      "qgr": "",
+      "summary": "",
+      "pr": "",
+      "updated_at": "2026-12-22T07:08:26.776879+00:00"
+    }
+  }
+}
