@@ -196,13 +196,15 @@ The plan's first two work items are the measurement and the bottleneck decision.
 | TDC `Caco2_Wang` (passive permeability) | data | CONA-231 vision ("available datasets"); dataset-feasibility.md | held | public, TDC (PyTDC), CC BY 4.0 | R1, R3, R4 |
 | TDC `Pgp` efflux flag | data | dataset-feasibility.md | held | public, TDC, CC BY 4.0 | R3, R4 |
 | Boltz-2 weights/runtime (affinity arm) | data | CONA-231 ("Boltz"); blm-feasibility.md | held | public, MIT (jwohlwend/boltz) | R3 |
-| molab 32 GB GPU runner | environment | CONA-231 constraints; predecessor PoC | owner-only | Infisical `/dev/molab` (`MOLAB_M8_TOKEN`,`MOLAB_M8_URL`); the predecessor noted a stale/410 credential | R1, R3, R6 |
-| W&B `WANDB_API_KEY` (Weave observability) | credential | predecessor R7 (wildcard-ml) | held | Infisical `/dev/AI`, CTO-bindable | R6 |
+| molab 32 GB GPU runner | environment (session token) | CONA-231 constraints; predecessor PoC | owner-supplied at runtime | **session-like token — never stored in Infisical**; the owner supplies `MOLAB_M8_TOKEN`/`MOLAB_M8_URL` for a run and renews it when it goes stale (the predecessor's 410 was an expired session, not a lost secret) | R1, R3, R6 |
+| W&B `WANDB_API_KEY` (Weave observability) | credential | predecessor R7 (wildcard-ml) | held | Infisical `/dev/AI`, CTO-bindable | R6, R7 |
 | BindingDB (richer affinity, optional) | data | dataset-feasibility.md | held | public, CC BY 4.0 / BY-SA 3.0 | — |
 
-The molab credential is `owner-only` and the predecessor flagged a 410; its refresh is gated at the
-PVR card (humanAction: refresh the molab sandbox token in Infisical `/dev/molab` if stale). The PVR is
-not approved while this depended-on row lacks an answered gate.
+The molab credential is a **session-like token, not a stored secret** (principal ruling, CONA-232,
+2026-12-22): it is never saved to Infisical. The owner supplies a fresh token for a GPU run, and when
+a leg hits a stale/expired session (the predecessor's 410), the work pauses and **prompts the owner
+for a renewed token** rather than reading one from a vault. This is the only input gate; it is an
+operational prompt at run time, not a PVR-approval blocker.
 
 ## Requirements
 
@@ -236,21 +238,23 @@ Story: As a reviewer, I want the same config and seed to reproduce the same scor
 Acceptance:
 - Given a fixed config and seed, when the scoring run is repeated, then it reproduces the same scores exactly.
 
-### R6: molab-first, $0-expected compute with recorded escalation
-Story: As the owner, I want every GPU leg to run on the free molab runner by default and escalate only on a measured insufficiency, so that I incur no surprise bills.
+### R6: molab-first, $0-expected compute with recorded escalation; session-token at runtime
+Story: As the owner, I want every GPU leg to run on the free molab runner by default and escalate only on a measured insufficiency, so that I incur no surprise bills — and I want the molab token treated as a session credential I supply and renew, never a stored secret.
 Acceptance:
 - Given a GPU leg that fits molab, when it runs, then it runs on molab and records $0 irreversible spend.
 - Given a GPU leg that does not fit/finish/avail on molab, when it escalates, then a ledger insufficiency row (fit/finish/availability + measurement) exists before any Vertex spend, and spend halts and asks at the $300 cap.
+- Given the molab token is absent, stale or expired (e.g. a 410), when a GPU leg starts or fails on it, then the run pauses and prompts the owner for a renewed token; the token is never written to or read from Infisical.
 
 ### R7: Observability and checkpointed runs
-Story: As the owner, I want runs traced and checkpointed so I can follow along and resume, so that a long feature pass is not lost.
+Story: As the owner, I want every run traced and checkpointed so I can follow along and resume, so that no run is unobserved and a long feature pass is not lost.
 Acceptance:
-- Given a scored run, when it executes, then each pipeline stage emits a W&B Weave trace and a content-addressed checkpoint that a re-run reuses.
+- Given any run (scoring, training/refit, or feature-arm pass), when it executes, then each pipeline stage emits a W&B Weave trace and a content-addressed checkpoint that a re-run reuses.
+- Given a run with no reachable Weave backend, when it starts, then it fails closed (no silent untraced run) rather than proceeding untraced.
 
 ## Open questions
 
 - Q1 (confirm A2, **T1**): accept the reframing to "minimal labeled anchor + synthetic generation" (the data-free/fully-autonomous direction becomes the deferred self-improvement-loop spike, not this environment)? Recommended: **accept** — fully-synthetic retraining is proven to collapse.
 - Q2 (confirm A3, **T1**): accept scoping this workstream to the first runnable environment, deferring the feed-forward generator and the self-improvement loop to spike-gated follow-on tickets? Recommended: **accept**.
 - Q3 (confirm A6, **T3**): "GXL dataset search" = Google Dataset Search? Recommended: **yes**.
-- Q4 (input gate): is the molab credential in Infisical `/dev/molab` current, or does the sandbox token need refreshing (predecessor saw a 410)? Recommended: **refresh if stale**; otherwise the first GPU leg blocks.
+- Q4 (input gate — resolved by principal ruling, CONA-232): the molab token is a session-like credential, never stored in Infisical. There is no vault gate at PVR time; instead a GPU leg that meets a stale/expired session (a 410) pauses and prompts the owner for a renewed token (R6). No PVR-blocking answer needed.
 - Q5 (confirm A7): engineering owner matthew-mo? Recommended: **yes**.
