@@ -72,6 +72,14 @@ class DesignDocsCheck(unittest.TestCase):
             "no task closes R2", self.edited("R1, R2 (part)", "R1 (R2 lands later)")
         )
 
+    def test_fields_on_separate_bullets(self):
+        plan = PLAN.replace(" · Blocked by:", "\n- Blocked by:").replace(" · GPU: no", "")
+        self.assertEqual(self.problems(plan=plan), "")
+        # An id in the text after a field is neither closed nor a blocker.
+        plan = plan.replace("- Closes: R1, R2 (part)", "- Closes: R1")
+        plan = plan.replace("(unit): it works.", "(unit): R2 works, as P1.2 needs.")
+        self.assertEqual(self.problems(plan=plan), "PLAN.md: no task closes R2")
+
     def test_unknown_requirement(self):
         self.assertIn("closes R9", self.edited("Closes: R1 ·", "Closes: R1, R9 ·"))
 

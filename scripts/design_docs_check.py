@@ -35,8 +35,9 @@ import hacp_linkcheck
 _REQUIREMENT = re.compile(r"^### (R\d+):", re.MULTILINE)
 _TASK = re.compile(r"^\*\*(P\d+\.\d+)\s", re.MULTILINE)
 _HEADING = re.compile(r"^## ", re.MULTILINE)
-_CLOSES = re.compile(r"Closes:([^·]*)")
-_BLOCKED = re.compile(r"Blocked by:([^·]*)")
+# A field may wrap; it ends at `·`, the next bullet or a blank line.
+_CLOSES = re.compile(r"Closes:((?:(?!\n\s*- |\n\s*\n)[^·])*)")
+_BLOCKED = re.compile(r"Blocked by:((?:(?!\n\s*- |\n\s*\n)[^·])*)")
 _ASIDE = re.compile(r"\([^)]*\)?")
 _RESOURCE = re.compile(r"\brr-\d+\b")
 _RESOURCE_ROW = re.compile(r"^\|\s*(rr-\d+)\s*\|", re.MULTILINE)
