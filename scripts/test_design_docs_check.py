@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import sys
 import tempfile
 import unittest
@@ -126,6 +128,32 @@ class DesignDocsCheck(unittest.TestCase):
             self.assertIn(
                 "P1.2 is not a task heading", self.edited("**P1.2 Two**", heading)
             )
+
+    def test_exit_code_and_output(self):
+        def run(*args: str) -> tuple[int, str]:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                return design_docs_check.main(
+                    ["design_docs_check.py", *args]
+                ), out.getvalue()
+
+        with tempfile.TemporaryDirectory() as tmp, contextlib.chdir(tmp):
+            root = Path("workstreams/demo")
+            root.mkdir(parents=True)
+            for name, text in (("PVR.md", PVR), ("PLAN.md", PLAN), ("AND.md", AND)):
+                (root / name).write_text(text, encoding="utf-8")
+            code, out = run("demo")
+            self.assertEqual(code, 0, out)
+            self.assertIn("2 requirements closed by 3 plan tasks", out)
+            (root / "PLAN.md").write_text(
+                PLAN.replace("rr-1", "rr-8"), encoding="utf-8"
+            )
+            code, out = run("demo")
+            self.assertEqual(code, 1)
+            self.assertIn("rr-8 is not a row", out)
+            self.assertEqual(run("absent")[0], 1)
+            for args in ((), ("demo", "demo"), ("../demo",)):
+                self.assertEqual(run(*args)[0], 2, args)
 
     def test_unknown_resource(self):
         self.assertIn("rr-8 is not a row", self.edited("rr-1", "rr-8"))
