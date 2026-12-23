@@ -95,6 +95,22 @@ class DesignDocsCheck(unittest.TestCase):
             "blocked by P1.2", self.edited("Blocked by: P0.1 ·", "Blocked by: P1.2 ·")
         )
 
+    def test_task_blocked_by_itself(self):
+        self.assertIn(
+            "P1.1 is blocked by P1.1",
+            self.edited("Blocked by: P0.1 ·", "Blocked by: P1.1 ·"),
+        )
+
+    def test_verify_needs_text_in_the_task_itself(self):
+        for verify in (
+            "- Verify:\n\n## Notes",
+            "- See Verify: x\n\n## Notes\n- Verify: x",
+        ):
+            self.assertIn(
+                "P1.2 has no `- Verify`",
+                self.edited("- Verify: it works.\n\n## Notes", verify),
+            )
+
     def test_task_with_a_missing_field(self):
         self.assertIn("P1.1 has no `Closes:`", self.edited("Closes: R1 ·", ""))
         self.assertIn(
@@ -156,7 +172,11 @@ class DesignDocsCheck(unittest.TestCase):
                 self.assertEqual(run(*args)[0], 2, args)
 
     def test_unknown_resource(self):
-        self.assertIn("rr-8 is not a row", self.edited("rr-1", "rr-8"))
+        plan = PLAN.replace("rr-1", "rr-8")
+        self.assertIn("rr-8 is not a row", self.problems(plan=plan))
+        # A mention in the prose is not a row.
+        prose = AND + "\nrr-8 is discussed here.\n"
+        self.assertIn("rr-8 is not a row", self.problems(plan=plan, design=prose))
 
     def test_dangling_link(self):
         self.assertIn("dangling link", self.problems(plan=PLAN + "[x](gone.md)\n"))

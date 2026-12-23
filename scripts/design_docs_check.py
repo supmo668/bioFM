@@ -113,8 +113,8 @@ def check_plan(requirements: list[str], plan: str, design: str) -> list[str]:
                 f"PLAN.md: {task} is blocked by {b}, which is not a task above it"
                 for b in sorted(ids - above)
             ]
-        if not re.search(r"^- Verify\b", body, re.MULTILINE):
-            problems.append(f"PLAN.md: {task} has no `- Verify` line")
+        if not re.search(r"^- Verify\b[^:\n]*:[ \t]*\S", body, re.MULTILINE):
+            problems.append(f"PLAN.md: {task} has no `- Verify` line with text")
         above.add(task)
     problems += [
         f"PLAN.md: no task closes {r}" for r in requirements if r not in closed
