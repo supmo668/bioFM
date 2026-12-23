@@ -4,16 +4,16 @@ type: stage
 stage: design
 obligation: pr
 evidence_kind: pr
-evidence: 117@d6c1760d
+evidence: 117@835b0ed2
 workstream: organ-chip-sim
-actor: matthew-mo (cto)
-date: 2026-12-22T11:13
-seq: 10
-prev: 66f23ce632bdacbb16ca6726a7535d757cb7c49a88003494abfe0117b8ac15e3
-hash: 6d5ecdd99ef668ed5b83d44b070a23bb4002492642f5e612e49558032f669f30
+actor: matthew-mo (worktree-agent)
+date: 2026-12-23T13:38
+seq: 14
+prev: 8b65b85384107af9ea35404a7bf997124b08d0bb0c29c40670cb1f42459dcf1d
+hash: 076bc5854ea89a5af4688c1137e1a753e3c0d622350cd42b004ab46da12275bd
 ---
 
 # Stage receipt: design — pr
 
-The design stage owed `pr`. The evidence is a pr: `117@d6c1760d`.
+The design stage owed `pr`. The evidence is a pr: `117@835b0ed2`.
 `tools/receipt-verify --stage` re-checks it; this file is not edited by hand.
