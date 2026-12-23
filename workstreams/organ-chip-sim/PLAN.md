@@ -36,8 +36,11 @@ pause-prompt seam.
 - `test-author` reads A&D §2 and *nothing else* (the implementation does not exist yet). Writes
   `tests/sealed/organ-chip-sim/` (repo-root sealed dir, `tests.sealed_dir`, CONA-171). Must include
   the ml-lens invariants that apply to a supervised ensemble (M6 fit-on-train-only across every
-  member; M7 leakage re-checked at score; M8 ≥5 seeds for the U2 delta) and the §A3 integrity
-  invariants (synthetic refused; no agent-written number). Registers
+  member; M7 leakage re-checked at score; M8 ≥5 seeds for the U2 delta), the §A3 integrity
+  invariants (synthetic refused; no agent-written number), and the **EnvOpt-style do-nothing/known-good
+  output-range sanity pair** (§6/§A6: a zero-dose episode scores the floor — zero basolateral exposure;
+  an in-corpus `log_papp_mean` stays within the `corpus/units.py` `[LOG_PAPP_MIN, LOG_PAPP_MAX]` band,
+  a prediction outside it fails). Registers
   `tests.referee_command_organ-chip-sim` (or confirms the `chipsim-transport` module referee covers
   the new paths — a DevOps wiring note, below) and pushes `test/organ-chip-sim-sealed`.
 - Verify: the referee runs the suite and emits `PLAN <n>` + a `RESULT` line; every test fails or

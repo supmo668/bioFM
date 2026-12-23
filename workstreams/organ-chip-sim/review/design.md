@@ -42,3 +42,47 @@ plus six lower findings, all resolved in the A&D/plan before hand-off.
 The headline for the blueprint review (Q1, Q2) is that the first Environment is realized as a new
 façade over the landed engine, and R2's honest uncertainty required a bagged ensemble (not a
 seed-only one) to be non-vacuous — both now specified and sealed.
+
+---
+
+## EnvOpt revision review (2026-12-23) — board change-request
+
+The blueprint board returned the CONA-240 card (b6289b54 on CONA-232) asking to check the **EnvOpt**
+framework for adoptable foundation elements. The Researcher answered it (CONA-261,
+`research/envopt-adoptable-elements.md`); the Worktree Agent revised the A&D (§A6, D-6, the §6
+sanity-pair, the §0.3 R4 row, approvals row 10) and PLAN P0.1. **reviewer-design** and
+**reviewer-ml** re-reviewed the revision (scoped to the change, not the whole A&D), both grounded in
+`projects/chipsim-transport/chipsim_transport/` with file:line.
+
+### Verdict
+
+The revision is sound and reopens no scope. Both reviewers confirmed the EnvOpt mapping (E7/E8
+adopt-now already-built; the loop machinery E1/E3-builder/E4/E2 deferred to the PVR's spike-gated
+work; E3-acceptance-gate/E5 spirit already present; E6 n/a) is accurate and honest, and that the new
+sanity pair preserves M6/M7/M8 and the K-3b seed. **Four findings (1 MEDIUM, 3 LOW) were raised and
+all fixed at design time** before hand-off.
+
+### Findings and dispositions
+
+| # | Sev | Finding | Disposition |
+|---|---|---|---|
+| R-1 | MEDIUM (design) | The §6 "do-nothing floor" said a *zero-dose* episode yields "zero equilibrium fraction", but the landed `equilibrium_fraction` returns **1.0** on the `equilibrium == 0` branch (`sandbox/transport.py:104-106`) — only the *zero-`Papp`* case is the floor. Sealing the wording literally would force a change to landed code; it also disagreed with PLAN P0.1 ("zero basolateral exposure"). | **Fixed.** §6 restated: the floor is the **zero-`Papp`** case (zero basolateral exposure in both cases; zero equilibrium fraction only for zero-`Papp`), explicitly excluding the zero-dose empty system; P0.1 wording ("zero basolateral exposure") confirmed correct. |
+| R-2 | LOW (ml) | §6 called the `[-10, -2]` band "the data's own documented range"; it is the `corpus/units.py` deliberately-wide **log10-units tripwire**, not the measured `[-7.76, -3.51]`. Conflating them risks a later implementer tightening the band to a held-out-derived range. | **Fixed.** §6 now labels it the units tripwire (not the measured range) and adds "must never be tightened to a held-out-derived range (M7 selection-on-held-out)". |
+| R-3 | LOW (design) | §A6's element table lumped **E5** and **E3-acceptance-gate** under "deferred", but the research classifies them as *spirit already present* (sealed suite + `reviewer-ml`; `log_papp_sd>0` non-degeneracy + null-bar discrimination). | **Fixed.** §A6 table split into a "spirit already present" row (E3-acceptance-gate, E5) and a "deferred loop machinery" row (E1, E3-builder, E4, E2). |
+| R-4 | LOW (ml) | The E4/showcase framing called the frozen-anchor Delta the loop's "truth signal" without fencing that optimizing against a held-out anchor is M7 selection-on-held-out. Deferred work, weakens nothing today, but needed an explicit fence. | **Fixed.** §A6 adds a Fence: the frozen anchor is a *reported* external check only, never a feedback/selection target; selecting against it would burn its never-trained-on status (R4/M7). |
+
+### What both reviews confirmed sound (no change needed)
+
+- **No scope reopened / no PVR contradiction** — D-6, §A6 and approvals row 10 agree, and all cite
+  "reopens no scope (approvals row 211)". E6 (GRPO) correctly `n/a`; no policy/reward/trainer
+  introduced, so RL checks M1–M5 stay out of scope.
+- **E7/E8 "already built" verdicts are accurate** against the code: frozen anchor + M6/M7 leakage
+  re-assertion (`eval/harness.py`), hash-stamped null bar (§6), R5 replay (pinned `anchor_seeds`),
+  synthetic refusal (§A3), fail-closed `@stage` + content-addressed checkpoints (§8).
+- **The known-good band rests on existing code and is §A3-safe** — `LOG_PAPP_MIN=-10.0`/
+  `LOG_PAPP_MAX=-2.0` + `assert_log_papp_units` verified in `corpus/units.py`; no agent-written
+  number; the floor is structural.
+- **The sanity pair is sealable from §2 and needs no new implementation task** — it falls out of the
+  Phase-1 ensemble `predict` and the Phase-2 `score`/sandbox; both are sealed assertions over existing
+  behaviour. U1 (within-ensemble) vs U2 (across-seed) separation untouched; K-3b `log_papp_sd>0` seal
+  not weakened.

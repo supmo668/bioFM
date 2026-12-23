@@ -17,6 +17,13 @@ Environment**. Where this document reuses the predecessor's design it cites the 
 coverage table §0.3 is the check). Where this document *decides* a PVR open question or refines a
 PVR assumption it says so and shows the measurement behind the decision.
 
+**Revision (2026-12-23, board change-request).** The blueprint board returned the CONA-240 card
+(b6289b54 on CONA-232) asking to check the **EnvOpt** framework for elements the first environment
+can adopt as a foundation. The Researcher answered it (`research/envopt-adoptable-elements.md`,
+CONA-261). This revision records the answer as **§A6** and **D-6**, and adopts the one cheap new
+EnvOpt element — a do-nothing/known-good verifier-sanity pair (§6) — leaving R1–R7 and the build
+plan otherwise unchanged. EnvOpt corroborates the existing integrity spine and reopens no scope.
+
 ---
 
 ## §0 — What this document settles
@@ -81,6 +88,19 @@ scaffold counts) are inherited from the predecessor A&D (M-1…M-6) and are enco
   engine). **Tier: T3.** *Exception:* the ensemble members (D-2) add bootstrap resampling and GBT
   `subsample`/`max_features`, which `TransportSurrogate.fit` / `_new_estimator` must accept as
   parameters — the only change to the inherited surrogate.
+- **D-6 — EnvOpt's foundation for the first environment is its traceability + verifier-integrity
+  discipline, already embodied; its loop machinery is the PVR's already-deferred work** (§A6, from
+  the CONA-261 research `research/envopt-adoptable-elements.md`, answering the board's change-request
+  on the blueprint card). The only *new* adoption is EnvOpt's cheapest verifier check — a
+  do-nothing/known-good output-range sanity pair sealed in §6 — at ~nil cost and with no agent-written
+  biological number (§A3). **By: Agent · assumed** (a design reading of the ratified research, carried
+  to the blueprint review). **Tier: T2 (approach).** **Outcome:** what, if anything, EnvOpt adds to the
+  first environment. **Rationale:** EnvOpt is an RL agent-post-training system; its "environment" (an
+  executable task+verifier) is a different object from this project's scientific world model, so only
+  its discipline elements transfer, and those are already the design's integrity spine (§6, §8,
+  §A3–§A5). The generator/self-improvement loop (EnvOpt E1/E3-builder/E4/E2/E5) maps onto the PVR's
+  explicitly-deferred spike-gated follow-on; GRPO policy training (E6) never applies. Reopens no scope
+  (approvals row 211).
 
 ### 0.3 Requirement coverage (the plan-validity check)
 
@@ -89,7 +109,7 @@ scaffold counts) are inherited from the predecessor A&D (M-1…M-6) and are enco
 | R1 env computes a transport outcome through the five verbs; typed error on malformed SMILES | §2, §3 | sealed: 5-verb end-to-end sanity case returns a finite logPapp + finite uncertainty; a malformed SMILES raises a typed error and emits no prediction |
 | R2 honest within-ensemble uncertainty; stated intestinal→lung gap on every result surface | §5.1 (U1), §2, §10 | sealed: `observe`/`score` carry a finite between-member SD derived only from the ensemble; the limitation string is present on every result surface or the renderer raises |
 | R3 LBM-vs-baseline delta on the frozen anchor scaffold split, with uncertainty; null is valid | §6 (reused S4) | sealed: `EvalHarness` emits a `Delta` with spread and a `positive\|null\|negative` verdict; a null renders as a result |
-| R4 frozen never-trained-on anchor + leakage check | §5, §6, §A5 (M6/M7) | sealed: `Scaler.fit` has no held-out path; scaffold disjointness asserted at split and re-asserted at score time; a corrupted split raises |
+| R4 frozen never-trained-on anchor + leakage check | §5, §6, §A5 (M6/M7), §A6 | sealed: `Scaler.fit` has no held-out path; scaffold disjointness asserted at split and re-asserted at score time; a corrupted split raises; the EnvOpt-style do-nothing floor + known-good output-range band bound the result (§6) |
 | R5 deterministic replay (same config+seed → same scores exactly) | §2.3, §5.1 | sealed: a repeated `configure→…→score` at a fixed config+seed reproduces the scores exactly |
 | R6 molab-first, $0-expected, recorded escalation; session token at runtime, never Infisical | §7 (reused S2 + D-3) | sealed: policy default is molab for every leg; `VertexRunner` unconstructible without a ledger finding; a 410 pauses and prompts, writes no finding, reads no Infisical; spend guard halts at the cap |
 | R7 every run Weave-traced + checkpointed; fail-closed with no backend | §8, §A4 (reused S1) | sealed: each verb is a `@stage`; an unreachable/credential-less backend raises; a resumed run reuses checkpoints and re-issues no paid call |
@@ -176,6 +196,46 @@ harness's self-checks, extended to the ensemble:
 - **M8 seeds** — `EvalHarness.score()` raises below 5 seeds (`MIN_SEEDS=5`); every emitted delta
   (U2) carries mean and spread. (U1's ensemble size `K` is independent of the eval seed count and
   is config, §5.1.)
+
+### §A6 · EnvOpt framework — what the first environment adopts (board change-request, CONA-261)
+
+The blueprint board returned the CONA-240 card (b6289b54 on CONA-232, 2026-12-23) with one
+change-request: check the **EnvOpt** framework (*Closed-Loop Environment Optimization for Agent
+Post-Training*, arXiv 2611.41901) for elements the first environment can adopt as a foundation. The
+Researcher answered it in `research/envopt-adoptable-elements.md` (CONA-261, an **unratified**
+knowledge doc). This is the A&D's reading of that answer (D-6).
+
+**EnvOpt's two durable, domain-transferable ideas are traceability and verifier-integrity — and
+this design already embodies both.** EnvOpt is an *RL agent-post-training* system whose
+"environment" is an executable task+verifier producing a GRPO reward for a tool-using LLM;
+organ-chip-sim's "environment" is a hand-built scientific **world model** — a five-verb transport
+simulator. They are different kinds of object, so only EnvOpt's *discipline* elements transfer, and
+those are the integrity spine this design already carries (§6, §8, §A3–§A5). EnvOpt therefore
+**corroborates and sharpens the existing design; it adds no new first-environment scope.**
+
+| EnvOpt element | organ-chip-sim verdict |
+|---|---|
+| **E7** verifier integrity (leaky-verifier checks; the test split is never fed back; replay must not move the reward) | **adopt now — already built.** Frozen never-trained-on anchor + leakage re-assertion at split *and* score (R4, §A5 M6/M7), hash-stamped pre-registered null bar refusing a moved bar (§6), exact deterministic replay (R5), synthetic-feature refusal (§A3). *New this revision:* an EnvOpt-style do-nothing/known-good sanity pair (§6). |
+| **E8** traceability (every environment tied to the outcome it produced) | **adopt now — already built.** Every work-doing verb is a fail-closed `@stage`, content-addressed over `(stage, code, config, input)`, every outcome carrying `seed`+`config_digest` (R7, §8). |
+| **E3**-acceptance-gate (independent reviewer accepts/freezes an environment) · **E5** learnable-task ratio (the environment must produce a discriminating, non-degenerate signal) | **spirit already present — no new build.** The acceptance-gate discipline is the existing quality gate: the sealed challenge suite authored independently of the implementation (§1 `tests/sealed/organ-chip-sim/`) with `reviewer-ml` on the roster, and "freeze once accepted" = the frozen anchor (R4). E5's "discriminating signal" is already enforced by the `log_papp_sd > 0` non-degeneracy seal (§2.4, K-3b) and the null-bar delta that must discriminate (§6). No RL reward, so no literal LTR. |
+| **E1** closed loop · **E3-builder** (Env Builder / automated generator) · **E4** target-conditioned refinement · **E2** behavioral map | **deferred — already on the PVR's spike-gated side.** These are the machinery of a closed self-improvement loop that *generates and evolves* environments; they map onto the PVR's explicitly-deferred environment generator + async self-improvement loop (§12 Phase-5 is single-pass execution, not a loop). E2 only becomes meaningful once that loop produces trajectories to map. Out of first-environment scope. |
+| **E6** GRPO policy training / reward-from-verifier trainer | **n/a.** organ-chip-sim trains no agent or policy; it is a supervised surrogate + two-compartment ODE simulator (§5). |
+
+**The one element adopted new** is EnvOpt's cheapest verifier check (E7): the do-nothing/known-good
+output-range sanity pair sealed in §6. It is a Phase-0 sealed invariant at ~nil cost, introduces no
+agent-written biological number (§A3: the floor is structural; the band is the existing
+`corpus/units.py` `assert_log_papp_units` range, `cited`), and is the only part of EnvOpt not
+already present. The honest statement for the blueprint: organ-chip-sim adopts EnvOpt's
+**traceability and verifier-integrity principles** (already embodied, now with one extra cheap
+sanity check), and EnvOpt's **closed-loop generator/self-improvement machinery maps onto the PVR's
+already-deferred spike-gated work** — so the board's EnvOpt question is answered without reopening
+scope. A genuine EnvOpt-style self-improvement *showcase* (a round that measurably improves the
+held-out frozen-anchor metric under traceability) stays feasible only with the frozen anchor kept in
+the loop as the external truth signal (`research/blm-env-construction-feasibility.md`), and remains
+the deferred follow-on. **Fence (for that deferred work):** the frozen anchor may be a *reported*
+external check only — never a feedback or selection target the loop optimizes against. Selecting or
+tuning against the held-out anchor is M7 selection-on-held-out and would burn its never-trained-on
+status (R4, §A5 M7), which is the very integrity the showcase relies on.
 
 ---
 
@@ -356,6 +416,24 @@ synthetic refused) and, **when both arms scored**, attaches the `Delta`
 `load_null_bar` refuses a moved bar). A delta inside the band is reported **null**; positive,
 null and negative are each accepted, recorded outcomes (R3). The anchor is never trained on; the
 leakage check is the structural M7 re-assertion (R4).
+
+**EnvOpt-style do-nothing/known-good sanity pair (R2/R4; adopted from EnvOpt's cheapest verifier
+check, §A6/D-6).** Two output bounds, neither an agent-written biological number: **(a) a do-nothing
+floor** — a **zero-`Papp`** episode (a dose is present but the barrier is impermeable) produces zero
+basolateral exposure and a zero equilibrium fraction, the structural "zero `Papp` ⇒ no transport" of
+§5.2 made an explicit sealed bound. The floor is the zero-`Papp` case, **not** a zero-*dose* empty
+system — the landed `equilibrium_fraction` returns `1.0` on the `equilibrium == 0` branch when there
+is no mass to cross, so the sealed floor asserts **zero basolateral exposure** (0 in both cases) and a
+zero equilibrium fraction **only for zero-`Papp`** (P0.1 states it as zero basolateral exposure).
+**(b) a known-good band** — `observe`/`score`'s `log_papp_mean` for an in-corpus compound lies within
+`[LOG_PAPP_MIN, LOG_PAPP_MAX]` = `[-10, -2]` already encoded in `corpus/units.py`
+(`assert_log_papp_units`, `cited`), so a prediction outside the physically-admissible band fails the
+suite. That band is the module's deliberately-wide **log10-units tripwire** (it separates "already
+log10" from a linear column), **not** the measured corpus range (`[-7.76, -3.51]`, M-1): it must stay
+that wide and must **never** be tightened to a held-out-derived range, which would be M7
+selection-on-held-out. This mirrors EnvOpt's "do-nothing scores the floor / known-good scores in the
+expected range" leaky-verifier check while respecting §A3: the floor is structural and the band is a
+cited landed constant, not a number an agent invented.
 
 ### §7 · Runners, spend and the molab session token (R6) — reused S2 + D-3
 
