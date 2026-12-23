@@ -1,0 +1,109 @@
+"""Each rule of design_docs_check.py fails on the defect it names. Run: python scripts/test_design_docs_check.py"""
+
+from __future__ import annotations
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import design_docs_check
+
+PVR = "### R1: First\n\ntext\n\n### R2: Second\n"
+AND = "| ID | What |\n|---|---|\n| rr-1 | a key |\n"
+PLAN = """## Phase 0
+**P0.1 Seal**
+- Closes: all (the referee target) · Blocked by: none · GPU: no
+- Verify: it runs.
+
+## Phase 1
+**P1.1 One**
+- Closes: R1 · Blocked by: P0.1 · GPU: no · Resource: rr-1
+- Verify (unit): it works.
+
+**P1.2 Two**
+- Closes: R1, R2 (part) · Blocked by: P0.1, P1.1 ·
+  GPU: no
+- Verify: it works.
+
+## Notes
+"""
+
+
+class DesignDocsCheck(unittest.TestCase):
+    def problems(
+        self, pvr: str = PVR, plan: str | None = PLAN, design: str | None = AND
+    ) -> str:
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, text in (("PVR.md", pvr), ("PLAN.md", plan), ("AND.md", design)):
+                if text is not None:
+                    (Path(tmp) / name).write_text(text, encoding="utf-8")
+            return "\n".join(design_docs_check.check(Path(tmp))[0])
+
+    def edited(self, old: str, new: str) -> str:
+        self.assertIn(old, PLAN)
+        return self.problems(plan=PLAN.replace(old, new, 1))
+
+    def test_consistent_documents_pass(self):
+        self.assertEqual(self.problems(), "")
+
+    def test_define_stage_passes_and_says_so(self):
+        self.assertEqual(self.problems(plan=None, design=None), "")
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "PVR.md").write_text(PVR, encoding="utf-8")
+            self.assertIn("PLAN-ABSENT", design_docs_check.check(Path(tmp))[1])
+
+    def test_one_of_plan_and_design_missing(self):
+        self.assertIn("must come together", self.problems(design=None))
+        self.assertIn("must come together", self.problems(plan=None))
+
+    def test_nothing_to_check_is_a_failure(self):
+        self.assertIn("no requirement found", self.problems(pvr="# PVR\n"))
+        self.assertIn("no task found", self.problems(plan="# Plan\n"))
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertIn("missing", design_docs_check.check(Path(tmp))[0][0])
+
+    def test_requirement_no_task_names(self):
+        self.assertIn("no task closes R2", self.edited("R1, R2 (part)", "R1"))
+
+    def test_unknown_requirement(self):
+        self.assertIn("closes R9", self.edited("Closes: R1 ·", "Closes: R1, R9 ·"))
+
+    def test_blocker_that_is_unknown_or_below(self):
+        self.assertIn(
+            "blocked by P7.7", self.edited("Blocked by: P0.1 ·", "Blocked by: P7.7 ·")
+        )
+        self.assertIn(
+            "blocked by P1.2", self.edited("Blocked by: P0.1 ·", "Blocked by: P1.2 ·")
+        )
+
+    def test_task_with_a_missing_field(self):
+        self.assertIn("P1.1 has no `Closes:`", self.edited("Closes: R1 ·", ""))
+        self.assertIn(
+            "P0.1 has no `Blocked by:`", self.edited("Blocked by: none ·", "")
+        )
+        self.assertIn(
+            "P0.1 has no `- Verify`",
+            self.edited("GPU: no\n- Verify: it", "GPU: no\n- It"),
+        )
+        self.assertIn(
+            "closes no requirement", self.edited("Closes: R1 ·", "Closes: tbd ·")
+        )
+        self.assertIn(
+            "neither a task nor", self.edited("Blocked by: none", "Blocked by: tbd")
+        )
+
+    def test_duplicate_ids(self):
+        self.assertIn("P1.1 is defined twice", self.edited("**P1.2 ", "**P1.1 "))
+        self.assertIn("R1 is defined twice", self.problems(pvr=PVR + "### R1: Again\n"))
+
+    def test_unknown_resource(self):
+        self.assertIn("rr-8 is not a row", self.edited("rr-1", "rr-8"))
+
+    def test_dangling_link(self):
+        self.assertIn("dangling link", self.problems(plan=PLAN + "[x](gone.md)\n"))
+
+
+if __name__ == "__main__":
+    unittest.main()
