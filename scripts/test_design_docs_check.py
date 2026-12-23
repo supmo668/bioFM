@@ -111,6 +111,20 @@ class DesignDocsCheck(unittest.TestCase):
         self.assertIn("P1.1 is defined twice", self.edited("**P1.2 ", "**P1.1 "))
         self.assertIn("R1 is defined twice", self.problems(pvr=PVR + "### R1: Again\n"))
 
+    def test_every_documented_task_id_form_is_read(self):
+        for task in ("1.2", "A1.2"):
+            found = self.problems(
+                plan=PLAN.replace("P1.2", task).replace("P0.1, P1.1 ·", "P7.7, B7.8 ·")
+            )
+            self.assertIn(f"{task} is blocked by P7.7", found)
+            self.assertIn(f"{task} is blocked by B7.8", found)
+
+    def test_malformed_task_heading(self):
+        for heading in ("**P1.2: Two**", "### P1.2 Two", "**P1.2** Two"):
+            self.assertIn(
+                "P1.2 is not a task heading", self.edited("**P1.2 Two**", heading)
+            )
+
     def test_unknown_resource(self):
         self.assertIn("rr-8 is not a row", self.edited("rr-1", "rr-8"))
 

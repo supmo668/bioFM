@@ -13,7 +13,8 @@ Rules, over `workstreams/<workstream>/`:
 - PLAN.md and AND.md come together. With neither (the define stage) only the PVR and the links
   are checked, and the output says so.
 - PLAN.md defines at least one task (`**P1.2 Title**`), each id once, and each task has
-  `Closes:`, `Blocked by:` and `Verify` text.
+  `Closes:`, `Blocked by:` and `Verify` text. A line that opens like a task but is not written
+  that way (`**P1.2: Title**`, `### P1.2 Title`) fails.
 - Every requirement a task closes exists, and every requirement is closed by a task that names
   it (`Closes: all` does not count: it would cover a requirement nobody planned; nor does an id
   in parentheses, such as `R4 (R3 lands in P5.4)`).
@@ -33,7 +34,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hacp_linkcheck
 
 _REQUIREMENT = re.compile(r"^### (R\d+):", re.MULTILINE)
-_TASK = re.compile(r"^\*\*(P\d+\.\d+)\s", re.MULTILINE)
+# Task ids are `[A-Z]?<phase>.<task>`, the form /design documents.
+_TASK = re.compile(r"^\*\*([A-Z]?\d+\.\d+)\s", re.MULTILINE)
+# A line that opens like a task but is not one: its fields would be read as the task above's.
+_NOT_A_TASK = re.compile(
+    r"^(?:#+\s+(?:\*\*)?([A-Z]?\d+\.\d+)\b|\*\*([A-Z]?\d+\.\d+)(?![\d\s]))", re.MULTILINE
+)
 _HEADING = re.compile(r"^## ", re.MULTILINE)
 # A field may wrap; it ends at `·`, the next bullet or a blank line.
 _CLOSES = re.compile(r"Closes:((?:(?!\n\s*- |\n\s*\n)[^·])*)")
@@ -75,6 +81,10 @@ def check_plan(requirements: list[str], plan: str, design: str) -> list[str]:
         f"PLAN.md: task {t} is defined twice"
         for t in _duplicates([t for t, _ in tasks])
     ]
+    problems += [
+        f"PLAN.md: {m.group(1) or m.group(2)} is not a task heading (`**P1.2 Title**`)"
+        for m in _NOT_A_TASK.finditer(plan)
+    ]
     closed: set[str] = set()
     above: set[str] = set()
     for task, body in tasks:
@@ -93,7 +103,7 @@ def check_plan(requirements: list[str], plan: str, design: str) -> list[str]:
         if blocked is None:
             problems.append(f"PLAN.md: {task} has no `Blocked by:`")
         else:
-            ids = set(re.findall(r"\bP\d+\.\d+\b", blocked))
+            ids = set(re.findall(r"\b[A-Z]?\d+\.\d+\b", blocked))
             if not ids and not re.match(r"\s*none\b", blocked):
                 problems.append(
                     f"PLAN.md: {task} is blocked by neither a task nor `none`"
