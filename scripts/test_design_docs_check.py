@@ -67,6 +67,11 @@ class DesignDocsCheck(unittest.TestCase):
     def test_requirement_no_task_names(self):
         self.assertIn("no task closes R2", self.edited("R1, R2 (part)", "R1"))
 
+    def test_requirement_named_only_in_a_parenthesis_is_not_closed(self):
+        self.assertIn(
+            "no task closes R2", self.edited("R1, R2 (part)", "R1 (R2 lands later)")
+        )
+
     def test_unknown_requirement(self):
         self.assertIn("closes R9", self.edited("Closes: R1 ·", "Closes: R1, R9 ·"))
 

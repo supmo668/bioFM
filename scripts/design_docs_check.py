@@ -15,7 +15,8 @@ Rules, over `workstreams/<workstream>/`:
 - PLAN.md defines at least one task (`**P1.2 Title**`), each id once, and each task has
   `Closes:`, `Blocked by:` and `Verify` text.
 - Every requirement a task closes exists, and every requirement is closed by a task that names
-  it (`Closes: all` does not count: it would cover a requirement nobody planned).
+  it (`Closes: all` does not count: it would cover a requirement nobody planned; nor does an id
+  in parentheses, such as `R4 (R3 lands in P5.4)`).
 - A task is blocked only by tasks defined above it, so an unknown id or a cycle fails.
 - Every resource id in PLAN.md (`rr-1`) is a row of the A&D's resource table.
 - Every relative link resolves (scripts/hacp_linkcheck.py).
@@ -36,6 +37,7 @@ _TASK = re.compile(r"^\*\*(P\d+\.\d+)\s", re.MULTILINE)
 _HEADING = re.compile(r"^## ", re.MULTILINE)
 _CLOSES = re.compile(r"Closes:([^·]*)")
 _BLOCKED = re.compile(r"Blocked by:([^·]*)")
+_ASIDE = re.compile(r"\([^)]*\)?")
 _RESOURCE = re.compile(r"\brr-\d+\b")
 _RESOURCE_ROW = re.compile(r"^\|\s*(rr-\d+)\s*\|", re.MULTILINE)
 
@@ -57,6 +59,12 @@ def _tasks(plan: str) -> list[tuple[str, str]]:
     return tasks
 
 
+def _field(pattern: re.Pattern[str], body: str) -> str | None:
+    """Return the field's text without its parentheses: an id in an aside is not a claim."""
+    match = pattern.search(body)
+    return _ASIDE.sub("", match.group(1)) if match else None
+
+
 def check_plan(requirements: list[str], plan: str, design: str) -> list[str]:
     """Return one line per disagreement between the plan, the requirements and the A&D."""
     tasks = _tasks(plan)
@@ -69,23 +77,23 @@ def check_plan(requirements: list[str], plan: str, design: str) -> list[str]:
     closed: set[str] = set()
     above: set[str] = set()
     for task, body in tasks:
-        closes, blocked = _CLOSES.search(body), _BLOCKED.search(body)
-        if not closes:
+        closes, blocked = _field(_CLOSES, body), _field(_BLOCKED, body)
+        if closes is None:
             problems.append(f"PLAN.md: {task} has no `Closes:`")
         else:
-            ids = set(re.findall(r"\bR\d+\b", closes.group(1)))
-            if not ids and not re.match(r"\s*all\b", closes.group(1)):
+            ids = set(re.findall(r"\bR\d+\b", closes))
+            if not ids and not re.match(r"\s*all\b", closes):
                 problems.append(f"PLAN.md: {task} closes no requirement")
             problems += [
                 f"PLAN.md: {task} closes {r}, which PVR.md does not define"
                 for r in sorted(ids - set(requirements))
             ]
             closed |= ids
-        if not blocked:
+        if blocked is None:
             problems.append(f"PLAN.md: {task} has no `Blocked by:`")
         else:
-            ids = set(re.findall(r"\bP\d+\.\d+\b", blocked.group(1)))
-            if not ids and not re.match(r"\s*none\b", blocked.group(1)):
+            ids = set(re.findall(r"\bP\d+\.\d+\b", blocked))
+            if not ids and not re.match(r"\s*none\b", blocked):
                 problems.append(
                     f"PLAN.md: {task} is blocked by neither a task nor `none`"
                 )
