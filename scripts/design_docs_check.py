@@ -38,7 +38,8 @@ _REQUIREMENT = re.compile(r"^### (R\d+):", re.MULTILINE)
 _TASK = re.compile(r"^\*\*([A-Z]?\d+\.\d+)\s", re.MULTILINE)
 # A line that opens like a task but is not one: its fields would be read as the task above's.
 _NOT_A_TASK = re.compile(
-    r"^(?:#+\s+(?:\*\*)?([A-Z]?\d+\.\d+)\b|\*\*([A-Z]?\d+\.\d+)(?![\d\s]))", re.MULTILINE
+    r"^(?:#+\s+(?:\*\*)?([A-Z]?\d+\.\d+)\b|\*\*([A-Z]?\d+\.\d+)(?![\d\s]))",
+    re.MULTILINE,
 )
 _HEADING = re.compile(r"^## ", re.MULTILINE)
 # A field may wrap; it ends at `·`, the next bullet or a blank line.

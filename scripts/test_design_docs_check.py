@@ -73,7 +73,9 @@ class DesignDocsCheck(unittest.TestCase):
         )
 
     def test_fields_on_separate_bullets(self):
-        plan = PLAN.replace(" · Blocked by:", "\n- Blocked by:").replace(" · GPU: no", "")
+        plan = PLAN.replace(" ·\n  GPU: no", "").replace(" · GPU: no", "")
+        plan = plan.replace(" · ", "\n- ")
+        self.assertNotIn("·", plan)
         self.assertEqual(self.problems(plan=plan), "")
         # An id in the text after a field is neither closed nor a blocker.
         plan = plan.replace("- Closes: R1, R2 (part)", "- Closes: R1")
