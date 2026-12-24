@@ -1,8 +1,8 @@
 {
-  "workstream": "lung-on-chipsim-preprint",
+  "workstream": "lung-on-chipsim-preprint-v2",
   "module": "lung-on-chipsim",
-  "design": "airdlc/context/lung-on-chipsim-preprint/A-and-D.md",
-  "plan": "airdlc/context/lung-on-chipsim-preprint/PLAN.md",
+  "design": "airdlc/context/lung-on-chipsim-preprint-v2/A-and-D.md",
+  "plan": "airdlc/context/lung-on-chipsim-preprint-v2/PLAN.md",
   "run": {
     "drain": 0,
     "seed": null,
@@ -10,113 +10,121 @@
     "ceilings": {
       "max_drains": 2,
       "max_attempts": 3,
-      "max_spend_usd": 25,
-      "max_wall_clock_s": 21600
+      "max_spend_usd": 40,
+      "max_wall_clock_s": 28800
     },
-    "ceilings_status": "ratified at the blueprint review, 2026-11-30 (HACA-162 card accepted by the board; approvals row 5)"
+    "ceilings_status": "proposed at design (2026-12-16); to be ratified by the author at the blueprint review. Raised from version 1 (spend 25 -> 40, wall-clock 21600 -> 28800) because version 2 is eleven units including four experiments, not nine paper-plumbing units."
   },
   "units": [
     {
-      "id": "U-001",
-      "statement": "claims manifest derived from tracked files, and the number check over the results sections",
+      "id": "U-201",
+      "statement": "the analysis plan fixed before any run, and the plan check: the plan commit predates and was pushed before every version 2 result file; every result has a plan entry; a result with no entry, or an entry not older than its result or amended after it, fails or forces the exploratory label; the plan states the control inclusion rule, the minimum detection rate, the yes-versus-no contrast test, the simulator detection threshold and range rule, and the AI term list (R7)",
       "satisfies": "R1",
-      "category": "paper/numbers",
-      "sealed_test": "tests/sealed/lung-on-chipsim-preprint/test_u001_claims_and_numbers.py",
-      "stub": "projects/lung-on-chipsim/chipsim/paper/claims.py",
-      "state": "closed",
-      "attempts": 1,
-      "referee": "35/35 in category paper/numbers (tools/referee run --module lung-on-chipsim, 2026-12-10, HACA-414)"
+      "category": "paper/plan",
+      "sealed_test": "projects/lung-on-chipsim/tests/sealed/test_u201_analysis_plan.py",
+      "stub": "projects/lung-on-chipsim/chipsim/paper/v2/plan.py",
+      "state": "open",
+      "attempts": 0
     },
     {
-      "id": "U-002",
-      "statement": "subject-named TeX macros: every rendered count carries its subject noun; snapshot counts as distinct canonical identities and as rows",
-      "satisfies": "R5",
-      "category": "paper/subjects",
-      "sealed_test": "tests/sealed/lung-on-chipsim-preprint/test_u002_subject_named_counts.py",
-      "stub": "projects/lung-on-chipsim/chipsim/paper/render.py",
-      "state": "closed",
-      "attempts": 1,
-      "referee": "25/25 in category paper/subjects (tools/referee run --module lung-on-chipsim, 2026-12-10, HACA-414)"
-    },
-    {
-      "id": "U-003",
-      "statement": "reference check: every bibliography entry has a DOI already in a tracked evidence file; every cited key has an entry",
-      "satisfies": "R2",
-      "category": "paper/references",
-      "sealed_test": "tests/sealed/lung-on-chipsim-preprint/test_u003_references.py",
-      "stub": "projects/lung-on-chipsim/chipsim/paper/checks.py:check_references",
-      "state": "closed",
-      "attempts": 1,
-      "referee": "9/9 in category paper/references (tools/referee run --module lung-on-chipsim, 2026-12-10, HACA-414)"
-    },
-    {
-      "id": "U-004",
-      "statement": "forbidden-content check: no InChIKey-shaped string, DrugBank accession or claude.ai artifact URL in the paper tree, named by file and line",
-      "satisfies": "R3",
-      "category": "paper/content",
-      "sealed_test": "tests/sealed/lung-on-chipsim-preprint/test_u004_forbidden_content.py",
-      "stub": "projects/lung-on-chipsim/chipsim/paper/checks.py:check_content",
-      "state": "closed",
-      "attempts": 1,
-      "referee": "14/14 in category paper/content (tools/referee run --module lung-on-chipsim, 2026-12-10, HACA-414)"
-    },
-    {
-      "id": "U-005",
-      "statement": "ratification-label check over sections citing staged ledgers, with the ledger front-matter reader; OCT1 material says exploratory in heading or first sentence",
-      "satisfies": "R4",
-      "category": "paper/labels",
-      "sealed_test": "tests/sealed/lung-on-chipsim-preprint/test_u005_ratification_labels.py",
-      "stub": "projects/lung-on-chipsim/chipsim/paper/ledgers.py, chipsim/paper/checks.py:check_labels",
-      "state": "closed",
-      "attempts": 1,
-      "referee": "21/21 in category paper/labels (tools/referee run --module lung-on-chipsim, 2026-12-10, HACA-414)"
-    },
-    {
-      "id": "U-006",
-      "statement": "one generate command writes the adjudication-outcome table with each verdict's source class (literature DOI or FDA review NDA id), the literature-only and combined counts side by side (3/0/23 and 4/2/20), the per-row evidence-bar table (26 rows, bar named, two wrong-source defects marked) and two pgfplots figures, byte-identical across runs",
-      "satisfies": "R6",
-      "category": "paper/generate",
-      "sealed_test": "tests/sealed/lung-on-chipsim-preprint/test_u006_generate.py",
-      "stub": "projects/lung-on-chipsim/chipsim/paper/generate.py, chipsim/paper/ledgers.py:evidence_bar_rows",
-      "state": "closed",
-      "revised": "2026-12-08, decision card 85fa7539 (HACA-158); approvals row 6",
-      "attempts": 3,
-      "referee": "25/25 in category paper/generate; suite 171/171 (tools/referee run --module lung-on-chipsim, 2026-12-15, HACA-414, after merging the HACA-413 corrected sealed suite @ a210c34 at 03e0c5d)",
-      "closure": "no fourth build attempt: HACA-413 found the 2 failing generate tests over-specified (not D1) and corrected the suite; CTO direction on HACA-414 2026-12-15. Closed on the referee pass at 03e0c5d with attempts unchanged at 3. Recorded by hand because tools/register close accepts only a claimed unit."
-    },
-    {
-      "id": "U-007",
-      "statement": "structure check: a limitations section stating zero simulation, fit and evaluation runs, and that every regulatory P-gp determination is Caco-2 or transfected-cell (intestinal, off-tissue); a scope statement limiting the claim to the literature, the FDA review documents and the method, not lung P-gp biology",
-      "satisfies": "R7",
-      "category": "paper/structure",
-      "sealed_test": "tests/sealed/lung-on-chipsim-preprint/test_u007_structure.py",
-      "stub": "projects/lung-on-chipsim/chipsim/paper/checks.py:check_structure",
-      "state": "closed",
-      "revised": "2026-12-08, decision card 85fa7539 (HACA-158); approvals row 6",
-      "attempts": 3,
-      "referee": "16/16 in category paper/structure (tools/referee run --module lung-on-chipsim, 2026-12-10, HACA-414)"
-    },
-    {
-      "id": "U-008",
-      "statement": "arXiv bundle inputs: paper/arxiv.toml and CITATION.cff resolve title, abstract, authors and categories without a MISSING field; the packaging workflow discovers the paper",
-      "satisfies": "R8",
-      "category": "paper/bundle",
-      "sealed_test": "tests/sealed/lung-on-chipsim-preprint/test_u008_bundle.py",
-      "stub": "projects/lung-on-chipsim/chipsim/paper/bundle.py",
-      "state": "closed",
-      "attempts": 1,
-      "referee": "11/11 in category paper/bundle (tools/referee run --module lung-on-chipsim, 2026-12-10, HACA-414)"
-    },
-    {
-      "id": "U-009",
-      "statement": "protected-files guard: no file under the two hash-covered directories nor either frozen config differs from the base; an unresolvable base is a finding",
+      "id": "U-202",
+      "statement": "primary versus post-hoc result labels: every result carries exactly one of pre-registered, added after version 1, or exploratory; the abstract and results name the literature-only result as the pre-registered primary and the regulatory source as added afterwards; each verdict row names its assay system and tissue; unreviewed material is marked draft in place",
       "satisfies": "R9",
-      "category": "paper/protected",
-      "sealed_test": "tests/sealed/lung-on-chipsim-preprint/test_u009_protected_files.py",
-      "stub": "projects/lung-on-chipsim/chipsim/paper/checks.py:check_protected",
-      "state": "closed",
-      "attempts": 1,
-      "referee": "15/15 in category paper/protected (tools/referee run --module lung-on-chipsim, 2026-12-10, HACA-414)"
+      "category": "paper/labels-v2",
+      "sealed_test": "projects/lung-on-chipsim/tests/sealed/test_u202_result_labels.py",
+      "stub": "projects/lung-on-chipsim/chipsim/paper/v2/labels.py",
+      "state": "open",
+      "attempts": 0
+    },
+    {
+      "id": "U-203",
+      "statement": "the search protocol, the 26-row flow table and the roster-selection flow: methods name each database, the query template, the dates and the read rule; each row shows sources, query, date, hits, screened, read-in-full and verdict; a step reconstructed from the record is labelled reconstructed and the count of reconstructed rows is stated (11 of 26 logged, 15 reconstructed, counted at design); the selection figure shows the candidate set, each exclusion step with its count, and the 26 selected",
+      "satisfies": "R4",
+      "category": "paper/flow",
+      "sealed_test": "projects/lung-on-chipsim/tests/sealed/test_u203_search_flow.py",
+      "stub": "projects/lung-on-chipsim/chipsim/paper/v2/flow.py",
+      "state": "open",
+      "attempts": 0
+    },
+    {
+      "id": "U-204",
+      "statement": "the structured-source sweep and its 26-row coverage table: one column per source class, every cell found (with quote, source id and assay system), not found (with lookup/query and date) or unread (with reason); a drafted-but-unruled value enters no verdict count; a ruled verdict change shows the version 1 and version 2 counts labelled after version 1; the provenance check confirms a dated version 1 verdict snapshot identical to version 1's file and fails on an unruled divergence; the two wrong-source rows keep their defect label",
+      "satisfies": "R3",
+      "category": "paper/coverage",
+      "sealed_test": "projects/lung-on-chipsim/tests/sealed/test_u204_coverage.py",
+      "stub": "projects/lung-on-chipsim/chipsim/paper/v2/coverage.py",
+      "state": "open",
+      "attempts": 0
+    },
+    {
+      "id": "U-205",
+      "statement": "the control set and the blinded control run: each control names its class, a verbatim quote and the regulator source, is off-roster and ruled; each search verdict is recorded before its class or quote is available and excludes the control's defining document; detected only when the verdict matches the class, unknown not detected, opposite a misclassification; per class a literature-only and an all-sources detection rate each with a 95% Wilson interval, compared with the plan minimum; a comparability table of publication count and approval year beside the roster; the fewer-than-10 and blinding-limit statements; the reconstructed-protocol wording because fewer than 20 roster rows were logged",
+      "satisfies": "R2",
+      "category": "paper/control",
+      "sealed_test": "projects/lung-on-chipsim/tests/sealed/test_u205_control_run.py",
+      "stub": "projects/lung-on-chipsim/chipsim/paper/v2/control.py",
+      "state": "open",
+      "attempts": 0
+    },
+    {
+      "id": "U-206",
+      "statement": "uncertainty, power and approval era: every proportion in the results carries a 95% interval or the check fails naming the line; the power section names the plan-fixed contrast test, the two-sided 0.05 level and the smallest departure detectable at 80% power with the ruled-row count, and calls the contrast informative only if the observed departure reaches it; a power figure computed from the observed counts fails; the approval-era unknown rate is reported with intervals and labelled exploratory",
+      "satisfies": "R5",
+      "category": "paper/uncertainty",
+      "sealed_test": "projects/lung-on-chipsim/tests/sealed/test_u206_uncertainty.py",
+      "stub": "projects/lung-on-chipsim/chipsim/paper/v2/uncertainty.py",
+      "state": "open",
+      "attempts": 0
+    },
+    {
+      "id": "U-207",
+      "statement": "the simulator sensitivity sweep: with no parameter file in place the sweep exits with an error and writes no result and the paper keeps 'no simulation was run'; a parameter file with an assumed range lacking a stated width is refused naming the parameter; two runs under the ratified file are byte identical; the result is a detectability map across the assumed ranges against the plan's detection threshold; the figure caption or an adjacent table lists every assumed range with its width; the section's first paragraph carries 'assumed values' and 'not a prediction'",
+      "satisfies": "R6",
+      "category": "paper/sweep",
+      "sealed_test": "projects/lung-on-chipsim/tests/sealed/test_u207_simulator_sweep.py",
+      "stub": "projects/lung-on-chipsim/chipsim/paper/v2/sweep.py",
+      "state": "open",
+      "attempts": 0
+    },
+    {
+      "id": "U-208",
+      "statement": "the one Use of AI tools statement and its paper check: exactly one section so headed, at most 150 words, stating what the tools were used for and that the author made every scientific decision and verdict, reviewed all content and is responsible; a term from the plan's AI term list in the title, abstract, a heading or any sentence outside the statement fails; the project's own software and command names pass; no result, table or figure measures the AI workflow or the build checks; no sentence presents the way of working as a contribution or finding; the title names the evidence finding only",
+      "satisfies": "R7",
+      "category": "paper/ai-statement",
+      "sealed_test": "projects/lung-on-chipsim/tests/sealed/test_u208_ai_statement.py",
+      "stub": "projects/lung-on-chipsim/chipsim/paper/v2/ai_statement.py",
+      "state": "open",
+      "attempts": 0
+    },
+    {
+      "id": "U-209",
+      "statement": "the blinded adjudication packet and the agreement statistic: one entry per roster row with the evidence quotes and sources; the blinding check fails if any entry holds a verdict, a ruling note or a verdict count; a test packet completed with known verdicts yields the raw agreement and Cohen's kappa with a 95% interval and the disagreeing rows; the limitations state that all verdicts are one person's",
+      "satisfies": "R8",
+      "category": "paper/packet",
+      "sealed_test": "projects/lung-on-chipsim/tests/sealed/test_u209_blinded_packet.py",
+      "stub": "projects/lung-on-chipsim/chipsim/paper/v2/packet.py",
+      "state": "open",
+      "attempts": 0
+    },
+    {
+      "id": "U-210",
+      "statement": "the version 2 deposit bundle and change list: the CI packaging job produces the PDF and source bundle; the version 1 checks for derived numbers, citations in evidence and forbidden content still pass; a version 1 check requiring the ratification notice or the agent wording is replaced by the R7 and R11 checks and named in the change list; the change list names every version 1 results number that differs in version 2 with the reason; the provenance check fails naming a new value with no quote, source or ruling, and passes an assumed range only if labelled assumed with a stated width",
+      "satisfies": "R10",
+      "category": "paper/bundle-v2",
+      "sealed_test": "projects/lung-on-chipsim/tests/sealed/test_u210_bundle.py",
+      "stub": "projects/lung-on-chipsim/chipsim/paper/v2/bundle_v2.py",
+      "state": "open",
+      "attempts": 0
+    },
+    {
+      "id": "U-211",
+      "statement": "the author's decisions record and the sign-off gate: the record lists each key decision (each analysis-plan threshold, each control, each verdict change, each audit verdict and each OCT1 verdict carried from version 1, the simulator parameter file, the title, the final text) with the author's ruling and date; the decision check fails naming a decision with no ruling; with no sign-off the packaging job produces a PDF marked draft on every page and no bundle; a sign-off against an earlier text is refused naming the files changed since; with the sign-off the PDF carries no draft mark and no ratification notice",
+      "satisfies": "R11",
+      "category": "paper/decisions",
+      "sealed_test": "projects/lung-on-chipsim/tests/sealed/test_u211_decisions_signoff.py",
+      "stub": "projects/lung-on-chipsim/chipsim/paper/v2/decisions.py",
+      "state": "open",
+      "attempts": 0
     }
   ]
 }

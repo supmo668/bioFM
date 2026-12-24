@@ -1,0 +1,13 @@
+flowchart TD
+  classDef df-decided fill:#dcfce7,stroke:#16a34a,color:#14532d
+  q2["decided: Q2 When is the<br/>version 2 analysis plan<br/>fixed? — answer: Fixed in a<br/>dated commit …"]:::df-decided
+  q3["decided: Q3 Who supplies the<br/>control set and the swept<br/>values? — answer: Agents<br/>draft …"]:::df-decided
+  r_R1["R1"]
+  r_R3["R3"]
+  r_R5["R5"]
+  r_R2["R2"]
+  q2 -->|blocks| r_R1
+  q2 -->|blocks| r_R3
+  q2 -->|blocks| r_R5
+  q3 -->|blocks| r_R2
+  q3 -->|blocks| r_R3

@@ -1,0 +1,14 @@
+flowchart TD
+  classDef df-decided fill:#dcfce7,stroke:#16a34a,color:#14532d
+  q6["decided: Q6 How does version<br/>2 present the use of AI<br/>tools? — answer: One short …"]:::df-decided
+  q7["decided: Q7 What does<br/>'professional, with key<br/>decisions and review made by<br/>me' require of …"]:::df-decided
+  r_R7["R7"]
+  r_R9["R9"]
+  r_R10["R10"]
+  r_R11["R11"]
+  q6 -->|blocks| r_R7
+  q6 -->|blocks| r_R9
+  q6 -->|blocks| r_R10
+  q7 -->|blocks| r_R7
+  q7 -->|blocks| r_R11
+  q7 -->|follows| q6
