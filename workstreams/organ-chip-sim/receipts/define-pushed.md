@@ -4,16 +4,16 @@ type: stage
 stage: define
 obligation: pushed
 evidence_kind: commit
-evidence: 6fcc6df1
+evidence: 99a955fb
 workstream: organ-chip-sim
 actor: matthew-mo (cto)
-date: 2026-12-22T09:55
-seq: 4
-prev: 8c0c0b5cc646efcaaef06065bd8c92a34024fbb3e63f1c26b17b5e9bdfd33617
-hash: f6e592424b7adfd25c7f315252a80fc5938785b7b2d63f97f3891304a6232b0e
+date: 2026-12-24T10:15
+seq: 22
+prev: d4fb106ad089ff884f90eb8285d819989ad512bf6b6bfc9c566d7cf647f71ad1
+hash: fdbb8516e7cc9a6cc7d3c3beede74b8756662fa5c0d073c651ec567512fc2521
 ---
 
 # Stage receipt: define — pushed
 
-The define stage owed `pushed`. The evidence is a commit: `6fcc6df1`.
+The define stage owed `pushed`. The evidence is a commit: `99a955fb`.
 `tools/receipt-verify --stage` re-checks it; this file is not edited by hand.
