@@ -119,7 +119,10 @@ generator/self-improvement loop), **n/a** (no meaningful analog for this project
 first environment* are E7 and E8 — and both are already in the design, so EnvOpt's contribution
 there is **corroboration + one cheap optional sanity check**, not new scope. E1/E3-builder/E4 are
 the EnvOpt *loop*; they are the deferred generator/self-improvement work (§6 "what stays out").
-E2/E5 only become meaningful once that loop exists; E6 never applies.
+E2 only becomes meaningful once that loop exists (there are no agent-under-improvement trajectories
+to map yet). E5 is **not** deferred — its spirit (a non-degenerate, discriminating signal) is
+already present, as the §4 table verdict states (the `log_papp_sd > 0` invariant + the null-bar
+delta; A&D §A6). E6 never applies.
 
 ## 5 · Feasibility of a lab-on-chip environment / world model built on these elements
 
@@ -183,8 +186,11 @@ follow-on tickets. Mapping EnvOpt's elements onto that line:
 - **Falls on the deferred side (the generator + self-improvement loop):** **E1** (the closed
   `DataAgent→TrainEval→UpdateContext` loop), **E3-builder** (the Env Builder / automated
   environment generator), **E4** (target-conditioned context refinement — the self-improvement
-  bookkeeping). **E2** (behavioral map) and **E5** (learnable-task ratio) are only meaningful once
-  that loop produces trajectories/rewards, so they are deferred too.
+  bookkeeping). **E2** (behavioral map) is only meaningful once
+  that loop produces trajectories to map, so it is deferred too. **E5** (learnable-task ratio) is
+  **not** deferred: its spirit — a non-degenerate, discriminating signal — is already present in the
+  first environment (the `log_papp_sd > 0` non-degeneracy invariant + the null-bar delta; §4 table,
+  A&D §A6), so it is spirit-already-present, not deferred loop machinery.
 - **Permanently not applicable:** **E6** (GRPO policy training) — organ-chip-sim trains no agent.
 - **Stays in the first environment (and is already built):** **E7** (verifier integrity: frozen
   anchor, leakage check, null bar, deterministic replay) and **E8** (traceability: Weave +
