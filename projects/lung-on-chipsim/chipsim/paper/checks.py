@@ -22,6 +22,9 @@ RESULTS_SECTIONS: tuple[str, ...] = ("sections/results.tex", "sections/audit.tex
 
 #: Repository-relative paths no branch of this workstream may change (R9).
 PROTECTED_PATHS: tuple[str, ...] = (
+    "airdlc/context/lung-on-chipsim/qgr/",
+    "airdlc/context/lung-on-chipsim/paper/",
+    # The folders above before the move to the airdlc/ tree (CONA-266): nothing may come back there.
     "workstreams/lung-on-chipsim/qgr/",
     "workstreams/lung-on-chipsim/paper/",
     "projects/lung-on-chipsim/configs/poc_compounds.yaml",
@@ -41,11 +44,28 @@ RULED_TRANSITIONS: dict[str, tuple[str, str, str]] = {
     ),
 }
 
+#: Protected folders a ruling moved, each pinned by its git tree hash: new folder -> (old folder,
+#: tree hash, ruling). A tree hash covers every file's name, mode and content, so the move passes
+#: only when the whole folder arrives unchanged. It works once: a base that already holds the new
+#: folder never matches (CONA-266).
+RULED_RELOCATIONS: dict[str, tuple[str, str, str]] = {
+    "airdlc/context/lung-on-chipsim/qgr/": (
+        "workstreams/lung-on-chipsim/qgr/",
+        "2ed0f677b474ccadcc50166f3eaac83be38dec69",
+        "CONA-266, move to the airdlc/ tree",
+    ),
+    "airdlc/context/lung-on-chipsim/paper/": (
+        "workstreams/lung-on-chipsim/paper/",
+        "b339ed44dce4d97181e3c70e87c392bc188675c6",
+        "CONA-266, move to the airdlc/ tree",
+    ),
+}
+
 #: Repository-relative files whose DOIs a bibliography entry may cite (R2).
 EVIDENCE_FILES: tuple[str, ...] = (
     "projects/lung-on-chipsim/configs/poc_compounds.yaml",
     "projects/lung-on-chipsim/configs/pgp_adjudication.csv",
-    "workstreams/lung-on-chipsim/approvals.md",
+    "airdlc/context/lung-on-chipsim/approvals.md",
 )
 
 #: The run-count keys the limitations section must state (R7).
@@ -111,12 +131,43 @@ def _brace_end(text: str, start: int) -> int:
 
 # --------------------------------------------------------------------------- R1 numbers
 
-#: Commands whose (optional and mandatory) arguments are references, not quantities.
+#: Commands whose arguments are references or lengths, not quantities, by how many mandatory
+#: arguments are exempt. Only those are skipped (with any optional ``[...]`` between them): the
+#: printed text of ``\\href``, the content of ``\\scalebox``/``\\resizebox`` and any brace group
+#: that merely follows a command are still read for numerals.
+_EXEMPT_ARITY: dict[int, tuple[str, ...]] = {
+    1: (
+        r"cite[a-zA-Z]*",
+        "nocite",
+        "ref",
+        "eqref",
+        "autoref",
+        "cref",
+        "Cref",
+        "pageref",
+        "label",
+        "input",
+        "include",
+        "includegraphics",
+        "url",
+        "href",
+        "ledger",
+        "begin",
+        "end",
+        "usepackage",
+        "documentclass",
+        "hspace",
+        "vspace",
+        "scalebox",
+    ),
+    2: ("setlength", "addtolength", "rule", "resizebox", "newcommand", "renewcommand"),
+}
+_OPTIONAL = r"(?:\s*\[[^\]]*\])*"
 _EXEMPT_ARGS = re.compile(
-    r"\\(?:cite[a-zA-Z]*|nocite|ref|eqref|autoref|cref|Cref|pageref|label|input|include|"
-    r"includegraphics|url|href|ledger|begin|end|usepackage|documentclass|hspace|vspace|"
-    r"setlength|addtolength|rule|resizebox|scalebox|newcommand|renewcommand)\*?"
-    r"(?:\s*\[[^\]]*\])*(?:\s*\{[^{}]*\})*"
+    "|".join(
+        rf"\\(?:{'|'.join(names)})(?![A-Za-z])\*?(?:{_OPTIONAL}\s*\{{[^{{}}]*\}}){{{n}}}"
+        for n, names in _EXEMPT_ARITY.items()
+    )
 )
 _LENGTH = re.compile(
     r"-?\d+(?:\.\d+)?\s*(?:pt|em|ex|cm|mm|in|bp|sp|pc|dd|cc|mu)\b"
@@ -237,6 +288,18 @@ def normalise_doi(doi: str) -> str:
     return doi.strip()
 
 
+#: A DOI as written in running text; trailing sentence punctuation is trimmed afterwards.
+_DOI_IN_TEXT = re.compile(r"\b10\.\d{4,9}/[^\s\"'<>`{}|\\]+")
+
+
+def evidence_dois(text: str) -> frozenset[str]:
+    """Every DOI written in ``text``, normalised, as whole tokens (a bib DOI must equal one of
+    them, never merely prefix one)."""
+    return frozenset(
+        normalise_doi(m.group(0)).rstrip(".,;:)]") for m in _DOI_IN_TEXT.finditer(text)
+    )
+
+
 def parse_bib(text: str) -> dict[str, tuple[int, str | None]]:
     """``key -> (line, doi or None)`` for every entry (``@comment``/``@string`` skipped)."""
     entries: dict[str, tuple[int, str | None]] = {}
@@ -264,8 +327,8 @@ def check_references(paper_dir: Path, repo_root: Path) -> list[Finding]:
         if not path.is_file():
             findings.append(Finding("references", rel, None, "evidence file is missing"))
             continue
-        evidence_parts.append(path.read_text(encoding="utf-8").casefold())
-    evidence = "\n".join(evidence_parts)
+        evidence_parts.append(path.read_text(encoding="utf-8"))
+    evidence = evidence_dois("\n".join(evidence_parts))
 
     bib_path = paper_dir / "references.bib"
     entries: dict[str, tuple[int, str | None]] = {}
@@ -644,6 +707,33 @@ def _is_protected(path: str) -> bool:
     return any(path == p or (p.endswith("/") and path.startswith(p)) for p in PROTECTED_PATHS)
 
 
+def _relocated(repo_root: Path, base_commit: str) -> tuple[str, ...]:
+    """The old and new folders of every ruled relocation this branch makes, exactly as pinned.
+
+    All of it must hold: the base has the pinned tree at the old folder and nothing at the new
+    one, HEAD has the pinned tree at the new folder and nothing at the old one, and neither
+    folder has an uncommitted or untracked change.
+    """
+
+    def tree(commit: str, folder: str) -> str:
+        spec = f"{commit}:{folder.rstrip('/')}"
+        return _git(repo_root, "rev-parse", "--verify", "--quiet", spec).stdout.strip()
+
+    exempt: list[str] = []
+    for new, (old, pinned, _ruling) in RULED_RELOCATIONS.items():
+        trees = (
+            tree(base_commit, old),
+            tree(base_commit, new),
+            tree("HEAD", old),
+            tree("HEAD", new),
+        )
+        status = _git(repo_root, "status", "--porcelain", "--untracked-files=all", "--", old, new)
+        clean = status.returncode == 0 and not status.stdout.strip()
+        if trees == (pinned, "", "", pinned) and clean:
+            exempt += [old, new]
+    return tuple(exempt)
+
+
 def check_protected(repo_root: Path, base: str) -> list[Finding]:
     """R9 (U-009): no path in :data:`PROTECTED_PATHS` differs between ``base`` and ``HEAD``.
     An unresolvable ``base`` is a finding, never a pass.
@@ -669,7 +759,10 @@ def check_protected(repo_root: Path, base: str) -> list[Finding]:
         changed.update(line.strip() for line in result.stdout.splitlines() if line.strip())
     base_commit = merge_base.stdout.strip()
     findings: list[Finding] = []
+    relocated = _relocated(repo_root, base_commit)
     for path in sorted(p for p in changed if _is_protected(p)):
+        if path.startswith(relocated):
+            continue
         ruled = RULED_TRANSITIONS.get(path)
         if ruled is not None:
             before = _git(repo_root, "rev-parse", "--verify", "--quiet", f"{base_commit}:{path}")

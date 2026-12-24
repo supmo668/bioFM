@@ -8,6 +8,7 @@ two runs over the same tracked files are byte-identical.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -168,6 +169,25 @@ def adjudication_table(manifest: ClaimsManifest, settled: tuple[SettledVerdict, 
     return "".join(lines)
 
 
+#: Characters after which a typewriter identifier (a DOI) may break across lines.
+_TT_BREAK_AFTER = re.compile(r"(?<=[/.\-:;_)>])")
+
+#: Column widths of the evidence-bar table, as fractions of the line width (HACA-524). They sum
+#: to 0.92, leaving room for the four 6pt inter-column gaps the ``@{}`` edges keep, so the table
+#: never runs past the text block; every column wraps rather than widening.
+EVIDENCE_BAR_COLUMNS: tuple[float, float, float] = (0.19, 0.36, 0.37)
+
+
+def breakable_tt(identifier: str) -> str:
+    """``\\texttt`` of ``identifier`` verbatim, breakable after ``/ . - : ; _ ) >``.
+
+    Each piece is ``\\detokenize``d, so no character is interpreted; ``\\allowbreak`` between
+    the pieces lets a long DOI wrap inside its column instead of running off the page.
+    """
+    pieces = [p for p in _TT_BREAK_AFTER.split(identifier) if p]
+    return "\\texttt{" + "\\allowbreak".join(f"\\detokenize{{{p}}}" for p in pieces) + "}"
+
+
 def evidence_bar_table(rows: tuple[EvidenceBarRow, ...]) -> str:
     """One line per roster row naming its bar; the wrong-source rows marked as defects; captioned
     as drafted and unratified per row."""
@@ -185,9 +205,15 @@ def evidence_bar_table(rows: tuple[EvidenceBarRow, ...]) -> str:
             "retained by ruling, not by evidence.}\n"
         ),
         "\\label{tab:evidence-bars}\n",
-        "\\begin{tabular}{llp{0.36\\linewidth}}\n",
+        "\\begin{tabular}{@{}"
+        + "".join(f"p{{{w}\\linewidth}}" for w in EVIDENCE_BAR_COLUMNS)
+        + "@{}}\n",
         "\\toprule\n",
-        "Compound & Cited DOI & Evidence bar \\\\\n",
+        # \\raggedright in a paragraph cell redefines \\\\, so every row ends in \\tabularnewline.
+        (
+            "\\raggedright Compound & \\raggedright Cited DOI & \\raggedright Evidence bar "
+            "\\tabularnewline\n"
+        ),
         "\\midrule\n",
     ]
     for row in ordered:
@@ -196,8 +222,8 @@ def evidence_bar_table(rows: tuple[EvidenceBarRow, ...]) -> str:
         if row.defect:
             bar += "; wrong-source defect, retained by ruling, not by evidence"
         lines.append(
-            f"{tex_escape(row.compound)}{mark} & \\texttt{{\\detokenize{{{row.doi}}}}} & "
-            f"{bar} \\\\\n"
+            f"\\raggedright {tex_escape(row.compound)}{mark} & "
+            f"\\raggedright {breakable_tt(row.doi)} & \\raggedright {bar} \\tabularnewline\n"
         )
     lines += ["\\bottomrule\n", "\\end{tabular}\n", "\\end{table}\n"]
     return "".join(lines)

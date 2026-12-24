@@ -94,7 +94,7 @@ ledger, the splits or the freeze.
 Implementing them now would mean inventing the specification and then verifying the code against
 the specification it invented — the Stage 1 closure's mechanism exactly, and six of its nine
 instances arrived through work confident about the wrong reference point. So this phase wrote
-[the M0b/M0c plan draft](../../../workstreams/lung-on-chipsim/plan/m0b-m0c-plan-draft-2026-10-04.md)
+[the M0b/M0c plan draft](../../../airdlc/context/lung-on-chipsim/plan/m0b-m0c-plan-draft-2026-10-04.md)
 with done-conditions a human can refuse, and stopped. It carries one open methodological question
 for the principal: whether the sealed allocation seals record *identities* or record *slots*.
 Only slots are consistent with sealing before any record is read.

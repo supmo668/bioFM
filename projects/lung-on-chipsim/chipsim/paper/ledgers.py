@@ -1,6 +1,6 @@
 """Read the staged findings ledgers without editing them (U-005, U-006).
 
-The seven ledgers under ``workstreams/lung-on-chipsim/findings-staging/`` arrive byte-identical
+The seven ledgers under ``airdlc/context/lung-on-chipsim/findings-staging/`` arrive byte-identical
 from ``origin/lung-on-chipsim-staging``. Each carries its own ratification status in its front
 matter (``status:``, ``exploratory:``). This module parses that status and, for the roster
 re-audit, the per-row evidence bar the ledger assigns; it never rewrites a ledger.
@@ -21,7 +21,7 @@ import yaml
 Ratification = Literal["ratified", "partly_ratified", "unratified"]
 
 #: Repository-relative directory of the staged ledgers.
-LEDGER_DIR = Path("workstreams/lung-on-chipsim/findings-staging")
+LEDGER_DIR = Path("airdlc/context/lung-on-chipsim/findings-staging")
 
 #: The roster re-audit ledger the evidence-bar table is read from.
 REAUDIT_LEDGER = LEDGER_DIR / "2026-11-02-roster-26-reaudit.md"
@@ -106,16 +106,24 @@ def _front_matter(path: Path) -> dict[str, str]:
     return {k: " ".join(v).strip() for k, v in out.items()}
 
 
+#: A negated ``RATIFIED``/``RULED`` ("not ratified", "NOT YET RULED", "awaiting RULED decision")
+#: is no ratification; it is removed before the positive words are looked for.
+_NEGATED_RATIFICATION = re.compile(
+    r"\b(?:NOT|NO|NEVER|PENDING|AWAITING|YET\s+TO\s+BE)\b(?:\s+YET)?(?:\s+BEEN)?\s+(?:RATIFIED|RULED)\b"
+)
+
+
 def classify_status(status: str) -> Ratification:
     """Read a ledger's own ``status`` text into one of three states.
 
     ``UNRATIFIED`` alone is unratified; ``UNRATIFIED`` beside a ``RATIFIED``/``RULED`` part is
     partly ratified; a ``RATIFIED`` or ``RULED`` status with no unratified part is ratified.
-    A status naming neither (``DRAFTED``, say) is unratified: ratification is never implied.
+    A status naming neither (``DRAFTED``, say) is unratified: ratification is never implied, and a
+    negated ``RATIFIED``/``RULED`` (``not ratified``, ``NOT YET RULED``) counts as neither.
     """
     upper = " ".join(status.split()).upper()
     has_unratified = "UNRATIFIED" in upper
-    rest = upper.replace("UNRATIFIED", "")
+    rest = _NEGATED_RATIFICATION.sub(" ", upper.replace("UNRATIFIED", ""))
     has_ratified = bool(re.search(r"\bRATIFIED\b|\bRULED\b", rest))
     if has_unratified and has_ratified:
         return "partly_ratified"

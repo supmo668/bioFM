@@ -22,8 +22,15 @@ on:
       - "projects/lung-on-chipsim/tests/**"
       - "projects/lung-on-chipsim/paper/**"
       - "projects/lung-on-chipsim/CITATION.cff"
-      - "workstreams/lung-on-chipsim/**"
+      - "airdlc/context/lung-on-chipsim/**"
+      - "scripts/publish/**"
       - ".github/workflows/chipsim-m1-inputs.yml"
+      # The referee-key pin tests read agency.yaml (CONA-179): a key change alone must run them.
+      - "agency.yaml"
+      # The suite also reads these workflows (CONA-184): a change to one alone must run the tests
+      # that pin it (the sealed-dir guard's trust properties, the agency.yaml path filters).
+      - ".github/workflows/sealed-dir-guard.yml"
+      - ".github/workflows/perturb-seq-eval-tests.yml"
   pull_request:
     paths:
       - "projects/lung-on-chipsim/chipsim/**"
@@ -33,8 +40,15 @@ on:
       - "projects/lung-on-chipsim/tests/**"
       - "projects/lung-on-chipsim/paper/**"
       - "projects/lung-on-chipsim/CITATION.cff"
-      - "workstreams/lung-on-chipsim/**"
+      - "airdlc/context/lung-on-chipsim/**"
+      - "scripts/publish/**"
       - ".github/workflows/chipsim-m1-inputs.yml"
+      # The referee-key pin tests read agency.yaml (CONA-179): a key change alone must run them.
+      - "agency.yaml"
+      # The suite also reads these workflows (CONA-184): a change to one alone must run the tests
+      # that pin it (the sealed-dir guard's trust properties, the agency.yaml path filters).
+      - ".github/workflows/sealed-dir-guard.yml"
+      - ".github/workflows/perturb-seq-eval-tests.yml"
   workflow_dispatch:
 
 permissions:
@@ -54,6 +68,9 @@ jobs:
           # the history must reach it. A shallow clone would make the base unresolvable, which
           # the guard reports as a finding, never a pass.
           fetch-depth: 0
+          # No step needs the token (CONA-184): the pre-print check diffs local refs, and the
+          # referee tests fetch and push only throwaway local repositories.
+          persist-credentials: false
 
       - uses: astral-sh/setup-uv@v6
         with:

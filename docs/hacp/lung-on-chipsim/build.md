@@ -48,7 +48,7 @@ flowchart LR
 
 | Location | What it holds | State |
 |---|---|---|
-| `main` @ `38bf64e` (2026-10-03) | the v0.3.0 land of 2026-09-03: `ingest/`, `harmonize/` (6 modules), `eval/provenance_block.py`, `journal.py`, `pipeline.py`, the ratified `barrier_panel.yaml`, `provenance.yaml`; plus the preserved Stage 1 record under `workstreams/lung-on-chipsim/` (78 of 83 files) | landed |
+| `main` @ `38bf64e` (2026-10-03) | the v0.3.0 land of 2026-09-03: `ingest/`, `harmonize/` (6 modules), `eval/provenance_block.py`, `journal.py`, `pipeline.py`, the ratified `barrier_panel.yaml`, `provenance.yaml`; plus the preserved Stage 1 record under `airdlc/context/lung-on-chipsim/` (78 of 83 files) | landed |
 | `origin/lung-on-chipsim` @ `c04e701` (2026-09-20) | the roster `poc_compounds.yaml`, the three DVC pointers + `SHA256SUMS.json`, the parquet sidecar, `label_structure_reference.yaml`, `unparseable_compounds.yaml`, `harmonize/{label_reference,merge_report}.py`, `audit/` (4 modules), `guards/` (7 modules), `record_content.py`, the T13 worksheet CLI, 37 test modules | archived, unlanded; measured 2026-09-28: 1,013 passed / 3 failed / 9 skipped on a fresh checkout |
 | the archived tip on the principal's disk (`8face11` → `04b994d`, 435 commits past `c04e701`) | `transport/{ode,fit,prior,theta}.py` (~920 lines), the S13/S14 templates, E-22/E-23 and the Stage 1 evidence tooling | **not on any remote**; A2 in [§decision](decision.md) asks for an `archive/` push |
 
@@ -94,10 +94,10 @@ its output is a claim.
 
 ## Read the source
 
-- [`plan/build-plan.md`](../../../workstreams/lung-on-chipsim/plan/build-plan.md) — every task with its done-condition (r2.50c on `main`)
-- [`plan/plan-approval-log.md`](../../../workstreams/lung-on-chipsim/plan/plan-approval-log.md) — 61 numbered revisions, 65 rows, rows 54–61 the closure range
-- [`qgr/stage1-closure.md`](../../../workstreams/lung-on-chipsim/qgr/stage1-closure.md) and [`qgr/2026-10-01-cto-disposition.md`](../../../workstreams/lung-on-chipsim/qgr/2026-10-01-cto-disposition.md) — the closure and the archive ruling
-- [`qgr/deferred-findings-register.md`](../../../workstreams/lung-on-chipsim/qgr/deferred-findings-register.md) — S-01, S-02, S-06, S-07, S-20 first; do not open by repairing it
+- [`plan/build-plan.md`](../../../airdlc/context/lung-on-chipsim/plan/build-plan.md) — every task with its done-condition (r2.50c on `main`)
+- [`plan/plan-approval-log.md`](../../../airdlc/context/lung-on-chipsim/plan/plan-approval-log.md) — 61 numbered revisions, 65 rows, rows 54–61 the closure range
+- [`qgr/stage1-closure.md`](../../../airdlc/context/lung-on-chipsim/qgr/stage1-closure.md) and [`qgr/2026-10-01-cto-disposition.md`](../../../airdlc/context/lung-on-chipsim/qgr/2026-10-01-cto-disposition.md) — the closure and the archive ruling
+- [`qgr/deferred-findings-register.md`](../../../airdlc/context/lung-on-chipsim/qgr/deferred-findings-register.md) — S-01, S-02, S-06, S-07, S-20 first; do not open by repairing it
 - [`projects/lung-on-chipsim/README.md`](../../../projects/lung-on-chipsim/README.md) — stale status table (C4)
 
 Back to the [index](index.md).

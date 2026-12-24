@@ -21,6 +21,13 @@ Every count is derived from tracked files at build time (python -m chipsim.paper
 # Every \usepackage in paper.tex is in the pipeline's vouched TeX Live set.
 acknowledge_packages = []
 
+# Overfull-box guard (HACA-524): the arxiv-package job fails when the compile log reports an
+# Overfull \hbox wider than this many points. 1pt is about 0.35mm, under what a reader sees at
+# the margin, and leaves room for the sub-point overfulls font metrics and microtype can produce;
+# the defects it guards against (a clipped table and ledger paths past the margin) measured 80pt
+# to 311pt. Opt-in per paper: perturb-seq-eval's build carries two 1.2pt boxes and is not opted in.
+max_overfull_pt = 1.0
+
 # NOTE: [categories] is LAST on purpose: a TOML table header captures every key after it.
 [categories]
 # q-bio.QM primary (PVR A3): a methods-and-evidence paper on a quantitative-biology question.

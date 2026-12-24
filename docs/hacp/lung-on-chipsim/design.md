@@ -80,7 +80,7 @@ flowchart LR
 
 The build plan is sealed: appending anything to it changes its hash and blocks the plan gate, so
 gate reports live elsewhere and every amendment is a signed row in
-[`plan-approval-log.md`](../../../workstreams/lung-on-chipsim/plan/plan-approval-log.md).
+[`plan-approval-log.md`](../../../airdlc/context/lung-on-chipsim/plan/plan-approval-log.md).
 Measured over the log on `main` (53 rows, r2 → r2.49):
 
 | Route | Rows | Meaning |
@@ -109,7 +109,7 @@ text turned the accession guard red; r2.47a retracts half a gate finding).
 
 | Divergence | Status | Where recorded |
 |---|---|---|
-| S3's done-condition ("exits non-zero if `testpaths` is removed") is unachievable via the CLI | Asserted against the parsed config instead; plan wording amended (E-2) | [quality-gate reports](../../../workstreams/lung-on-chipsim/plan/quality-gate-reports.md) P0.1 |
+| S3's done-condition ("exits non-zero if `testpaths` is removed") is unachievable via the CLI | Asserted against the parsed config instead; plan wording amended (E-2) | [quality-gate reports](../../../airdlc/context/lung-on-chipsim/plan/quality-gate-reports.md) P0.1 |
 | The plan put the DVC remote inside the git worktree, so removing the worktree destroyed the only copy of the snapshot | Remote moved to an absolute path outside every worktree, machine-specific and gitignored (E-5) | same, P0.2 |
 | A forbidden `configs/` name (deny-list) guarded record-bearing writes | Replaced by an allow-list of untracked roots checked by directory identity, after reviewers executed three bypasses | build plan r2.19 → r2.20 / r2.23 |
 | r2.34 stated T13 "IS currently exported as a node" in the n8n workflow | It was not; the agent corrected the CTO's signed clause and r2.35 records the correction in place | approval log rows 33–34 |
@@ -120,10 +120,10 @@ text turned the accession guard red; r2.47a retracts half a gate finding).
 
 ## Read the source
 
-- [`A-and-D.md`](../../../workstreams/lung-on-chipsim/A-and-D.md) — architecture (Part I) and design (Part II); section numbers inherited from the PRD (imported 2026-08-26)
-- [`plan/build-plan.md`](../../../workstreams/lung-on-chipsim/plan/build-plan.md) — the sealed plan at r2.49 on `main` (2,290 lines; global constraints, tasks S1–S14, T1–T29, M1 slice, M2–M6 stubs)
-- [`plan/plan-approval-log.md`](../../../workstreams/lung-on-chipsim/plan/plan-approval-log.md) — append-only, 53 rows, each hash-locked and routed
+- [`A-and-D.md`](../../../airdlc/context/lung-on-chipsim/A-and-D.md) — architecture (Part I) and design (Part II); section numbers inherited from the PRD (imported 2026-08-26)
+- [`plan/build-plan.md`](../../../airdlc/context/lung-on-chipsim/plan/build-plan.md) — the sealed plan at r2.49 on `main` (2,290 lines; global constraints, tasks S1–S14, T1–T29, M1 slice, M2–M6 stubs)
+- [`plan/plan-approval-log.md`](../../../airdlc/context/lung-on-chipsim/plan/plan-approval-log.md) — append-only, 53 rows, each hash-locked and routed
 - [`docs/adr/`](../../../projects/lung-on-chipsim/docs/adr/) — the four decision records
-- [`roster-schema.md`](../../../workstreams/lung-on-chipsim/roster-schema.md) — the roster's schema, written before the human filled it
+- [`roster-schema.md`](../../../airdlc/context/lung-on-chipsim/roster-schema.md) — the roster's schema, written before the human filled it
 
 Back to the [index](index.md).

@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "workstream": "perturb-seq-peer-review",
+  "updated_at": "2026-12-15T22:10:06.774228+00:00",
+  "linear": {
+    "initiative_url": "",
+    "initiative_id": ""
+  },
+  "paperclip": {
+    "parent": "",
+    "phases": {}
+  },
+  "github": {
+    "repo": ""
+  },
+  "phases": {
+    "pvr": {
+      "status": "approved",
+      "artifact": "airdlc/context/perturb-seq-peer-review/PVR.md",
+      "linear": "",
+      "paperclip": "",
+      "gh": "",
+      "commit": "",
+      "qgr": "",
+      "summary": "",
+      "pr": "",
+      "updated_at": "2026-12-15T22:10:06.774168+00:00"
+    }
+  }
+}
