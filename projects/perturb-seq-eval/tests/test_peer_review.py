@@ -4558,8 +4558,9 @@ def test_supp_build_replaces_the_repository_identifiers(tmp_path, capsys):
     root = proj.parents[1]
     _git(root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base")
     sha = _git(root, "rev-parse", "HEAD").strip()
+    short = _short_hash(sha)
     files = {
-        f"configs/runs/2026-{sha[:7]}.json": f'{{"commit": "{sha}", "short": "{sha[:7]}"}}\n',
+        f"configs/runs/2026-{short}.json": f'{{"commit": "{sha}", "short": "{short}"}}\n',
         "artifacts/v0.6.0/paths.json": '{"p": "/home/ada/src/some-repo/projects/x/data.json"}\n',
         "src/perturb_eval/some_repo_tools.py": "import some_repo  # Some-Repo tools\n",
         "artifacts/v0.6.0/other.json": '{"sha": "0123456789abcdef0123456789abcdef01234567"}\n',
@@ -4577,7 +4578,7 @@ def test_supp_build_replaces_the_repository_identifiers(tmp_path, capsys):
         body = {n: z.read(n).decode() for n in names}
     assert "supplementary/configs/runs/2026-anoncommit1.json" in names
     run = body["supplementary/configs/runs/2026-anoncommit1.json"]
-    assert sha not in run and sha[:7] not in run and run.count("anoncommit1") == 2
+    assert sha not in run and short not in run and run.count("anoncommit1") == 2
     paths = body["supplementary/artifacts/v0.6.0/paths.json"]
     assert "/home/ada" not in paths and "some-repo" not in paths
     assert (
