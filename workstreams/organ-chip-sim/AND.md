@@ -233,9 +233,13 @@ scope. A genuine EnvOpt-style self-improvement *showcase* (a round that measurab
 held-out frozen-anchor metric under traceability) stays feasible only with the frozen anchor kept in
 the loop as the external truth signal (`research/blm-env-construction-feasibility.md`), and remains
 the deferred follow-on. **Fence (for that deferred work):** the frozen anchor may be a *reported*
-external check only — never a feedback or selection target the loop optimizes against. Selecting or
-tuning against the held-out anchor is M7 selection-on-held-out and would burn its never-trained-on
-status (R4, §A5 M7), which is the very integrity the showcase relies on.
+external check only — never a feedback or selection target the loop optimizes against. Concretely,
+each round's change must be **proposed and accepted by a criterion independent of the anchor** (e.g.
+a validation split), and the anchor read **once per round as a held-out report**, never used to
+rank, accept or reject rounds — otherwise "a round that improved the held-out metric" is itself
+selection-on-held-out. Selecting or tuning against the held-out anchor (including using it to choose
+which round to keep) is M7 selection-on-held-out and would burn its never-trained-on status (R4,
+§A5 M7), which is the very integrity the showcase relies on.
 
 ---
 
