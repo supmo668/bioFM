@@ -24,6 +24,19 @@ CONA-261). This revision records the answer as **§A6** and **D-6**, and adopts 
 EnvOpt element — a do-nothing/known-good verifier-sanity pair (§6) — leaving R1–R7 and the build
 plan otherwise unchanged. EnvOpt corroborates the existing integrity spine and reopens no scope.
 
+**Program framing (2026-12-23 reframe, accepted blueprint).** This first environment is the
+**Phase-A substrate and external anchor** of a self-improving *("minimally anchored data")*
+program. The frozen real-data anchor (TDC `Caco2_Wang` passive permeability + Pgp efflux) **stays
+in the loop**: a self-improving loop with no real-data anchor is ruled out on feasibility (model
+collapse), so the frozen anchor is the external truth signal that keeps a later loop honest rather
+than collapse-prone. The **environment generator** and the **async self-improvement loop** are the
+program's **Phase B and Phase C** respectively — each its own spike-gated follow-on ticket, already
+deferred by the PVR (A3). **Nothing in this design builds them**; this framing adds context only and
+changes no requirement, task or success criterion, and reopens no scope (approvals row 211). Source:
+the CTO reconciliation `workstreams/organ-chip-sim/REFRAME-RSI.md` and approval-log rows 5–6 (the
+RSI reframe and the reframed-blueprint acceptance), both on `ctx/organ-chip-sim/work/matthew-mo` at
+`c83530cb`.
+
 ---
 
 ## §0 — What this document settles
