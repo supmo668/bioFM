@@ -261,13 +261,16 @@ tests/               # module unit tests (non-sealed), per task
 ```
 
 The sealed challenge suite lives at the repo root, one dir per workstream (CONA-171):
-`tests/sealed/organ-chip-sim/`, authored by `test-author` from §2 only. The surrogate, feature,
+`tests/sealed/organ-chip-sim/`, authored by `test-author` from the A&D spec (§2 plus the sealed
+invariants of §2.4/§5.2/§6/§A3/§A5), never the implementation. The surrogate, feature,
 eval, runner, obs, provenance and report modules are **reused unchanged**; only `surrogate/
 ensemble.py` and the `env/` subpackage are added, plus the molab pause-prompt seam (§7).
 
 ### §2 · The interface contract (what test-author writes against)
 
-> This section is normative and complete enough to author the sealed suite from. Types reuse the
+> This section is the normative interface contract; together with the sealed invariants named in
+> §2.4/§5.2/§6/§A3/§A5 it is complete enough to author the sealed suite from, with no access to the
+> implementation. Types reuse the
 > landed engine's types by name (`CompoundRecord`, `FeatureBlock`, `Split`, `BarrierParams`,
 > `Panel`, `SurrogatePrediction`, `Delta`, `EvalReport`, `RunnerHealth`) — see the predecessor
 > A&D §2 and the module for their shapes; only the *new* surfaces are specified here.
@@ -496,7 +499,8 @@ and `observe()` carry the `limitation` string (R2) so a result surface cannot re
 Front-loads everything that needs no GPU, so the environment runs and reports on the RDKit arm
 before any spend (the PVR's "cheapest §3 test first"):
 
-- **Phase 0 — Seal.** `test-author` writes `tests/sealed/organ-chip-sim/` from §2 only.
+- **Phase 0 — Seal.** `test-author` writes `tests/sealed/organ-chip-sim/` from the A&D spec (§2 +
+  the named sealed invariants), never the implementation.
 - **Phase 1 — Ensemble + env config (no GPU).** `surrogate/ensemble.py` (U1); `env/config.py`,
   `env/state.py`, `env/outcome.py`; `configs/env.yaml`.
 - **Phase 2 — The five verbs over the fallback arm (no GPU).** `env/environment.py`
