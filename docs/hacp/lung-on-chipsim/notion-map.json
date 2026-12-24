@@ -23,12 +23,12 @@
       "synced_basis": "Re-mirrored 2026-10-27: the Notion paragraph still read \"is being removed\" in the present progressive after the table was already gone. Fetched the row with an instrument first CONFIRMED to render table blocks (a control page returned three <table> blocks), found no table block on this row, corrected the tense on Notion and recorded the re-verification here. Read back after writing: no table block, both inline databases and every mention intact."
     },
     "status-and-history.md": {
-      "notion": "https://app.notion.com/p/3f9749bd250d81c49744ed5ee2cfa314",
+      "notion": "https://app.notion.com/p/440749bd250d8100ba9bd0373e561e5d",
       "kind": "Presentation",
       "section": "vision",
       "granularity": "L1 — Review",
-      "synced": "2026-10-15",
-      "synced_basis": "Date bumped to the LANDING commit 462e86b, not re-mirrored, because the content never changed: the blob on main is BYTE-IDENTICAL to the blob on origin/claude/inspiring-archimedes-h0we1b at this page's own last commit at or before its previous synced date. 13 of 13 pages verified this way. 462e86b landed the floor 'taken by content', so the last-commit date on main postdates the sync while the content does not - see notes.sync_check_defect."
+      "synced": "2026-12-24",
+      "synced_basis": "Published 2026-12-24 as a new row under the BioFM project index (board card f12bb10d, CONA-284), because the gateway refuses writes to the old row https://app.notion.com/p/3f9749bd250d81c49744ed5ee2cfa314, which stays unedited. The new row is the old row's content with 2 path(s) changed from workstreams/ to airdlc/context/, read back after the publish. Known text difference from this repository copy, left as it was and tracked in CONA-288: an extra note on why the page was split from the index, and links back to it."
     },
     "vision-2026-10-14.md": {
       "notion": "https://app.notion.com/p/3f9749bd250d810098c8c09a3873ed7d",
@@ -55,60 +55,60 @@
       "synced_basis": "Date bumped to the LANDING commit 462e86b, not re-mirrored, because the content never changed: the blob on main is BYTE-IDENTICAL to the blob on origin/claude/inspiring-archimedes-h0we1b at this page's own last commit at or before its previous synced date. 13 of 13 pages verified this way. 462e86b landed the floor 'taken by content', so the last-commit date on main postdates the sync while the content does not - see notes.sync_check_defect."
     },
     "vision.md": {
-      "notion": "https://app.notion.com/p/8cd749bd250d82c99f1a01b3109740d9",
-      "kind": "Section",
+      "notion": "https://app.notion.com/p/440749bd250d81128f74dd5a74a1256f",
+      "kind": "PVR",
       "section": "vision",
       "granularity": "L2 — Detail",
-      "synced": "2026-10-15",
-      "synced_basis": "Date bumped to the LANDING commit 462e86b, not re-mirrored, because the content never changed: the blob on main is BYTE-IDENTICAL to the blob on origin/claude/inspiring-archimedes-h0we1b at this page's own last commit at or before its previous synced date. 13 of 13 pages verified this way. 462e86b landed the floor 'taken by content', so the last-commit date on main postdates the sync while the content does not - see notes.sync_check_defect."
+      "synced": "2026-12-24",
+      "synced_basis": "Published 2026-12-24 as a new row under the BioFM project index (board card f12bb10d, CONA-284), because the gateway refuses writes to the old row https://app.notion.com/p/8cd749bd250d82c99f1a01b3109740d9, which stays unedited. The new row is the old row's content with 4 path(s) changed from workstreams/ to airdlc/context/, read back after the publish. Known text difference from this repository copy, left as it was and tracked in CONA-288: the title and 'Back to the index' lines."
     },
     "design.md": {
-      "notion": "https://app.notion.com/p/993749bd250d8342b87b01a0770ed527",
-      "kind": "Section",
+      "notion": "https://app.notion.com/p/440749bd250d81789d3ce23144ee7215",
+      "kind": "A&D",
       "section": "design",
       "granularity": "L2 — Detail",
-      "synced": "2026-10-15",
-      "synced_basis": "Date bumped to the LANDING commit 462e86b, not re-mirrored, because the content never changed: the blob on main is BYTE-IDENTICAL to the blob on origin/claude/inspiring-archimedes-h0we1b at this page's own last commit at or before its previous synced date. 13 of 13 pages verified this way. 462e86b landed the floor 'taken by content', so the last-commit date on main postdates the sync while the content does not - see notes.sync_check_defect."
+      "synced": "2026-12-24",
+      "synced_basis": "Published 2026-12-24 as a new row under the BioFM project index (board card f12bb10d, CONA-284), because the gateway refuses writes to the old row https://app.notion.com/p/993749bd250d8342b87b01a0770ed527, which stays unedited. The new row is the old row's content with 6 path(s) changed from workstreams/ to airdlc/context/, read back after the publish. Known text difference from this repository copy, left as it was and tracked in CONA-288: the title and 'Back to the index' lines."
     },
     "build.md": {
-      "notion": "https://app.notion.com/p/3ef749bd250d814a85f7e874c707dcac",
-      "kind": "Section",
+      "notion": "https://app.notion.com/p/440749bd250d8195a0f3dcef9791e33b",
+      "kind": "Build plan",
       "section": "build",
       "granularity": "L2 — Detail",
-      "synced": "2026-10-15",
-      "synced_basis": "Date bumped to the LANDING commit 462e86b, not re-mirrored, because the content never changed: the blob on main is BYTE-IDENTICAL to the blob on origin/claude/inspiring-archimedes-h0we1b at this page's own last commit at or before its previous synced date. 13 of 13 pages verified this way. 462e86b landed the floor 'taken by content', so the last-commit date on main postdates the sync while the content does not - see notes.sync_check_defect."
+      "synced": "2026-12-24",
+      "synced_basis": "Published 2026-12-24 as a new row under the BioFM project index (board card f12bb10d, CONA-284), because the gateway refuses writes to the old row https://app.notion.com/p/3ef749bd250d814a85f7e874c707dcac, which stays unedited. The new row is the old row's content with 6 path(s) changed from workstreams/ to airdlc/context/, read back after the publish. Known text difference from this repository copy, left as it was and tracked in CONA-288: an extra header callout and one repeated clause in the TL;DR."
     },
     "experiment.md": {
-      "notion": "https://app.notion.com/p/3ef749bd250d81a78efffdbadd500d29",
-      "kind": "Section",
+      "notion": "https://app.notion.com/p/440749bd250d8107bd53cd8946063f23",
+      "kind": "Dev doc",
       "section": "build",
       "granularity": "L2 — Detail",
-      "synced": "2026-10-15",
-      "synced_basis": "Date bumped to the LANDING commit 462e86b, not re-mirrored, because the content never changed: the blob on main is BYTE-IDENTICAL to the blob on origin/claude/inspiring-archimedes-h0we1b at this page's own last commit at or before its previous synced date. 13 of 13 pages verified this way. 462e86b landed the floor 'taken by content', so the last-commit date on main postdates the sync while the content does not - see notes.sync_check_defect."
+      "synced": "2026-12-24",
+      "synced_basis": "Published 2026-12-24 as a new row under the BioFM project index (board card f12bb10d, CONA-284), because the gateway refuses writes to the old row https://app.notion.com/p/3ef749bd250d81a78efffdbadd500d29, which stays unedited. The new row is the old row's content with 1 path(s) changed from workstreams/ to airdlc/context/, read back after the publish. Known text difference from this repository copy, left as it was and tracked in CONA-288: an extra header callout and one extra sentence."
     },
     "eval.md": {
-      "notion": "https://app.notion.com/p/285749bd250d82a1be65013e05dce48c",
-      "kind": "Section",
+      "notion": "https://app.notion.com/p/440749bd250d81aba0b7ee823393b927",
+      "kind": "Eval record",
       "section": "eval",
       "granularity": "L2 — Detail",
-      "synced": "2026-10-15",
-      "synced_basis": "Date bumped to the LANDING commit 462e86b, not re-mirrored, because the content never changed: the blob on main is BYTE-IDENTICAL to the blob on origin/claude/inspiring-archimedes-h0we1b at this page's own last commit at or before its previous synced date. 13 of 13 pages verified this way. 462e86b landed the floor 'taken by content', so the last-commit date on main postdates the sync while the content does not - see notes.sync_check_defect."
+      "synced": "2026-12-24",
+      "synced_basis": "Published 2026-12-24 as a new row under the BioFM project index (board card f12bb10d, CONA-284), because the gateway refuses writes to the old row https://app.notion.com/p/285749bd250d82a1be65013e05dce48c, which stays unedited. The new row is the old row's content with 7 path(s) changed from workstreams/ to airdlc/context/, read back after the publish. Known text difference from this repository copy, left as it was and tracked in CONA-288: an extra header callout, and gate-table rows for E-23 gates 8 and 9 and Stage 1 where the repository says gate 8 is pending."
     },
     "risk.md": {
-      "notion": "https://app.notion.com/p/724749bd250d82f9980881f5c06a1a87",
-      "kind": "Section",
+      "notion": "https://app.notion.com/p/440749bd250d81b0afb9c21f7a370993",
+      "kind": "Eval record",
       "section": "risk",
       "granularity": "L2 — Detail",
-      "synced": "2026-10-15",
-      "synced_basis": "Date bumped to the LANDING commit 462e86b, not re-mirrored, because the content never changed: the blob on main is BYTE-IDENTICAL to the blob on origin/claude/inspiring-archimedes-h0we1b at this page's own last commit at or before its previous synced date. 13 of 13 pages verified this way. 462e86b landed the floor 'taken by content', so the last-commit date on main postdates the sync while the content does not - see notes.sync_check_defect."
+      "synced": "2026-12-24",
+      "synced_basis": "Published 2026-12-24 as a new row under the BioFM project index (board card f12bb10d, CONA-284), because the gateway refuses writes to the old row https://app.notion.com/p/724749bd250d82f9980881f5c06a1a87, which stays unedited. The new row is the old row's content with 6 path(s) changed from workstreams/ to airdlc/context/, read back after the publish. Known text difference from this repository copy, left as it was and tracked in CONA-288: an extra header callout."
     },
     "decision.md": {
       "notion": "https://app.notion.com/p/b51749bd250d83e19016816d349af66f",
       "kind": "Decision",
       "section": "decision",
       "granularity": "L2 — Detail",
-      "synced": "2026-10-15",
-      "synced_basis": "Date bumped to the LANDING commit 462e86b, not re-mirrored, because the content never changed: the blob on main is BYTE-IDENTICAL to the blob on origin/claude/inspiring-archimedes-h0we1b at this page's own last commit at or before its previous synced date. 13 of 13 pages verified this way. 462e86b landed the floor 'taken by content', so the last-commit date on main postdates the sync while the content does not - see notes.sync_check_defect."
+      "synced": "2026-12-24",
+      "synced_basis": "Notion row read 2026-12-24 (CONA-284), not edited and not re-mirrored: it has none of the old workstreams/ paths, and the only change in this repository copy since the last sync is 2 such paths. Known differences, left as they were and tracked in CONA-288: those 2 links are not in the Notion rows, Notion has a 'Methodology rulings taken 2026-10-14' section this copy lacks, and some sections are in a different order."
     },
     "stage2-kickoff-checklist.md": {
       "notion": "https://app.notion.com/p/3ef749bd250d814883f1ebac81c884ee",
