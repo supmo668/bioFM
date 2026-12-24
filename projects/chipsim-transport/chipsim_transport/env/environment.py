@@ -32,6 +32,7 @@ from chipsim_transport.env.outcome import (
     EnsemblePrediction,
     EnvError,
     MalformedCompoundError,
+    TokenRenewalRequired,
     TransportOutcome,
 )
 from chipsim_transport.env.state import (
@@ -45,6 +46,7 @@ from chipsim_transport.features.base import ARM_LBM, FeatureBlock, FeatureError
 from chipsim_transport.features.fallback import FallbackArm
 from chipsim_transport.obs.stage import stage
 from chipsim_transport.provenance import assumed
+from chipsim_transport.runners.base import GpuLeg, RunnerState
 from chipsim_transport.sandbox.transport import TransportTrace, simulate
 from chipsim_transport.surrogate.ensemble import SurrogateEnsemble
 
@@ -107,6 +109,7 @@ class TransportEnv:
         lbm_arm: FeatureArm | None,
         corpus_loader: Loader | None,
         cache_dir,
+        module_root,
     ) -> None:
         self.config = config
         self._corpus = corpus
@@ -114,6 +117,7 @@ class TransportEnv:
         self._lbm_arm = lbm_arm
         self._corpus_loader = corpus_loader
         self._cache_dir = cache_dir
+        self._module_root = module_root
         self._episode: _Episode | None = None
 
     # ---------------------------------------------------------------- configure
@@ -128,6 +132,7 @@ class TransportEnv:
         lbm_arm: FeatureArm | None = None,
         corpus_loader: Loader | None = None,
         cache_dir=None,
+        module_root=None,
     ) -> TransportEnv:
         """Build an env from a config. Pure: no compute, no trace (A&D §2.3).
 
@@ -136,10 +141,14 @@ class TransportEnv:
         without touching the inherited `obs/` seam (§8). The corpus and arms are
         injectable so a build runs offline (the fallback arm needs no network;
         the frozen anchor corpus is loaded lazily at `reset` otherwise).
+        `module_root` locates `configs/nullbar.yaml` for the anchor delta
+        (defaults to this module's root).
         """
         import os
+        from pathlib import Path
 
         os.environ["CHIPSIM_WANDB_PROJECT"] = config.weave_project
+        root = Path(module_root) if module_root is not None else Path(__file__).resolve().parents[2]
         return cls(
             config,
             corpus=corpus,
@@ -147,6 +156,7 @@ class TransportEnv:
             lbm_arm=lbm_arm,
             corpus_loader=corpus_loader,
             cache_dir=cache_dir,
+            module_root=root,
         )
 
     @property
@@ -272,12 +282,17 @@ class TransportEnv:
     # -------------------------------------------------------------------- score
 
     @stage("env.score")
-    def score(self) -> TransportOutcome:
+    def score(self, *, include_anchor: bool = False) -> TransportOutcome:
         """Summarise the trajectory into a `TransportOutcome` (+ U1 + limitation).
 
-        The anchor delta is wired in P3.1 (`score(include_anchor=...)`); this
-        summary path carries `anchor_delta=None` -- the honest state while the
-        LBM arm is unavailable.
+        When `include_anchor=True`, also runs the frozen-anchor held-out
+        evaluation over the pinned `config.anchor_seeds` (>= 5, M7 re-checked,
+        synthetic refused) and attaches the LBM-vs-fallback `Delta` (U2) **only
+        when both arms scored**. While the LBM arm is UNAVAILABLE (pre-Phase-5)
+        the harness emits no `Delta`, so `anchor_delta` is `None` and the arm is
+        recorded UNAVAILABLE -- honest, never fabricated (R3). Deterministic:
+        `anchor_seeds` is pinned, so the same config + call sequence reproduces
+        the outcome exactly (R5).
         """
         ep = self._require_episode()
         trace = ep.trace
@@ -285,6 +300,7 @@ class TransportEnv:
         # resolve robustly so the AUC works on either line.
         _trapezoid = getattr(np, "trapezoid", getattr(np, "trapz", None))
         exposure = float(_trapezoid(trace.c_basolateral, trace.times_s))
+        anchor_delta = self._anchor_delta(ep) if include_anchor else None
         return TransportOutcome(
             prediction=ep.prediction,
             equilibrium_fraction=trace.equilibrium_fraction,
@@ -292,8 +308,81 @@ class TransportEnv:
             limitation=self.config.limitation,
             seed=self.config.seed,
             config_digest=self.config.config_digest,
-            anchor_delta=None,
+            anchor_delta=anchor_delta,
         )
+
+    def _anchor_delta(self, ep: _Episode):
+        """Run the frozen-anchor held-out evaluation and return the `Delta` or None.
+
+        Delegates to the landed `EvalHarness` (S4): the split is resampled per
+        pinned seed, scaffold disjointness is re-asserted at score time (M7), a
+        moved null bar is refused, and a synthetic block raises. The LBM arm is
+        the configured runner's arm when present, else an honest UNAVAILABLE
+        block -- never fabricated (§A3). The permeability RMSE delta is the
+        anchor metric; the harness emits it only when both arms scored.
+        """
+        from pathlib import Path
+
+        from chipsim_transport.eval.harness import METRIC_RMSE, EvalHarness
+        from chipsim_transport.eval.nullbar import load_null_bar
+
+        null_bar = load_null_bar(Path(self._module_root) / "configs" / "nullbar.yaml")
+        harness = EvalHarness(null_bar)
+
+        fallback_block = self._fallback_arm.featurize(ep.records)
+        if self._lbm_arm is not None:
+            lbm_block = self._lbm_arm.featurize(ep.records)
+        else:
+            lbm_block = FeatureBlock.unavailable(
+                ARM_LBM,
+                "LBM arm has no runner: the molab session was not supplied, so the "
+                "anchor is scored on the fallback arm only (pre-Phase-5). Not fabricated",
+            )
+        report = harness.score(
+            {self._fallback_arm.name: fallback_block, ARM_LBM: lbm_block},
+            ep.records,
+            seeds=self.config.anchor_seeds,
+            metrics=(METRIC_RMSE,),
+        )
+        # Delta only when BOTH arms scored (LBM available). Pre-Phase-5 the LBM
+        # arm is UNAVAILABLE, so `deltas` is empty -> None (R3, honest).
+        return report.deltas[0] if report.deltas else None
+
+    # ------------------------------------------------- molab session seam (D-3)
+
+    def resolve_lbm_session(
+        self, runner, leg: GpuLeg
+    ) -> tuple[TokenRenewalRequired | None, FeatureBlock | None]:
+        """Probe a molab session before a GPU leg; pause-and-prompt on staleness.
+
+        On a stale session (TERMINATED/UNAUTHORISED) the GPU leg **pauses** (D-3,
+        R6): this returns a `(TokenRenewalRequired, UNAVAILABLE LBM block)` pair --
+        an owner-renewal prompt (host netloc + leg, never the token) and an honest
+        unavailable arm -- and writes **no ledger finding**, reads **no vault**,
+        and never constructs a `VertexRunner`. The env then runs on the fallback
+        arm. A genuine outage (`DOWN`) is the only state that could justify a
+        finding; even then the env does not escalate from here -- it returns an
+        unavailable block and continues on the fallback arm. `READY` returns
+        `(None, None)` so the caller runs the LBM leg.
+        """
+        health = runner.probe()
+        if health.state in (RunnerState.TERMINATED, RunnerState.UNAUTHORISED):
+            renewal = TokenRenewalRequired(host=runner.host, leg=leg)
+            block = FeatureBlock.unavailable(
+                ARM_LBM,
+                f"molab session for leg {leg.value!r} is stale "
+                f"({health.state.value}); paused for an owner-supplied renewed "
+                "session token. Running on the fallback arm",
+            )
+            return renewal, block
+        if health.state is RunnerState.DOWN:
+            block = FeatureBlock.unavailable(
+                ARM_LBM,
+                f"molab is DOWN for leg {leg.value!r}: {health.detail}. Running on "
+                "the fallback arm",
+            )
+            return None, block
+        return None, None
 
     # --------------------------------------------------------------- internals
 
