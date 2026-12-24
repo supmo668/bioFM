@@ -43,7 +43,7 @@ build ticket** (PVR, A&D §12 Phase-5 framing; `landscape-env-generators.md`).
 **Feasible as a prototype — yes, with a sharp caveat.** The smallest EnvOpt-shaped prototype is
 the first environment *plus a one-line target→outcome ledger*, which is almost free. A genuine
 EnvOpt-style self-improvement *showcase* (a round that measurably improves a held-out metric
-under traceability) is feasible in principle but is exactly the deferred, spike-gated work, and —
+under traceability) is feasible in principle but is exactly the spike-gated Phase B/C work, and —
 echoing the companion feasibility doc — its publishable payoff hinges on keeping an **external
 validation anchor** in the loop (the frozen anchor delta), or it inherits the model-collapse risk
 (`blm-env-construction-feasibility.md`). A publishable claim *achievable at the first-environment
@@ -102,15 +102,15 @@ extraction was not possible on this host (see §6).*
 ## 4 · EnvOpt element → organ-chip-sim A&D → verdict → cost
 
 One row per EnvOpt element. "Matching A&D part" cites the landed/designed seam. Verdict:
-**adopt now** (already embodied or near-free), **adopt later** (belongs to the deferred
+**adopt now** (already embodied or near-free), **adopt later** (belongs to the Phase B/C
 generator/self-improvement loop), **n/a** (no meaningful analog for this project).
 
 | # | EnvOpt element | What it is | Matching part of the organ-chip-sim A&D | Verdict | Cost to adopt |
 |---|---|---|---|---|---|
-| E1 | **Closed loop** `DataAgent→TrainEval→UpdateContext` | Rounds that generate environments, train, evaluate, and feed results back | No analog in the first environment. It is the *shape* of the deferred **environment generator + async self-improvement loop** (PVR "async self-improvement through background simulations"; A&D §12 Phase-5 is single-pass execution, not a loop) | **adopt later** (spike-gated) | Large: a proposer/data-agent, round orchestration, and a tracked target metric + feedback. New module; out of first-environment scope |
+| E1 | **Closed loop** `DataAgent→TrainEval→UpdateContext` | Rounds that generate environments, train, evaluate, and feed results back | No analog in the first environment. It is the *shape* of the **environment generator (Phase B) + async self-improvement loop (Phase C)** — defined, spike-gated, build not started (PVR "async self-improvement through background simulations"; A&D §12 Phase-5 is single-pass execution, not a loop) | **adopt later** (spike-gated) | Large: a proposer/data-agent, round orchestration, and a tracked target metric + feedback. New module; not built in Phase A (Phase B/C) |
 | E2 | **Traceable Behavioral Map (TBM)** | Source-grounded failure records kept apart from the agent-read summary; 10% sample check | Partial *principle* match only: the provenance spine keeps evidence (`cited`/`derived`/`assumed`, S8) apart from derived numbers (A&D §A3). But there are **no agent-under-improvement trajectories to map** in a single supervised environment | **n/a now / adopt later** | n/a until the loop exists; then it needs a corpus of failure trajectories that only the loop produces |
-| E3 | **Iterative Environment Construction (IEC)** | Builder + independent reviewer, probe rollouts, ≤3 reviews, accept/freeze | Two halves. The **builder/generator** = the deferred env generator (no analog now). The **acceptance-gate discipline** maps to the existing quality gate: sealed challenge suite authored independently of the implementation (A&D §1 `tests/sealed/organ-chip-sim/`, `reviewer-ml` on the roster), and the "freeze once accepted" idea matches the **frozen anchor** (R4) | **generator: adopt later** · **acceptance gate: adopt now (already present)** | Generator: large (new module). Acceptance gate: ~nil — already built |
-| E4 | **Target-Conditioned Context Refinement (TCR)** | Record target+expected effect first; keep planned/accepted/trained separate; compare expected vs observed | No analog now — this is the self-improvement loop's bookkeeping. It is the PVR's deferred "self-improvement loop" directly | **adopt later** (spike-gated) | Belongs to the generator loop; out of first-environment scope |
+| E3 | **Iterative Environment Construction (IEC)** | Builder + independent reviewer, probe rollouts, ≤3 reviews, accept/freeze | Two halves. The **builder/generator** = the Phase B env generator (no analog now; defined + spike-gated). The **acceptance-gate discipline** maps to the existing quality gate: sealed challenge suite authored independently of the implementation (A&D §1 `tests/sealed/organ-chip-sim/`, `reviewer-ml` on the roster), and the "freeze once accepted" idea matches the **frozen anchor** (R4) | **generator: adopt later** · **acceptance gate: adopt now (already present)** | Generator: large (new module). Acceptance gate: ~nil — already built |
+| E4 | **Target-Conditioned Context Refinement (TCR)** | Record target+expected effect first; keep planned/accepted/trained separate; compare expected vs observed | No analog now — this is the self-improvement loop's bookkeeping. It is the PVR's Phase C "self-improvement loop" directly | **adopt later** (spike-gated) | Belongs to the generator loop; not built in Phase A (Phase B/C) |
 | E5 | **Learnable-Task Ratio (LTR)** | Share of tasks whose GRPO-group rewards are not all equal | No RL reward, so no direct analog. The *spirit* ("the environment must produce non-degenerate, discriminating signal") is already enforced: the sealed `log_papp_sd > 0` non-degeneracy invariant on the K=5 ensemble (A&D §2.4, K-3b) and the null-bar delta that must discriminate LBM vs baseline (R3, §6) | **n/a as-is** (spirit already present) | None new |
 | E6 | **GRPO policy training / reward-from-verifier trainer** | The fixed RL trainer that consumes the environments | **No analog and not applicable.** organ-chip-sim is a supervised surrogate + two-compartment ODE simulator (A&D §5), not a trained policy. There is no agent being post-trained | **n/a** | — |
 | E7 | **Verifier-integrity discipline** | Leaky-verifier checks: do-nothing scores 0 / known-good scores 1; compare full final state + audit actions; replay determinism; test split never used for feedback | **Direct, strong match — already built.** Frozen never-trained-on anchor + leakage re-assertion at split *and* score time (R4, A&D §A5 M6/M7); exact deterministic replay (R5 = "replay, reward must not change"); hash-stamped pre-registered null bar refusing a moved bar (§6); synthetic-feature refusal (§A3). The eval harness / anchor / null bar **is** this project's "verifier" | **adopt now (already present)** | ~nil. Optional tiny add: a "do-nothing vs known-good" sanity pair in the sealed suite, mirroring EnvOpt's cheapest check |
@@ -119,9 +119,9 @@ generator/self-improvement loop), **n/a** (no meaningful analog for this project
 **Reading of the table.** The elements organ-chip-sim can "build on" *as a foundation for the
 first environment* are E7 and E8 — and both are already in the design, so EnvOpt's contribution
 there is **corroboration + one cheap optional sanity check**, not new scope. E1/E3-builder/E4 are
-the EnvOpt *loop*; they are the deferred generator/self-improvement work (§6 "what stays out").
+the EnvOpt *loop*; they are the Phase B/C generator/self-improvement work (§6 "what stays out").
 E2 only becomes meaningful once that loop exists (there are no agent-under-improvement trajectories
-to map yet). E5 is **not** deferred — its spirit (a non-degenerate, discriminating signal) is
+to map yet). E5 is **not** a Phase B/C item — its spirit (a non-degenerate, discriminating signal) is
 already present, as the §4 table verdict states (the `log_papp_sd > 0` invariant + the null-bar
 delta; A&D §A6). E6 never applies.
 
@@ -144,7 +144,7 @@ training loop.
 
 **What an EnvOpt-style loop needs that the first environment does not already have:**
 1. an automated **proposer/generator** (E1/E3-builder) that mutates the environment or proposes
-   new (compound, barrier, panel) specs — net-new, large, and the PVR-deferred piece;
+   new (compound, barrier, panel) specs — net-new, large, and the PVR's Phase B piece;
 2. an **independent acceptance gate on *generated* environments** (E3-reviewer) — partly reusable
    from the sealed-suite + `reviewer-ml` discipline, but today that gate checks the *one*
    hand-built environment, not a stream of generated ones;
@@ -180,7 +180,7 @@ one is *not* EnvOpt's:
 
 **Feasibility verdict.** A prototype is feasible and cheap *if* "EnvOpt-based" means adopting the
 traceability + verifier-integrity discipline (E7/E8) — which the design already has. A prototype
-of the *full closed loop* (E1/E3/E4) is feasible but is the deferred, spike-gated generator work,
+of the *full closed loop* (E1/E3/E4) is feasible but is the spike-gated Phase B/C generator work,
 and its publishable value is real only with the frozen anchor kept in the loop as the external
 truth signal.
 
@@ -190,14 +190,15 @@ The re-approved PVR defines the **environment generator** (Phase B) and the **se
 (Phase C) as program phases, each spike-gated and opening its own build ticket on a passing spike —
 not built in Phase A. Mapping EnvOpt's elements onto those phases:
 
-- **Falls on the deferred side (the generator + self-improvement loop):** **E1** (the closed
+- **Falls to Phases B and C (the generator = Phase B, the self-improvement loop = Phase C; defined,
+  spike-gated, build not started):** **E1** (the closed
   `DataAgent→TrainEval→UpdateContext` loop), **E3-builder** (the Env Builder / automated
   environment generator), **E4** (target-conditioned context refinement — the self-improvement
   bookkeeping). **E2** (behavioral map) is only meaningful once
-  that loop produces trajectories to map, so it is deferred too. **E5** (learnable-task ratio) is
-  **not** deferred: its spirit — a non-degenerate, discriminating signal — is already present in the
+  that loop produces trajectories to map, so it is a Phase B/C item too. **E5** (learnable-task ratio) is
+  **not** a Phase B/C item: its spirit — a non-degenerate, discriminating signal — is already present in the
   first environment (the `log_papp_sd > 0` non-degeneracy invariant + the null-bar delta; §4 table,
-  A&D §A6), so it is spirit-already-present, not deferred loop machinery.
+  A&D §A6), so it is spirit-already-present, not Phase B/C loop machinery.
 - **Permanently not applicable:** **E6** (GRPO policy training) — organ-chip-sim trains no agent.
 - **Stays in the first environment (and is already built):** **E7** (verifier integrity: frozen
   anchor, leakage check, null bar, deterministic replay) and **E8** (traceability: Weave +
