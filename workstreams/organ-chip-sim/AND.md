@@ -419,12 +419,17 @@ leakage check is the structural M7 re-assertion (R4).
 
 **EnvOpt-style do-nothing/known-good sanity pair (R2/R4; adopted from EnvOpt's cheapest verifier
 check, §A6/D-6).** Two output bounds, neither an agent-written biological number: **(a) a do-nothing
-floor** — a **zero-`Papp`** episode (a dose is present but the barrier is impermeable) produces zero
-basolateral exposure and a zero equilibrium fraction, the structural "zero `Papp` ⇒ no transport" of
-§5.2 made an explicit sealed bound. The floor is the zero-`Papp` case, **not** a zero-*dose* empty
-system — the landed `equilibrium_fraction` returns `1.0` on the `equilibrium == 0` branch when there
-is no mass to cross, so the sealed floor asserts **zero basolateral exposure** (0 in both cases) and a
-zero equilibrium fraction **only for zero-`Papp`** (P0.1 states it as zero basolateral exposure).
+floor** — sealed at the **sandbox seam** (`sandbox.simulate` with `papp=0` and a dose present), the
+structural "zero `Papp` ⇒ no transport" of §5.2 made an explicit sealed bound, **not** a five-verb
+`score()` episode: at the env layer `Papp` is a predicted ensemble output with no verb knob that
+forces it to zero, so the floor is authored as a direct `sandbox.simulate` assertion like the rest
+of §5.2. A zero-`Papp` run with a dose present produces **zero basolateral exposure and a zero
+equilibrium fraction** (nothing crosses, so the system sits at 0 % of equilibrium). The floor is this
+zero-`Papp` case, **not** a zero-*dose* empty system — the landed `equilibrium_fraction` returns
+`1.0` on the `equilibrium == 0` branch when there is no mass to cross, which would make a zero-dose
+"floor" both vacuous (zero basolateral exposure regardless of the barrier) and unable to assert the
+equilibrium-fraction half. Both halves are sealed at the sandbox seam; P0.1 names the same
+zero-`Papp` setup.
 **(b) a known-good band** — `observe`/`score`'s `log_papp_mean` for an in-corpus compound lies within
 `[LOG_PAPP_MIN, LOG_PAPP_MAX]` = `[-10, -2]` already encoded in `corpus/units.py`
 (`assert_log_papp_units`, `cited`), so a prediction outside the physically-admissible band fails the
