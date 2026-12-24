@@ -120,7 +120,8 @@ jobs:
             echo "PLAN ${plan:-missing} · ${results} results · ${pass} pass · ${fail} fail · ${skip} skip · ${other} other line(s), not shown"
             echo ""
             echo '```'
-            grep -E '^RESULT (fail|skip) ' "$out" | sort | uniq -c || true
+            # Verdict and category only, the fields tools/referee reads: never text after them.
+            awk '/^RESULT (fail|skip) /{print $2, $3}' "$out" | sort | uniq -c
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
 

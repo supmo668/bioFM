@@ -1,13 +1,17 @@
 """The organ-chip-sim referee line and its CI workflow are pinned (CONA-292, AIR-4491).
 
 A diff to a `tests.referee_command_*` key is a change to the referee, so the whole line is pinned: a
-diff fails here until REVIEWED_COMMAND changes in the same reviewed change. It must also stay the
+diff fails here until REVIEWED_STEPS changes in the same reviewed change. It must also stay the
 chipsim-transport line with a different sealed branch, suite path and temp-dir name, because the two
 test the same module and must build the same environment.
 """
 
 from __future__ import annotations
 
+import os
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -18,28 +22,35 @@ WORKFLOW = ".github/workflows/organ-chip-sim-sealed.yml"
 SUITE_JOB = "organ-chip-sim-sealed-suite"
 SUITE_STEP = "tests.referee_command_organ-chip-sim"
 
-REVIEWED_COMMAND = " && ".join(
-    [
-        "export GIT_NO_REPLACE_OBJECTS=1",
-        "unset REFEREE_PYTHON",
+REVIEWED_STEPS = [
+    "export GIT_NO_REPLACE_OBJECTS=1",
+    "unset REFEREE_PYTHON",
+    (
         'for v in $(env | sed -n -E "s/^((UV_|PYTHON|PYTEST_)[A-Za-z0-9_]*)=.*/\\1/p"); '
-        'do unset "$v"; done',
-        "export PYTHONSAFEPATH=1",
-        'rd="$(mktemp -d "${TMPDIR:?}/referee-organ-chip-sim.XXXXXXXX")"',
-        "trap 'rm -rf \"$rd\"' EXIT",
-        'export UV_CACHE_DIR="$rd/cache" UV_PYTHON_INSTALL_DIR="$rd/python"',
+        'do unset "$v"; done'
+    ),
+    "export PYTHONSAFEPATH=1",
+    'rd="$(mktemp -d "${TMPDIR:?}/referee-organ-chip-sim.XXXXXXXX")"',
+    "trap 'rm -rf \"$rd\"' EXIT",
+    'export UV_CACHE_DIR="$rd/cache" UV_PYTHON_INSTALL_DIR="$rd/python"',
+    (
         "uv venv -q --no-config --no-project --managed-python --python 3.12 "
-        '"$rd/venv" >/dev/null 2>&1',
+        '"$rd/venv" >/dev/null 2>&1'
+    ),
+    (
         'uv pip install -q --no-config --python "$rd/venv/bin/python" pytest==9.0.3 '
         '"setuptools<81" "numpy<2" "rdkit<2024.3.1" pandas scikit-learn PyTDC==0.4.17 '
-        ">/dev/null 2>&1",
-        'REFEREE_PYTHON="$rd/venv/bin/python"',
-        "export REFEREE_PYTHON",
-        "git fetch -q origin refs/heads/test/organ-chip-sim-sealed",
+        ">/dev/null 2>&1"
+    ),
+    'REFEREE_PYTHON="$rd/venv/bin/python"',
+    "export REFEREE_PYTHON",
+    "git fetch -q origin refs/heads/test/organ-chip-sim-sealed",
+    (
         "git show FETCH_HEAD:tests/sealed/organ-chip-sim/_referee/sealed_suite_results.sh"
-        " | sh -s -- FETCH_HEAD",
-    ]
-)
+        " | sh -s -- FETCH_HEAD"
+    ),
+]
+REVIEWED_COMMAND = " && ".join(REVIEWED_STEPS)
 
 
 def _tests_config() -> dict:
@@ -83,3 +94,98 @@ def test_no_code_from_the_checkout_runs_before_the_suite():
         "actions/checkout",
         "astral-sh/setup-uv",
     ]
+
+
+# ── The suite step, run ───────────────────────────────────────────────────────────────────────────
+
+ENV_FILE = "projects/chipsim-transport/chipsim_transport/env/outcome.py"
+ENSEMBLE = "projects/chipsim-transport/chipsim_transport/surrogate/ensemble.py"
+ENGINE_FILE = "projects/chipsim-transport/chipsim_transport/surrogate/model.py"
+
+PASSING = "PLAN 2\nRESULT pass a/x\nRESULT pass a/y\n"
+FAILING = "PLAN 2\nRESULT pass a/x\nRESULT fail a/y\n"
+
+
+class Checkout:
+    """A repository as the job checks it out. The step's own script runs in it, with a stub uv that is
+    only an interpreter and a referee line that prints the output a test gives it."""
+
+    def __init__(self, tmp: Path):
+        self.repo, self.temp, self.bin = tmp / "repo", tmp / "runner-temp", tmp / "bin"
+        # Built from nothing: the caller's tokens, BASH_ENV, GIT_* and (in CI) GITHUB_* values stay out.
+        self.env = {
+            "PATH": f"{self.bin}:{os.defpath}",
+            "HOME": str(self.temp),
+            "RUNNER_TEMP": str(self.temp),
+            "TMPDIR": str(self.temp),
+            "GITHUB_STEP_SUMMARY": str(self.temp / "summary.md"),
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_NOSYSTEM": "1",
+        }
+
+    def create(self) -> None:
+        for d in (self.repo, self.temp, self.bin):
+            d.mkdir(parents=True)
+        uv = self.bin / "uv"
+        uv.write_text(
+            '#!/bin/sh\nwhile [ "$1" != python ]; do shift; done; shift\n'
+            f'exec "{sys.executable}" "$@"\n'
+        )
+        uv.chmod(0o755)
+        self.git("init", "-q", "-b", "main")
+        self.git("remote", "add", "origin", ".")
+        config = {
+            "referee_command_organ-chip-sim": 'cat "$RUNNER_TEMP/canned"',
+            "referee_command_chipsim-transport": "echo PLAN 1; echo RESULT pass other/suite",
+        }
+        (self.repo / "agency.yaml").write_text(yaml.safe_dump({"tests": config}))
+        self.commit()
+
+    def git(self, *args: str) -> None:
+        identity = ("-c", "user.name=t", "-c", "user.email=t@example.invalid")
+        subprocess.run(["git", *identity, *args], cwd=self.repo, env=self.env, check=True)
+
+    def commit(self, *files: str) -> None:
+        for f in files:
+            (self.repo / f).parent.mkdir(parents=True, exist_ok=True)
+            (self.repo / f).write_text("x = 1\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "c")
+
+    def run(self, referee_output: str, **env: str) -> tuple[int, str]:
+        """The step's exit code, and all the text it shows (log and step summary)."""
+        (self.temp / "canned").write_text(referee_output)
+        script = _workflow()["jobs"][SUITE_JOB]["steps"][-1]["run"]
+        done = subprocess.run(
+            ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", script],
+            cwd=self.repo,
+            env=self.env | env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        summary = self.temp / "summary.md"
+        shown = done.stdout + done.stderr + (summary.read_text() if summary.exists() else "")
+        return done.returncode, shown
+
+
+@pytest.fixture(scope="module")
+def template(tmp_path_factory) -> Path:
+    path = tmp_path_factory.mktemp("template") / "checkout"
+    Checkout(path).create()
+    return path
+
+
+@pytest.fixture
+def checkout(tmp_path: Path, template: Path) -> Checkout:
+    return Checkout(shutil.copytree(template, tmp_path / "checkout"))
+
+
+def test_the_log_shows_a_category_and_nothing_after_it(checkout):
+    checkout.commit(ENV_FILE)
+    code, shown = checkout.run(
+        "PLAN 1\nRESULT fail a/x assert SEALED_TEXT == 3\nE   SEALED_TEXT in a traceback\n"
+    )
+    assert code == 1
+    assert "fail a/x" in shown
+    assert "SEALED_TEXT" not in shown
