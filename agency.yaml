@@ -387,6 +387,8 @@ tests:
   # tests/sealed/organ-chip-sim/ on test/organ-chip-sim-sealed. The code it tests lives in the
   # chipsim-transport module, so this is that module's line above with the same env and the same open
   # gaps: only the temp-dir name, the sealed branch and the suite path differ.
+  # No weave or wandb here either: the Test Author sealed the suite for an env without them (hand-off on
+  # CONA-291), which replaces "weave extra present" in the DevOps wiring note of PLAN.md.
   # Its own key, not an extension of referee_command_chipsim-transport: each runner prints its own PLAN,
   # and tools/referee refuses to sign a stream with two (multiple-plans), so a line that ran both suites
   # could sign neither. Reached with `referee run --module organ-chip-sim`: without --module the v2r
