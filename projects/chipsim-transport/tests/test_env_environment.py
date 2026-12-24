@@ -117,6 +117,23 @@ def test_step_before_reset_raises(corpus) -> None:
         env.step()
 
 
+def test_reset_refuses_non_positive_dose(corpus) -> None:
+    # The per-call override bypasses the config's own default validation, so the
+    # reset guard (environment.py) is what refuses a non-positive dose here.
+    env = _env(corpus)
+    with pytest.raises(EnvError):
+        env.reset(smiles=NOVEL_SMILES, dose_uM=0.0)
+
+
+def test_step_refuses_non_positive_dt(corpus) -> None:
+    env = _env(corpus)
+    env.reset(smiles=NOVEL_SMILES)
+    with pytest.raises(EnvError):
+        env.step(dt_s=0.0)
+    with pytest.raises(EnvError):
+        env.step(dt_s=-1.0)
+
+
 def test_step_is_a_stage() -> None:
     assert getattr(TransportEnv.step, "stage_name", None) == "env.step"
 
