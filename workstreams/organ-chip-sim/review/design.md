@@ -104,3 +104,28 @@ plan are otherwise unchanged. Fixes committed one finding per commit on this bra
 
 reviewer-code and reviewer-security raised no blocking findings; reviewer-code confirmed every cited
 path/symbol/constant resolves and `context.json` is valid and consistent.
+
+### Re-gate round 2 (CONA-262, 2026-12-24) — program-framing paragraph + C-1
+
+After the §0.1 RSI program-framing paragraph was added (the reframed blueprint's promised text) and
+the C-1 E5 reconciliation (below) was applied, the landing gate re-ran the full roster
+(reviewer-design, -ml, -code, -test, -security; reviewer-ux skipped — not-user-facing). It
+confirmed the §0.1 paragraph is consistent with the §A6 frozen-anchor fence (anchor as a *reported*
+external check, not an optimization target) and reopens no scope, and it found that two of the first
+round's dispositions above (QG-BOUNDARY, QG-ML-FENCE) had been only partially applied. All findings
+below are doc-consistency corrections; no requirement, task or success criterion changes.
+
+| # | Sev (scorer) | Finding | Fix |
+|---|---|---|---|
+| C-1 | LOW (code) | The §A6 table classifies EnvOpt **E5** as spirit-already-present, but D-6 (§0.2) and approvals row 10 still listed E5 in the *deferred* loop-machinery enumeration (`E1/E3-builder/E4/E2/E5`). | **Fixed (6feaf918).** Dropped E5 from the two deferred enumerations → `E1/E3-builder/E4/E2`; E5 + E3-acceptance-gate noted spirit-already-present. |
+| QG-RATIFIED | passed (90) | D-6 ("a design reading of the *ratified* research") and approvals row 10 ("authority: *ratified-research* CONA-261") called the CONA-261 research ratified, but §A6 and the research doc header call it **unratified**. | **Fixed (99a1ebf3).** Both now say "unratified research (CONA-261)"; the decision route stays *Agent · assumed*. |
+| QG-E5-RESEARCH | passed (83) | The cited research doc classified E5 both ways — its §4 table said spirit-already-present, but its "reading of the table" (line 122) and §6 "what stays out" listed E5 as deferred. | **Fixed (75a0d21f).** Research-doc §6 and the reading reconciled: E5 spirit-already-present (E2 stays deferred), matching the §4 table and A&D §A6. Completes the C-1 reconciliation in the cited authority. |
+| QG-BOUNDARY-A6 | below (48) | The round-1 QG-BOUNDARY fix was only partly applied: PLAN.md lists `§2.4/§5.2/§6/§A6/§A3/§A5` but AND.md §1 and the §2 preamble still dropped §A6. | **Fixed (5144fe70).** §A6 added to both AND.md lists; the boundary statement is now uniform. §A6 is rationale, not implementation, so sealed-TDD is unchanged. |
+| QG-ANCHOR-FENCE | below (66) | The round-1 QG-ML-FENCE tightened the fence in the A&D §A6 only; the cited research doc §5 still framed the frozen anchor as "a feedback signal the loop optimises (E4)" and the showcase as "improved the held-out frozen-anchor metric" — un-fenced selection-on-held-out. | **Fixed (46ddec9a).** The §A6 fence is carried into research-doc §5 item 3 and the showcase bar: anchor read once per round as a report, rounds accepted by an anchor-independent criterion; forward-only, deferred/spike-gated. |
+| QG-FLOOR-KWARG | below (35) | AND.md §6 and the QG-FLOOR disposition wrote the floor as `sandbox.simulate(papp=0)`, but the landed kwarg is `papp_cm_s`; a literal copy raises `TypeError`. | **Fixed (d178d1f9).** Both now write `papp_cm_s=0`, matching the landed signature. |
+
+reviewer-security: no findings (the round-1 internal-URL scrub holds, no secrets/PII re-introduced).
+"approvals row 211" (reviewer-code INFO, score 22) was triaged **not a defect**: it is a standing
+project-wide convention ("one workstream per ticket / new scope opens a new ticket"), used
+consistently across PVR.md, SELECTION.md and the define docs, inherited and not introduced by this
+change.
