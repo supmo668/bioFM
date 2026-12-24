@@ -1,0 +1,160 @@
+"""R2 / U1 — the bagged surrogate ensemble that makes within-ensemble spread real.
+
+A&D D-2 (refined at review, approval row 9): within-ensemble uncertainty is a
+**bagged** K-member ensemble, not a seed-only one. The inherited sklearn
+estimators are deterministic in `random_state` at their defaults
+(`GradientBoosting*` with `subsample=1.0`/`max_features=None`; `Ridge`/
+`LogisticRegression`), so K members that differ only by seed are byte-identical
+and the between-member SD would be identically zero -- a vacuous uncertainty
+(confirmed empirically by both A&D reviewers, K-3b). So each member is fit on an
+**independent bootstrap resample of `split.train`** with the GBT members
+configured `subsample < 1.0` (and optionally a random `max_features`), which
+makes `random_state` load-bearing and the spread genuinely non-zero.
+
+Two integrity rules hold by construction:
+
+* **M6/M7 — every member is fit on the train fold only.** The bootstrap draws
+  from `split.train`; `val` and `held_out` are carried through untouched and no
+  member ever fits on them. There is no `select_on`: selection stays
+  single-model on the validation fold (`TransportSurrogate.select_on`), so the
+  ensemble cannot smuggle a held-out fit.
+* **§A3 — no synthetic block.** Delegated to `TransportSurrogate.fit`, which
+  refuses an unavailable arm; a synthetic block is refused upstream at `reset`
+  and at the eval harness.
+
+The bootstrap is applied at the **records** level, not by duplicating ids in the
+split: `TransportSurrogate._xy` deduplicates ids via a set, so repeating an id in
+`split.train` would not actually resample the regression rows. Repeating a
+compound's *records* does, because `_xy` iterates the records sequence. The
+resampled split's `train` carries the same multiplicities so the fold's scaler
+(M6) is fit on the bootstrap sample too.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import numpy as np
+
+from chipsim_transport.corpus.split import Split
+from chipsim_transport.env.outcome import EnsemblePrediction
+from chipsim_transport.surrogate.model import SurrogateError, TransportSurrogate
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from chipsim_transport.corpus.ingest import CompoundRecord
+    from chipsim_transport.features.base import FeatureBlock
+    from chipsim_transport.surrogate.model import TrainedSurrogate
+
+#: ddof for the between-member SD. 1 because the K members are a sample of the
+#: model-set variation, not its population (mirrors `ArmScore.spread`).
+_SD_DDOF = 1
+
+
+class SurrogateEnsemble:
+    """K bagged `TransportSurrogate`, reporting mean + between-member SD (U1)."""
+
+    def __init__(self, members: Sequence[TrainedSurrogate], *, seed: int) -> None:
+        if len(members) < 2:
+            raise SurrogateError(
+                f"an ensemble needs at least K=2 members to carry a between-member "
+                f"SD, got {len(members)}"
+            )
+        self._members = tuple(members)
+        self.seed = seed
+
+    @property
+    def n_members(self) -> int:
+        return len(self._members)
+
+    @classmethod
+    def fit(
+        cls,
+        block: FeatureBlock,
+        records: Sequence[CompoundRecord],
+        split: Split,
+        *,
+        model: str,
+        seed: int,
+        k: int,
+        subsample: float | None = None,
+        max_features: float | str | None = None,
+    ) -> SurrogateEnsemble:
+        """Fit K members, each on an independent bootstrap resample of `split.train`.
+
+        Raises:
+            SurrogateError: K < 2, or no training compounds present in `block`.
+        """
+        if k < 2:
+            raise SurrogateError(
+                f"ensemble_size must be >= 2 to carry a between-member SD, got k={k}"
+            )
+
+        present = set(block.compound_ids)
+        train_ids = [cid for cid in split.train if cid in present]
+        if not train_ids:
+            raise SurrogateError("no training compounds present in this feature block")
+
+        by_id: dict[str, list[CompoundRecord]] = {}
+        for record in records:
+            by_id.setdefault(record.compound_id, []).append(record)
+
+        members: list[TrainedSurrogate] = []
+        for i in range(k):
+            # Deterministic per-member seed + bootstrap stream, reproducible for
+            # a given `seed` (R5): the same config+seed rebuilds the same K
+            # members. Two independent substreams so the estimator's
+            # random_state and the bootstrap draw do not shadow each other.
+            child = np.random.SeedSequence([int(seed), i])
+            member_seed = int(child.generate_state(1, dtype=np.uint32)[0] % np.uint32(2**31 - 1))
+            boot_rng = np.random.default_rng(np.random.SeedSequence([int(seed), i, 7]))
+
+            draw = boot_rng.integers(0, len(train_ids), size=len(train_ids))
+            sampled_ids = [train_ids[j] for j in draw]
+            resampled_records = [rec for cid in sampled_ids for rec in by_id.get(cid, ())]
+            boot_split = Split(
+                train=tuple(sampled_ids),
+                val=split.val,
+                held_out=split.held_out,
+            )
+            member = TransportSurrogate(
+                model=model,
+                seed=member_seed,
+                subsample=subsample,
+                max_features=max_features,
+            ).fit(block, resampled_records, boot_split)
+            members.append(member)
+
+        return cls(members, seed=seed)
+
+    def predict(
+        self,
+        block: FeatureBlock,
+        compound_ids: Sequence[str],
+    ) -> list[EnsemblePrediction]:
+        """Per-compound mean + between-member SD over the K members (U1)."""
+        ids = list(compound_ids)
+        # [k x n] for each head, in the order `compound_ids` was given.
+        log_papp = np.empty((self.n_members, len(ids)), dtype=float)
+        efflux = np.empty((self.n_members, len(ids)), dtype=float)
+        for m, member in enumerate(self._members):
+            preds = member.predict(block, ids)
+            log_papp[m] = [p.log_papp for p in preds]
+            efflux[m] = [p.efflux_propensity for p in preds]
+
+        log_mean = log_papp.mean(axis=0)
+        log_sd = log_papp.std(axis=0, ddof=_SD_DDOF)
+        eff_mean = efflux.mean(axis=0)
+        eff_sd = efflux.std(axis=0, ddof=_SD_DDOF)
+
+        return [
+            EnsemblePrediction(
+                log_papp_mean=float(log_mean[j]),
+                log_papp_sd=float(log_sd[j]),
+                efflux_propensity_mean=float(eff_mean[j]),
+                efflux_propensity_sd=float(eff_sd[j]),
+                n_members=self.n_members,
+            )
+            for j in range(len(ids))
+        ]
