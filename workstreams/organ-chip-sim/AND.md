@@ -111,8 +111,9 @@ scaffold counts) are inherited from the predecessor A&D (M-1…M-6) and are enco
   first environment. **Rationale:** EnvOpt is an RL agent-post-training system; its "environment" (an
   executable task+verifier) is a different object from this project's scientific world model, so only
   its discipline elements transfer, and those are already the design's integrity spine (§6, §8,
-  §A3–§A5). The generator/self-improvement loop (EnvOpt E1/E3-builder/E4/E2/E5) maps onto the PVR's
-  explicitly-deferred spike-gated follow-on; GRPO policy training (E6) never applies. Reopens no scope
+  §A3–§A5). The generator/self-improvement loop (EnvOpt E1/E3-builder/E4/E2) maps onto the PVR's
+  explicitly-deferred spike-gated follow-on; EnvOpt E5 (learnable-task ratio) and E3-acceptance-gate
+  are spirit-already-present (§A6), not deferred; GRPO policy training (E6) never applies. Reopens no scope
   (approvals row 211).
 
 ### 0.3 Requirement coverage (the plan-validity check)
