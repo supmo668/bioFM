@@ -383,6 +383,20 @@ tests:
   # Test Author (tools/git-push keeps a test/*-sealed push inside the sealed dir). A diff to this key is
   # a change to the referee (AIR-4491).
   referee_command_chipsim-transport: 'export GIT_NO_REPLACE_OBJECTS=1 && unset REFEREE_PYTHON && for v in $(env | sed -n -E "s/^((UV_|PYTHON|PYTEST_)[A-Za-z0-9_]*)=.*/\1/p"); do unset "$v"; done && export PYTHONSAFEPATH=1 && rd="$(mktemp -d "${TMPDIR:?}/referee-chipsim-transport.XXXXXXXX")" && trap ''rm -rf "$rd"'' EXIT && export UV_CACHE_DIR="$rd/cache" UV_PYTHON_INSTALL_DIR="$rd/python" && uv venv -q --no-config --no-project --managed-python --python 3.12 "$rd/venv" >/dev/null 2>&1 && uv pip install -q --no-config --python "$rd/venv/bin/python" pytest==9.0.3 "setuptools<81" "numpy<2" "rdkit<2024.3.1" pandas scikit-learn PyTDC==0.4.17 >/dev/null 2>&1 && REFEREE_PYTHON="$rd/venv/bin/python" && export REFEREE_PYTHON && git fetch -q origin refs/heads/test/chipsim-transport-poc-sealed && git show FETCH_HEAD:tests/sealed/chipsim-transport-poc/_referee/sealed_suite_results.sh | sh -s -- FETCH_HEAD'
+  # organ-chip-sim (CONA-292): the sealed suite of workstream organ-chip-sim (CONA-291), at
+  # tests/sealed/organ-chip-sim/ on test/organ-chip-sim-sealed. The code it tests lives in the
+  # chipsim-transport module, so this is that module's line above with the same env and the same open
+  # gaps: only the temp-dir name, the sealed branch and the suite path differ.
+  # No weave or wandb here either: the Test Author sealed the suite for an env without them (hand-off on
+  # CONA-291), which replaces "weave extra present" in the DevOps wiring note of PLAN.md.
+  # Its own key, not an extension of referee_command_chipsim-transport: each runner prints its own PLAN,
+  # and tools/referee refuses to sign a stream with two (multiple-plans), so a line that ran both suites
+  # could sign neither. Reached with `referee run --module organ-chip-sim`: without --module the v2r
+  # register's module or the agent identity picks the key, and in the build's worktree that is another
+  # one. It does not replace `referee run --module chipsim-transport`, which still covers the reused engine.
+  # Pinned by projects/chipsim-transport/tests/test_organ_chip_sim_referee.py and run in CI by
+  # .github/workflows/organ-chip-sim-sealed.yml. A diff to this key is a change to the referee (AIR-4491).
+  referee_command_organ-chip-sim: 'export GIT_NO_REPLACE_OBJECTS=1 && unset REFEREE_PYTHON && for v in $(env | sed -n -E "s/^((UV_|PYTHON|PYTEST_)[A-Za-z0-9_]*)=.*/\1/p"); do unset "$v"; done && export PYTHONSAFEPATH=1 && rd="$(mktemp -d "${TMPDIR:?}/referee-organ-chip-sim.XXXXXXXX")" && trap ''rm -rf "$rd"'' EXIT && export UV_CACHE_DIR="$rd/cache" UV_PYTHON_INSTALL_DIR="$rd/python" && uv venv -q --no-config --no-project --managed-python --python 3.12 "$rd/venv" >/dev/null 2>&1 && uv pip install -q --no-config --python "$rd/venv/bin/python" pytest==9.0.3 "setuptools<81" "numpy<2" "rdkit<2024.3.1" pandas scikit-learn PyTDC==0.4.17 >/dev/null 2>&1 && REFEREE_PYTHON="$rd/venv/bin/python" && export REFEREE_PYTHON && git fetch -q origin refs/heads/test/organ-chip-sim-sealed && git show FETCH_HEAD:tests/sealed/organ-chip-sim/_referee/sealed_suite_results.sh | sh -s -- FETCH_HEAD'
 
 # ── Review fan-out ──────────────────────────────────────────────────────────
 review:
