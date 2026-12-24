@@ -10,8 +10,9 @@ Usage:
 Rules, over every `.github/workflows/*.yml` and `*.yaml`, run from the repository root:
 - Every `paths` and `paths-ignore` entry of every event matches at least one tracked file. A `!`
   entry is matched without its `!`.
-- `*` stops at a `/`; `**` does not; `?` makes the character before it optional; `[...]` is a
-  character class. This is GitHub's filter syntax, not the shell's.
+- `*` stops at a `/`; `**` does not; `?` makes the character before it optional; `+` repeats it;
+  `[...]` is a character class; a backslash makes the next character literal. This is GitHub's
+  filter syntax, not the shell's.
 - A repository with no workflow, or workflows with no path filter at all, fails: the check would
   have looked at nothing.
 - Exit 0 when every filter matches, 1 with one line per filter that does not.
@@ -111,7 +112,7 @@ def main() -> int:
     for line in dead:
         print(line)
     if dead:
-        print(f"{len(dead)} of {count} path filters can never trigger their workflow")
+        print(f"{len(dead)} of {count} path filters match no tracked file")
         return 1
     print(
         f"{count} path filters in {len(files)} workflows, each matches a tracked file"
