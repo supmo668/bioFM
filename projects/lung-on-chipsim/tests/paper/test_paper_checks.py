@@ -462,7 +462,9 @@ def test_ruled_relocation_of_the_identical_folder_passes(tmp_path, monkeypatch) 
     assert len(checks.check_protected(repo, "base")) == 4
 
 
-@pytest.mark.parametrize("change", ["edit", "add", "drop", "copy", "uncommitted", "untracked"])
+@pytest.mark.parametrize(
+    "change", ["edit", "add", "drop", "copy", "uncommitted", "untracked", "untracked-old"]
+)
 def test_ruled_relocation_with_any_other_change_is_a_finding(tmp_path, monkeypatch, change) -> None:
     repo = _relocation_repo(tmp_path, monkeypatch)
     _move(repo)
@@ -480,7 +482,47 @@ def test_ruled_relocation_with_any_other_change_is_a_finding(tmp_path, monkeypat
         _write(repo / NEW_QGR / "r.md", "edited\n")
     elif change == "untracked":
         _write(repo / NEW_QGR / "new.md", "new\n")
-    assert checks.check_protected(repo, "base")
+    elif change == "untracked-old":
+        _write(repo / OLD_QGR / "r.md", "receipt\n")
+    # No part of the move is exempt: both folders are reported, not only the changed file.
+    paths = {f.path for f in checks.check_protected(repo, "base")}
+    assert {OLD_QGR + "evidence/e.txt", NEW_QGR + "r.md"} <= paths
+
+
+def test_ruled_relocation_needs_the_pinned_folder_on_the_base(tmp_path, monkeypatch) -> None:
+    """The base moved on from the pin, so arriving at the pinned tree would undo its change."""
+    repo = _relocation_repo(tmp_path, monkeypatch)
+    _write(repo / OLD_QGR / "r.md", "newer\n")
+    _git(repo, "commit", "-qam", "newer receipt")
+    _git(repo, "branch", "-f", "base")
+    _write(repo / OLD_QGR / "r.md", "receipt\n")
+    _git(repo, "commit", "-qam", "back to the pin")
+    _move(repo)
+    _git(repo, "commit", "-qm", "move")
+    assert len(checks.check_protected(repo, "base")) == 4
+
+
+@pytest.mark.parametrize("old_on_base", [True, False])
+def test_ruled_relocation_needs_no_new_folder_on_the_base(
+    tmp_path, monkeypatch, old_on_base
+) -> None:
+    """A base that already holds the new folder is past the move, whatever it still has at the old."""
+    repo = _relocation_repo(tmp_path, monkeypatch)
+    _move(repo)
+    _write(repo / NEW_QGR / "r.md", "newer\n")
+    if old_on_base:
+        _write(repo / OLD_QGR / "r.md", "receipt\n")
+        _write(repo / OLD_QGR / "evidence/e.txt", "evidence\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "new folder on the base")
+    _git(repo, "branch", "-f", "base")
+    if old_on_base:
+        _git(repo, "rm", "-rq", OLD_QGR.rstrip("/"))
+    _write(repo / NEW_QGR / "r.md", "receipt\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "back to the pin")
+    paths = {f.path for f in checks.check_protected(repo, "base")}
+    assert NEW_QGR + "r.md" in paths
 
 
 def test_ruled_relocation_works_once(tmp_path, monkeypatch) -> None:
