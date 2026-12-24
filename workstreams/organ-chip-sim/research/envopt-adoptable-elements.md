@@ -230,12 +230,11 @@ follow-on tickets. Mapping EnvOpt's elements onto that line:
 
 ## Sources
 
-- **EnvOpt Notion entry** — *EnvOpt: Closed-Loop Environment Optimization for Agent Post-Training*,
-  arXiv 2611.41901, cs.AI, authors Huang et al., v1 2026-11-30 / v2 2026-12-03 (page properties,
-  read 2026-12-23). https://app.notion.com/p/43f749bd250d81898b80c3b293aecb4a
-- **Crash course — EnvOpt: closed-loop environment optimization** (child page; loop, three
-  components, LTR, results table, "Read it critically" limits, failure map, leaky-verifier
-  practice). https://app.notion.com/p/43f749bd250d81e4bf9ccb71956eb74b
+- **EnvOpt** — *EnvOpt: Closed-Loop Environment Optimization for Agent Post-Training*,
+  arXiv 2611.41901, cs.AI, authors Huang et al., v1 2026-11-30 / v2 2026-12-03 (read 2026-12-23).
+  Internal workspace notes on this paper (the entry page and a crash-course child page covering the
+  loop, the three components, LTR, the results table, the "Read it critically" limits, the failure
+  map and the leaky-verifier practice) back the summary above; the paper itself is the public source.
 - **arXiv primary source** — abstract (https://arxiv.org/abs/2611.41901) and HTML
   (https://arxiv.org/html/2611.41901), method + setup + results read this session (PDF extraction
   unavailable on host; HTML read 0–100,000 of 101,597 chars).
