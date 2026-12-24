@@ -29,6 +29,22 @@ def _digits(text: str) -> str:
     return re.sub(r"\D", "", text)
 
 
+def _subject_forms(claim: Claim) -> set[str]:
+    """The subject wordings R5 allows for this count.
+
+    PVR R5 asks for the subject noun beside the value; A&D §5 writes it "value subject". Neither
+    fixes the grammatical number, so a count of exactly one may also take the subject with one
+    plural word made singular. Every other count takes the subject verbatim (CONA-275).
+    """
+    forms = {claim.subject}
+    if claim.value == 1:
+        for m in re.finditer(r"\b[A-Za-z]+s\b", claim.subject):
+            word = m.group()
+            one = word[:-3] + "y" if word.endswith("ies") else word[:-1]
+            forms.add(claim.subject[: m.start()] + one + claim.subject[m.end() :])
+    return forms
+
+
 # --- macro names ------------------------------------------------------------------------------
 
 
@@ -50,9 +66,8 @@ def test_r5_macro_names_are_distinct_and_value_forms_do_not_collide():
 
 def test_r5_every_count_renders_value_then_subject(manifest):
     for c in manifest.claims:
-        text = format_count(c)
-        assert text.endswith(" " + c.subject), c.key
-        number = text[: -len(c.subject) - 1]
+        number, _, subject = format_count(c).partition(" ")
+        assert subject in _subject_forms(c), c.key
         assert _digits(number) == str(c.value), c.key
 
 
@@ -146,7 +161,7 @@ def test_r5_value_form_carries_no_subject(manifest):
     for c in manifest.claims:
         m = bare_macro(macro_name(c.key)) + "Value"
         line = next(ln for ln in tex.splitlines() if m in ln)
-        assert c.subject not in line, c.key
+        assert not [s for s in _subject_forms(c) if s in line], c.key
         assert c.value in integers_in(line), c.key
 
 
