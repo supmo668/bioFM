@@ -160,6 +160,26 @@ def test_lock_passes_with_a_change_outside_the_locked_paths(repo):
     assert code == 0, lines
 
 
+@pytest.mark.parametrize("change", ["ruled", "other", "more", "uncommitted", "base"])
+def test_lock_passes_only_the_exact_ruled_change(repo, monkeypatch, change):
+    """A ruled change passes on its two pinned blobs; any other content of that file still fails."""
+    rel = "scripts/paper/fill_v060_numbers.py"
+    path = repo / PROJ / rel
+    before = _git(repo, "rev-parse", f"v0.6.3:{PROJ}/{rel}").strip()
+    path.write_text("ruled\n")
+    after = _git(repo, "hash-object", str(path)).strip()
+    pin = ("0" * 40 if change == "base" else before, after, "test")
+    monkeypatch.setattr(check, "RULED_LOCK_CHANGES", {rel: pin})
+    if change in ("other", "more"):
+        path.write_text("other\n" if change == "other" else "ruled\nmore\n")
+    _git(repo, "commit", "-qam", "edit")
+    if change == "uncommitted":
+        path.write_text("ruled\nmore\n")
+    code, lines = run(repo, "lock")
+    assert code == (0 if change == "ruled" else 1), lines
+    assert any(rel in ln for ln in lines) == (change != "ruled"), lines
+
+
 def test_lock_fails_when_a_reproduction_test_loses_an_assert(repo):
     (repo / PROJ / "tests/test_fill_v060_numbers.py").write_text("def test_a():\n    assert 1\n")
     _git(repo, "commit", "-qam", "edit")
