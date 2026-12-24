@@ -16,7 +16,7 @@
   "phases": {
     "pvr": {
       "status": "approved",
-      "artifact": "workstreams/lung-on-chipsim-preprint/PVR.md",
+      "artifact": "airdlc/context/lung-on-chipsim-preprint/PVR.md",
       "linear": "",
       "paperclip": "",
       "gh": "",

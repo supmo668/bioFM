@@ -63,7 +63,7 @@ ran the paper check (`paper check: PASS`) and the test suite (1018 passed, 6 ski
 
 <!-- infographic: workstreams/lung-on-chipsim-preprint/review/figures/pgp-verdicts.ig -->
 ![P-gp verdicts over the 26 roster compounds, literature alone and with FDA reviews](pgp-verdicts.svg)
-Source: [the paper's claims file](../../../projects/lung-on-chipsim/paper/data/claims.json), derived from the tracked adjudication file
+Source: [the paper's claims file](../../../../projects/lung-on-chipsim/paper/data/claims.json), derived from the tracked adjudication file
 
 | P-gp verdict | Literature only | Literature and FDA reviews |
 |---|---|---|
@@ -74,7 +74,7 @@ Source: [the paper's claims file](../../../projects/lung-on-chipsim/paper/data/c
 
 <!-- infographic: workstreams/lung-on-chipsim-preprint/review/figures/evidence-bars.ig -->
 ![Roster rows by the evidence bar their own citation reaches](evidence-bars.svg)
-Source: the 6 and the 2 are in [the paper's claims file](../../../projects/lung-on-chipsim/paper/data/claims.json). The 18 is in [the re-audit ledger](../../lung-on-chipsim/findings-staging/2026-11-02-roster-26-reaudit.md), whose per-row verdicts are unratified; it equals 26 minus 6 minus 2
+Source: the 6 and the 2 are in [the paper's claims file](../../../../projects/lung-on-chipsim/paper/data/claims.json). The 18 is in [the re-audit ledger](../../lung-on-chipsim/findings-staging/2026-11-02-roster-26-reaudit.md), whose per-row verdicts are unratified; it equals 26 minus 6 minus 2
 
 | Evidence bar the row's own citation reaches | Roster rows |
 |---|---|
