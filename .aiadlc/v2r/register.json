@@ -1,8 +1,8 @@
 {
   "workstream": "lung-on-chipsim-preprint",
   "module": "lung-on-chipsim",
-  "design": "workstreams/lung-on-chipsim-preprint/A-and-D.md",
-  "plan": "workstreams/lung-on-chipsim-preprint/PLAN.md",
+  "design": "airdlc/context/lung-on-chipsim-preprint/A-and-D.md",
+  "plan": "airdlc/context/lung-on-chipsim-preprint/PLAN.md",
   "run": {
     "drain": 0,
     "seed": null,

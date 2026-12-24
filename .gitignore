@@ -100,3 +100,12 @@ config/monitor-pids.json
 # addressed and reproducible, so it is rebuilt rather than tracked.
 projects/chipsim-transport/.checkpoints/
 projects/chipsim-transport/data/
+airdlc/.local/
+# airdlc/users/ is committed: dispatches, handoffs, inbox. The plugin's tools also write run state
+# there, because it is the sandbox root; .claude/usr/ above kept these files local (CONA-294).
+airdlc/users/*/reports/
+airdlc/users/*/*/logs/
+airdlc/users/*/*/cycle-*.json
+airdlc/users/*/*/onboarding.yaml
+airdlc/users/*/*/wake.log
+airdlc/users/*/*/wake.pid

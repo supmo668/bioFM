@@ -12,7 +12,7 @@
 >
 > The final gate **failed on the same mechanism**. Under approval-log row 61 (principal, verbatim *"Stop; the mechanism is the result"*) and CTO #541, Stage 1 **closes at the scope reached**: no QGR receipt is signed, nothing was pushed, the branch does not land. Principal's disposition the same day: **archive, and preserve the record on main.**
 >
-> **The result is the mechanism, stated plainly:** *a fix is verified against the thing that was changed, not against the property the claim names.* Nine dated instances, six of them introduced by the repair of a previous instance. **Record:** `workstreams/lung-on-chipsim/qgr/stage1-closure.md` + the deferred-findings register, preserved on `main` (78 of 83 files; five withheld because they carry structure identifiers). **Owed:** a clean re-measurement of the suite before any future timing-ceiling call.
+> **The result is the mechanism, stated plainly:** *a fix is verified against the thing that was changed, not against the property the claim names.* Nine dated instances, six of them introduced by the repair of a previous instance. **Record:** `airdlc/context/lung-on-chipsim/qgr/stage1-closure.md` + the deferred-findings register, preserved on `main` (78 of 83 files; five withheld because they carry structure identifiers). **Owed:** a clean re-measurement of the suite before any future timing-ceiling call.
 
 ## Where the project stands
 
@@ -42,7 +42,7 @@ remote; it is cited from the CTO's records, never as verified.
 | M1 input contracts built (S13, S14, T21, T24, T28) | 2 scaffolds, 3 validators, 6 CLI commands | **measured 2026-10-14** |
 | θ fields backed by a source | **6 of 6** — 3 cited verbatim from the primary device paper, 3 assumed with stated widths | **measured 2026-10-14** |
 | Sandbox, wired as an aviary environment | `LungMembraneEnv` runs; its first behaviour is a structured refusal naming every blocking artifact | **measured 2026-10-14** |
-| Milestones with no plan done-conditions | 2 — M0b and M0c, deferred by the build plan to "its own plan"; a [plan draft](../../../workstreams/lung-on-chipsim/plan/m0b-m0c-plan-draft-2026-10-04.md) awaits signature | measured 2026-10-04 |
+| Milestones with no plan done-conditions | 2 — M0b and M0c, deferred by the build plan to "its own plan"; a [plan draft](../../../airdlc/context/lung-on-chipsim/plan/m0b-m0c-plan-draft-2026-10-04.md) awaits signature | measured 2026-10-04 |
 
 ## Timeline (planning targets set 2026-10-03)
 

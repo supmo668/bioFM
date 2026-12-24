@@ -8,7 +8,7 @@ the reviewers' and the board's job.
 Usage:
     python scripts/design_docs_check.py <workstream>
 
-Rules, over `workstreams/<workstream>/`:
+Rules, over `airdlc/context/<workstream>/`:
 - PVR.md defines at least one requirement (`### R1: ...`), each id once.
 - PLAN.md and AND.md come together. With neither (the define stage) only the PVR and the links
   are checked, and the output says so.
@@ -156,7 +156,7 @@ def main(argv: list[str]) -> int:
     if len(argv) != 2 or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", argv[1]):
         print("usage: design_docs_check.py <workstream>", file=sys.stderr)
         return 2
-    problems, summary = check(Path("workstreams") / argv[1])
+    problems, summary = check(Path("airdlc/context") / argv[1])
     for problem in problems:
         print(problem)
     if problems:

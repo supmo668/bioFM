@@ -19,7 +19,7 @@
   "phases": {
     "pvr": {
       "status": "approved",
-      "artifact": "workstreams/organ-chip-sim/PVR.md",
+      "artifact": "airdlc/context/organ-chip-sim/PVR.md",
       "linear": "",
       "paperclip": "",
       "gh": "",
@@ -31,7 +31,7 @@
     },
     "and": {
       "status": "drafted",
-      "artifact": "workstreams/organ-chip-sim/AND.md",
+      "artifact": "airdlc/context/organ-chip-sim/AND.md",
       "linear": "",
       "paperclip": "CONA-240",
       "gh": "",

@@ -5,7 +5,7 @@ two spellings. A **requirement** is a standing claim enforced for the life of th
 is never closed. A **build unit** is derived from one, carries `satisfies: R<n>`, and is
 closed exactly once.
 
-The temptation to merge them is strong and specific: `workstreams/chipsim-lbm-audit/PVR.md`
+The temptation to merge them is strong and specific: `airdlc/context/chipsim-lbm-audit/PVR.md`
 already numbers requirements `R1`–`R10`, and several read like single iterations of work —
 R1's preflight gate, R9's budget guard. That invites treating the PVR as a runnable register.
 

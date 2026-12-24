@@ -16,7 +16,7 @@
   "phases": {
     "pvr": {
       "status": "approved",
-      "artifact": "workstreams/perturb-seq-peer-review/PVR.md",
+      "artifact": "airdlc/context/perturb-seq-peer-review/PVR.md",
       "linear": "",
       "paperclip": "",
       "gh": "",

@@ -12,8 +12,8 @@
       "kind": "Index",
       "section": "build",
       "granularity": "L1 — Review",
-      "synced": "2026-10-09",
-      "synced_basis": "Mirrored in the 2026-10-09 CTO sync (commit 82239ad names the aviary index). Floor last commit 2026-10-09, same day."
+      "synced": "2026-12-24",
+      "synced_basis": "Notion row read 2026-12-24 (CONA-284), not edited and not re-mirrored: it has none of the old workstreams/ paths, and the only change in this repository copy since the last sync is 2 such paths. Known differences, left as they were and tracked in CONA-288: the two walkthrough rows here are one page-mention row in Notion, and Notion also has a CTO note of 2026-10-01, a Project tracking database and different routing text."
     }
   }
 }

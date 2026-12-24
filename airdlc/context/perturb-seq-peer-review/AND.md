@@ -2,7 +2,7 @@
 
 Source task: CONA-158 (design), parent CONA-146. Requirements: `PVR.md` (R1 to R8), approved 2026-12-15 (approvals row 7).
 Research: `research/research-brief.md` (not repeated here). Status: approved blueprint (approvals row 12, at `7c8ac433`);
-the contract readings CR1 to CR21 were added after it.
+the contract readings CR1 to CR23 were added after it.
 
 The work is a paper, not a service. The "system" is a set of files under version control, a small checker that makes
 every deliverable testable, the existing build and deposit pipeline of `projects/perturb-seq-eval`, and the cards the
@@ -310,6 +310,8 @@ exactly one paper, and a `manuscript` block that gives both a DOI and a title mu
   outside math, and when the file
   is over the form's 5,000 characters (`maxLength` of the `abstract` field in openreview-py's journal form; the
   capture is in `PR/evidence/tmlr/`).
+- CR23. T2.4, the move to the `airdlc/` tree (CTO ruling on CONA-294, 2026-12-24). The lock check accepts one change to
+  `scripts/paper/fill_v060_numbers.py`: the default folder of its two archive manifests, pinned by blob hash.
 
 ## Failure handling
 
