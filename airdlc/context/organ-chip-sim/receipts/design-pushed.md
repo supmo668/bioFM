@@ -4,16 +4,16 @@ type: stage
 stage: design
 obligation: pushed
 evidence_kind: commit
-evidence: d6c1760d
+evidence: 4372e066bf5228a041d01387adc8255145804d7e
 workstream: organ-chip-sim
-actor: matthew-mo (cto)
-date: 2026-12-22T11:13
-seq: 9
-prev: 0bbfe7311acaad1879d811eb2bda27cbab9aea9897c10d2220812101337c8b35
-hash: 66f23ce632bdacbb16ca6726a7535d757cb7c49a88003494abfe0117b8ac15e3
+actor: matthew-mo (worktree-agent)
+date: 2026-12-24T05:31
+seq: 17
+prev: a0b604d48dbb5094626990145fae8b46747d2fe85a0ac23a959560f64965a190
+hash: f3a20b4aa17a4800ee4adac6acabb8a28be41cd30e108c1d621667a01934b792
 ---
 
 # Stage receipt: design — pushed
 
-The design stage owed `pushed`. The evidence is a commit: `d6c1760d`.
+The design stage owed `pushed`. The evidence is a commit: `4372e066bf5228a041d01387adc8255145804d7e`.
 `tools/receipt-verify --stage` re-checks it; this file is not edited by hand.
