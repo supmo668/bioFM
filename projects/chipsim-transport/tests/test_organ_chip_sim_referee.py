@@ -15,6 +15,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
 WORKFLOW = ".github/workflows/organ-chip-sim-sealed.yml"
+SUITE_JOB = "organ-chip-sim-sealed-suite"
+SUITE_STEP = "tests.referee_command_organ-chip-sim"
 
 REVIEWED_COMMAND = " && ".join(
     [
@@ -71,3 +73,13 @@ def test_ci_runs_the_suite_when_the_module_or_the_wiring_changes(event):
         "agency.yaml",
         WORKFLOW,
     } <= set(on[event]["paths"])
+
+
+def test_no_code_from_the_checkout_runs_before_the_suite():
+    """A step that ran the PR's code first could replace uv or git's config and forge the result."""
+    *before, suite = _workflow()["jobs"][SUITE_JOB]["steps"]
+    assert suite["name"] == SUITE_STEP
+    assert [s.get("uses", "").split("@")[0] for s in before] == [
+        "actions/checkout",
+        "astral-sh/setup-uv",
+    ]

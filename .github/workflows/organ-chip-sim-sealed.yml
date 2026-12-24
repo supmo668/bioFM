@@ -46,6 +46,27 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Its own job, so on its own runner: it runs code from the PR (the test package, pytest config), which
+  # could replace uv or git's config and forge the suite's result in a later step of the same job.
+  # No other workflow runs this module's tests, so the pin on the referee line runs here.
+  organ-chip-sim-referee-pin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: The referee line and this workflow are the reviewed ones
+        run: >-
+          uv run -q --no-project --no-config --python 3.12 --with pytest==9.0.3 --with pyyaml==6.0.3
+          python -m pytest -q -p no:cacheprovider --noconftest
+          projects/chipsim-transport/tests/test_organ_chip_sim_referee.py
+
+  # No step before the referee line may run code from the checkout.
   organ-chip-sim-sealed-suite:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -59,13 +80,6 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - uses: astral-sh/setup-uv@v6
-
-      # No other workflow runs this module's tests, so the pin on the referee line runs here.
-      - name: The referee line and the path filter are the reviewed ones
-        run: >-
-          uv run -q --no-project --no-config --python 3.12 --with pytest==9.0.3 --with pyyaml==6.0.3
-          python -m pytest -q -p no:cacheprovider --noconftest
-          projects/chipsim-transport/tests/test_organ_chip_sim_referee.py
 
       - name: tests.referee_command_organ-chip-sim
         shell: bash
