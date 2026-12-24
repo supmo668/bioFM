@@ -54,6 +54,14 @@ def test_equal_inputs_give_equal_digest() -> None:
         {"dt_s": 2.0},
         {"duration_s": 1200.0},
         {"surrogate_model": "linear"},
+        {"max_features": 0.5},
+        {"weave_project": "some-other-weave-project"},
+        {
+            "limitation": (
+                "A different but non-empty limitation that still names the "
+                "intestinal source and the lung target gap."
+            )
+        },
     ],
 )
 def test_any_field_change_changes_the_digest(overrides) -> None:
@@ -98,4 +106,37 @@ def test_bare_numeric_without_provenance_raises(tmp_path) -> None:
     assert "dose_uM: 10.0\n" in doctored  # the replacement actually happened
     (configs / "env.yaml").write_text(doctored, encoding="utf-8")
     with pytest.raises(ProvenanceError):
+        EnvConfig.build(module_root=tmp_path, fetch=_fake_fetch)
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"subsample": 1.5},  # > 1 is out of (0, 1]
+        {"subsample": 0.0},  # 0 is out of (0, 1]
+        {"dose_uM": -1.0},  # non-positive dose
+        {"duration_s": 0.0},  # non-positive duration
+        {"dt_s": -2.0},  # non-positive dt
+        {"surrogate_model": "xgboost"},  # not gbt|linear
+        {"limitation": "   "},  # empty-after-strip limitation
+    ],
+)
+def test_invalid_config_values_raise(overrides) -> None:
+    # __post_init__ / build guards every reachable per-run override; config
+    # validation is not only the file's own defaults (which are valid).
+    with pytest.raises(EnvError):
+        _build(**overrides)
+
+
+def test_missing_env_yaml_field_raises(tmp_path) -> None:
+    import yaml
+
+    configs = tmp_path / "configs"
+    configs.mkdir()
+    shutil.copy(MODULE_ROOT / "configs" / "barrier.yaml", configs / "barrier.yaml")
+    shutil.copy(MODULE_ROOT / "configs" / "panel.yaml", configs / "panel.yaml")
+    raw = yaml.safe_load((MODULE_ROOT / "configs" / "env.yaml").read_text(encoding="utf-8"))
+    del raw["dt_s"]  # drop a required numeric field entirely
+    (configs / "env.yaml").write_text(yaml.safe_dump(raw), encoding="utf-8")
+    with pytest.raises(EnvError):
         EnvConfig.build(module_root=tmp_path, fetch=_fake_fetch)
