@@ -12,7 +12,7 @@
   "phases": {
     "pvr": {
       "status": "approved",
-      "artifact": "workstreams/chipsim-lbm-audit/PVR.md",
+      "artifact": "airdlc/context/chipsim-lbm-audit/PVR.md",
       "linear": "",
       "gh": "",
       "commit": "",

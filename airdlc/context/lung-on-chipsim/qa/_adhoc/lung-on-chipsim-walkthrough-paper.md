@@ -29,13 +29,13 @@ section leaves, each intended as a row under the matching bioFM `§section`.
 
 | Page | Holds |
 |---|---|
-| [index](../../../../docs/hacp/lung-on-chipsim/index.md) | verdict, where the work stops, status at a glance, eleven decisions taken, six decisions needed |
-| [§vision](../../../../docs/hacp/lung-on-chipsim/vision.md) | the one claim under test, the minimum viable chip, the three controls |
-| [§design](../../../../docs/hacp/lung-on-chipsim/design.md) | three rings, the five-call environment contract, the 53-revision decision record, eight divergences |
-| [§build](../../../../docs/hacp/lung-on-chipsim/build.md) | artifacts measured on the branch, the human-owned ledger, what is in flight |
-| [§eval](../../../../docs/hacp/lung-on-chipsim/eval.md) | the measured suite, nine receipts, the pre-registered commitments, the two power simulations |
-| [§risk](../../../../docs/hacp/lung-on-chipsim/risk.md) | eleven known gaps |
-| [§decision](../../../../docs/hacp/lung-on-chipsim/decision.md) | twelve items the principal owns |
+| [index](../../../../../docs/hacp/lung-on-chipsim/index.md) | verdict, where the work stops, status at a glance, eleven decisions taken, six decisions needed |
+| [§vision](../../../../../docs/hacp/lung-on-chipsim/vision.md) | the one claim under test, the minimum viable chip, the three controls |
+| [§design](../../../../../docs/hacp/lung-on-chipsim/design.md) | three rings, the five-call environment contract, the 53-revision decision record, eight divergences |
+| [§build](../../../../../docs/hacp/lung-on-chipsim/build.md) | artifacts measured on the branch, the human-owned ledger, what is in flight |
+| [§eval](../../../../../docs/hacp/lung-on-chipsim/eval.md) | the measured suite, nine receipts, the pre-registered commitments, the two power simulations |
+| [§risk](../../../../../docs/hacp/lung-on-chipsim/risk.md) | eleven known gaps |
+| [§decision](../../../../../docs/hacp/lung-on-chipsim/decision.md) | twelve items the principal owns |
 
 ## Objectives against the request
 

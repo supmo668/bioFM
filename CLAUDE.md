@@ -137,8 +137,8 @@ each one.
   identifier is NOT record content"*: a structure beside a substance name is permitted **when the
   pair cites a public source** (PubChem CID + retrieval date). This replaces a broader agent-written
   line ("never pair an identifier with a substance", 2026-10-14) that no ruling supported.
-- **Never edit hash-covered evidence** under `workstreams/lung-on-chipsim/qgr/` or
-  `workstreams/lung-on-chipsim/paper/`.
+- **Never edit hash-covered evidence** under `airdlc/context/lung-on-chipsim/qgr/` or
+  `airdlc/context/lung-on-chipsim/paper/`.
 - **`configs/theta_priors.yaml` and `configs/assumptions.yaml` must not exist** in
   `projects/lung-on-chipsim/` — the S6 absence guard asserts it.
 - **Unratified findings reach the trunk only labelled as unratified** (principal, 2026-11-04, lung

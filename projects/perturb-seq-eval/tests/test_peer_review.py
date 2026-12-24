@@ -1,6 +1,6 @@
 """Unit tests of the peer-review checker (C9) and the citation collector (C8).
 
-Spec: workstreams/perturb-seq-peer-review/AND.md (Per-requirement spec) and PLAN.md phase 1.
+Spec: airdlc/context/perturb-seq-peer-review/AND.md (Per-requirement spec) and PLAN.md phase 1.
 Each test builds a small fixture repository in tmp_path (a git repo with the project layout and a
 `v0.6.3` tag), so no test depends on the real repository's history.
 """
@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "peer_review"
 PROJ = "projects/perturb-seq-eval"
 PR_REL = f"{PROJ}/paper/peer_review"
-APPROVALS_REL = "workstreams/perturb-seq-peer-review/approvals.md"
+APPROVALS_REL = "airdlc/context/perturb-seq-peer-review/approvals.md"
 
 
 def _load(rel: str, name: str):
@@ -158,6 +158,26 @@ def test_lock_passes_with_a_change_outside_the_locked_paths(repo):
     _git(repo, "commit", "-qam", "edit")
     code, lines = run(repo, "lock")
     assert code == 0, lines
+
+
+@pytest.mark.parametrize("change", ["ruled", "other", "more", "uncommitted", "base"])
+def test_lock_passes_only_the_exact_ruled_change(repo, monkeypatch, change):
+    """A ruled change passes on its two pinned blobs; any other content of that file still fails."""
+    rel = "scripts/paper/fill_v060_numbers.py"
+    path = repo / PROJ / rel
+    before = _git(repo, "rev-parse", f"v0.6.3:{PROJ}/{rel}").strip()
+    path.write_text("ruled\n")
+    after = _git(repo, "hash-object", str(path)).strip()
+    pin = ("0" * 40 if change == "base" else before, after, "test")
+    monkeypatch.setattr(check, "RULED_LOCK_CHANGES", {rel: pin})
+    if change in ("other", "more"):
+        path.write_text("other\n" if change == "other" else "ruled\nmore\n")
+    _git(repo, "commit", "-qam", "edit")
+    if change == "uncommitted":
+        path.write_text("ruled\nmore\n")
+    code, lines = run(repo, "lock")
+    assert code == (0 if change == "ruled" else 1), lines
+    assert any(rel in ln for ln in lines) == (change != "ruled"), lines
 
 
 def test_lock_fails_when_a_reproduction_test_loses_an_assert(repo):

@@ -46,7 +46,7 @@ is the kind of evidence the project's own gates keep asking for.
 | E-23 gate 7 | **FAIL** (#442) — five survivors, two ledger defects, a counting tool that could not count | 2026-09-26 | approval log row 53 |
 | E-23 gate 8 | pending under r2.49 | — | — |
 
-Receipts live under [`workstreams/lung-on-chipsim/qgr/`](../../../workstreams/lung-on-chipsim/qgr/)
+Receipts live under [`airdlc/context/lung-on-chipsim/qgr/`](../../../airdlc/context/lung-on-chipsim/qgr/)
 (the first three on `main`, the rest on the branch). A receipt's Hash E is the digest of the diff
 it attests to; a receipt whose diff has moved refuses to verify.
 
@@ -123,9 +123,9 @@ Fewer than five discordant pairs can never reach α = 0.05, independent of effec
 
 ## Read the source
 
-- [`plan/quality-gate-reports.md`](../../../workstreams/lung-on-chipsim/plan/quality-gate-reports.md) — P0.1, P0.2, P0.4 with every finding and its falsification
-- [`workstreams/lung-on-chipsim/qgr/`](../../../workstreams/lung-on-chipsim/qgr/) — receipts; the branch carries 23 iteration-complete receipts to 2026-09-20
-- [`T8-review-record.md`](../../../workstreams/lung-on-chipsim/T8-review-record.md) — the live UniProt verification of the panel and the rulings it produced
-- [`chipsim-lbm-audit/verification/`](../../../workstreams/chipsim-lbm-audit/verification/) — the CTO's independent cross-check of the power simulation
+- [`plan/quality-gate-reports.md`](../../../airdlc/context/lung-on-chipsim/plan/quality-gate-reports.md) — P0.1, P0.2, P0.4 with every finding and its falsification
+- [`airdlc/context/lung-on-chipsim/qgr/`](../../../airdlc/context/lung-on-chipsim/qgr/) — receipts; the branch carries 23 iteration-complete receipts to 2026-09-20
+- [`T8-review-record.md`](../../../airdlc/context/lung-on-chipsim/T8-review-record.md) — the live UniProt verification of the panel and the rulings it produced
+- [`chipsim-lbm-audit/verification/`](../../../airdlc/context/chipsim-lbm-audit/verification/) — the CTO's independent cross-check of the power simulation
 
 Back to the [index](index.md).

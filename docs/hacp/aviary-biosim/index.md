@@ -17,8 +17,8 @@
 
 | Document | Kind | State |
 |---|---|---|
-| [Completion walkthrough — product cut](../../../workstreams/_adhoc/aviary-biosim-walkthrough-product.md) | Presentation · §build | current; written by the CTO 2026-09-28, land recorded 2026-09-30 |
-| [Completion walkthrough — full technical](../../../workstreams/_adhoc/aviary-biosim-walkthrough.md) | Presentation · §build (sibling of the row above) | current at `ab8f6f5` |
+| [Completion walkthrough — product cut](../../../airdlc/context/_adhoc/aviary-biosim-walkthrough-product.md) | Presentation · §build | current; written by the CTO 2026-09-28, land recorded 2026-09-30 |
+| [Completion walkthrough — full technical](../../../airdlc/context/_adhoc/aviary-biosim-walkthrough.md) | Presentation · §build (sibling of the row above) | current at `ab8f6f5` |
 
 ## Where it stands
 

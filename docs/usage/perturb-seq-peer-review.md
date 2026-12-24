@@ -2,7 +2,7 @@
 
 What you can **do** with the peer-review tools of `projects/perturb-seq-eval` today: the three scripts, what
 each needs from you, and what each produces. It does not explain the review's findings and reports no
-scientific result. The design is `workstreams/perturb-seq-peer-review/AND.md`; the plan is `PLAN.md` beside it.
+scientific result. The design is `airdlc/context/perturb-seq-peer-review/AND.md`; the plan is `PLAN.md` beside it.
 
 **Verified at commit `c86c2e1c`** by running each script's `--help` and `check.py all` at that commit.
 

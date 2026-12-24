@@ -6,10 +6,10 @@
   "worktree": "worktrees/lung-on-chipsim",
   "title": "ChipSim \u2014 Lung-on-a-Chip In Silico Validation",
   "artifacts": {
-    "pvr": "workstreams/lung-on-chipsim/PVR.md",
-    "and": "workstreams/lung-on-chipsim/A-and-D.md",
-    "plan": "workstreams/lung-on-chipsim/plan/build-plan.md",
-    "knowledge": "workstreams/lung-on-chipsim/KNOWLEDGE.md"
+    "pvr": "airdlc/context/lung-on-chipsim/PVR.md",
+    "and": "airdlc/context/lung-on-chipsim/A-and-D.md",
+    "plan": "airdlc/context/lung-on-chipsim/plan/build-plan.md",
+    "knowledge": "airdlc/context/lung-on-chipsim/KNOWLEDGE.md"
   },
   "sources": {
     "notion_index": "https://app.notion.com/p/d419cffbca33420a9a7d39abbe3eb67b",
@@ -54,7 +54,7 @@
       "linear": "",
       "gh": "",
       "commit": "52d2f9b",
-      "qgr": "workstreams/lung-on-chipsim/qgr/bioFM-matthew-mo-lung-on-chipsim-lung-on-chipsim-bioFM-qgr-iteration-complete-20260831-1059-0653839.md",
+      "qgr": "airdlc/context/lung-on-chipsim/qgr/bioFM-matthew-mo-lung-on-chipsim-lung-on-chipsim-bioFM-qgr-iteration-complete-20260831-1059-0653839.md",
       "summary": "S1-S11 scaffold complete; P0 gate passed; 20 QG findings fixed; 5 human blockers outstanding",
       "pr": "",
       "updated_at": "2026-08-31T17:59:39.738302+00:00"
@@ -65,7 +65,7 @@
       "linear": "",
       "gh": "",
       "commit": "fd945cc",
-      "qgr": "workstreams/lung-on-chipsim/qgr/bioFM-matthew-mo-lung-on-chipsim-lung-on-chipsim-bioFM-qgr-iteration-complete-20260831-1148-b7d4221.md",
+      "qgr": "airdlc/context/lung-on-chipsim/qgr/bioFM-matthew-mo-lung-on-chipsim-lung-on-chipsim-bioFM-qgr-iteration-complete-20260831-1148-b7d4221.md",
       "summary": "T5-T19 + S11a against fixtures; E-1..E-5 applied+falsified; 27 QG findings fixed; 5 human blockers still absent",
       "pr": "",
       "updated_at": "2026-08-31T18:49:13.935237+00:00"
