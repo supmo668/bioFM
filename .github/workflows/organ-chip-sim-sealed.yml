@@ -22,7 +22,7 @@ name: organ-chip-sim-sealed
 
 on:
   push:
-    branches: [main]
+    branches: [main, devops/cona-292-probe]
     # The whole module, not only env/ and surrogate/ensemble.py: the suite also tests the runner,
     # sandbox and split code the new environment reuses.
     paths:
