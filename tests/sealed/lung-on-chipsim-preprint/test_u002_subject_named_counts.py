@@ -3,7 +3,8 @@
 Spec: A&D §5 Render (R5): each claim -> ``\\claim<Key>`` expanding to "value subject" with a
 thousands separator, and ``\\claim<Key>Value`` for table cells only; prose using ``...Value``
 outside a table is a number-check finding. Snapshot counts read as distinct canonical identities
-and as rows, never bare. PLAN step 2.
+and as rows, never bare. "A count of one takes its subject's singular ("1 compound ...", never
+"1 compounds ...")." PLAN step 2.
 """
 
 from __future__ import annotations
@@ -29,20 +30,53 @@ def _digits(text: str) -> str:
     return re.sub(r"\D", "", text)
 
 
-def _subject_forms(claim: Claim) -> set[str]:
-    """The subject wordings R5 allows for this count.
+# The counted nouns of the A&D §3 manifest table, plural -> singular.
+COUNTED_NOUNS = {"compounds": "compound", "rows": "row", "identities": "identity", "runs": "run"}
 
-    PVR R5 asks for the subject noun beside the value; A&D §5 writes it "value subject". Neither
-    fixes the grammatical number, so a count of exactly one may also take the subject with one
-    plural word made singular. Every other count takes the subject verbatim (CONA-275).
+# Every key of the A&D §3 manifest table, written out so a key dropped from the code is not skipped.
+TABLE_KEYS = (
+    "roster_compounds",
+    "roster_searched",
+    "pgp_yes",
+    "pgp_no",
+    "pgp_unknown",
+    "roster_measured_target_site",
+    "roster_wrong_source_defects",
+    "snapshot_distinct_identities",
+    "snapshot_rows",
+    "simulation_runs",
+    "fit_runs",
+    "evaluation_runs",
+)
+
+
+def _singular_subjects(subject: str) -> set[str]:
+    """The subject with its counted noun (the first one in it) in the singular (A&D §5).
+
+    A&D §5 fixes the counted noun only. "rows retained as ... defects" may also bring its
+    complement into agreement ("row retained as a ... defect"); either wording is accepted.
     """
-    forms = {claim.subject}
-    if claim.value == 1:
-        for m in re.finditer(r"\b[A-Za-z]+s\b", claim.subject):
-            word = m.group()
-            one = word[:-3] + "y" if word.endswith("ies") else word[:-1]
-            forms.add(claim.subject[: m.start()] + one + claim.subject[m.end() :])
-    return forms
+    m = re.search(r"\b(?:" + "|".join(COUNTED_NOUNS) + r")\b", subject)
+    assert m, f"no counted noun of the A&D §3 table in {subject!r}"
+    one = subject[: m.start()] + COUNTED_NOUNS[m.group()] + subject[m.end() :]
+    return {one, re.sub(r"\bas (?:a )?(.*)\bdefects\b", r"as a \1defect", one)}
+
+
+def _names_its_subject(claim: Claim, text: str) -> bool:
+    """R5 / A&D §5: ``text`` reads "value subject"; a count of one takes the singular only."""
+    number, _, subject = text.partition(" ")
+    allowed = _singular_subjects(claim.subject) if claim.value == 1 else {claim.subject}
+    return _digits(number) == str(claim.value) and subject in allowed
+
+
+def _with_value(claim: Claim, value: int) -> Claim:
+    return Claim(
+        key=claim.key,
+        value=value,
+        subject=claim.subject,
+        source=claim.source,
+        ratified=claim.ratified,
+    )
 
 
 # --- macro names ------------------------------------------------------------------------------
@@ -66,9 +100,38 @@ def test_r5_macro_names_are_distinct_and_value_forms_do_not_collide():
 
 def test_r5_every_count_renders_value_then_subject(manifest):
     for c in manifest.claims:
-        number, _, subject = format_count(c).partition(" ")
-        assert subject in _subject_forms(c), c.key
-        assert _digits(number) == str(c.value), c.key
+        assert _names_its_subject(c, format_count(c)), c.key
+
+
+@pytest.mark.parametrize("key", TABLE_KEYS)
+def test_r5_a_count_of_one_takes_its_subjects_singular(manifest, key):
+    """Every subject, not only the ones whose tracked count happens to be one today."""
+    one = _with_value(manifest.get(key), 1)
+    assert _names_its_subject(one, format_count(one)), key
+
+
+@pytest.mark.parametrize("value", [0, 2, 11, 21, 1001])
+def test_r5_a_count_other_than_one_keeps_its_subject_verbatim(manifest, value):
+    for key in TABLE_KEYS:
+        c = _with_value(manifest.get(key), value)
+        assert _names_its_subject(c, format_count(c)), key
+
+
+def test_r5_the_suite_refuses_the_plural_for_a_count_of_one():
+    """The check itself, on fixed text: "1 compounds ..." fails, "1 compound ..." passes."""
+    one = Claim(key="pgp_no", value=1, subject="compounds searched", source="s", ratified=True)
+    assert _names_its_subject(one, "1 compound searched")
+    assert not _names_its_subject(one, "1 compounds searched")
+    assert not _names_its_subject(one, "1 row searched")
+    assert not _names_its_subject(one, "2 compound searched")
+    assert not _names_its_subject(one, "1")
+
+
+@pytest.mark.parametrize("value", [0, 2, 11])
+def test_r5_the_suite_refuses_the_singular_for_any_other_count(value):
+    c = Claim(key="pgp_no", value=value, subject="compounds searched", source="s", ratified=True)
+    assert _names_its_subject(c, f"{value} compounds searched")
+    assert not _names_its_subject(c, f"{value} compound searched")
 
 
 def test_r5_thousands_separator_is_used_for_large_counts(manifest):
@@ -161,7 +224,7 @@ def test_r5_value_form_carries_no_subject(manifest):
     for c in manifest.claims:
         m = bare_macro(macro_name(c.key)) + "Value"
         line = next(ln for ln in tex.splitlines() if m in ln)
-        assert not [s for s in _subject_forms(c) if s in line], c.key
+        assert not [s for s in {c.subject} | _singular_subjects(c.subject) if s in line], c.key
         assert c.value in integers_in(line), c.key
 
 
