@@ -29,15 +29,16 @@ never been used for feedback" and "replay a fixed set of actions, the reward mus
 checks. So EnvOpt **validates and sharpens the design's existing integrity spine; it adds
 essentially no new build to the first environment.**
 
-**Everything else in EnvOpt is either not applicable or falls on the deferred side of the PVR's
-line.** EnvOpt is an *RL agent post-training* system: its "environment" is an executable
-task+verifier that produces a GRPO reward for a tool-using LLM, and its three named components
-(behavioral map, iterative construction, target-conditioned refinement) are the machinery of a
-**closed self-improvement loop that generates and evolves those environments across rounds**. The
-organ-chip-sim first environment is a *single, hand-built scientific simulator* — a five-verb
-world model of drug transport, not an RL training target. EnvOpt's loop maps almost exactly onto
-the **environment generator and async self-improvement loop the PVR explicitly defers to
-spike-gated follow-on tickets** (PVR, A&D §12 Phase-5 framing; `landscape-env-generators.md`).
+**Everything else in EnvOpt is either not applicable or maps to the re-approved PVR's later program
+phases (Phases B and C, spike-gated).** EnvOpt is an *RL agent post-training* system: its
+"environment" is an executable task+verifier that produces a GRPO reward for a tool-using LLM, and
+its three named components (behavioral map, iterative construction, target-conditioned refinement)
+are the machinery of a **closed self-improvement loop that generates and evolves those environments
+across rounds**. The organ-chip-sim first environment is a *single, hand-built scientific simulator*
+— a five-verb world model of drug transport, not an RL training target. EnvOpt's loop maps almost
+exactly onto the **environment generator (PVR Phase B) and async self-improvement loop (PVR Phase C)
+— defined program phases in the re-approved full-initiative PVR, each spike-gated and opening its own
+build ticket** (PVR, A&D §12 Phase-5 framing; `landscape-env-generators.md`).
 
 **Feasible as a prototype — yes, with a sharp caveat.** The smallest EnvOpt-shaped prototype is
 the first environment *plus a one-line target→outcome ledger*, which is almost free. A genuine
@@ -183,10 +184,11 @@ of the *full closed loop* (E1/E3/E4) is feasible but is the deferred, spike-gate
 and its publishable value is real only with the frozen anchor kept in the loop as the external
 truth signal.
 
-## 6 · What stays out (the PVR's deferred, spike-gated side)
+## 6 · What stays out of Phase A (the PVR's Phases B and C, spike-gated)
 
-The PVR defers the **environment generator** and the **self-improvement loop** to spike-gated
-follow-on tickets. Mapping EnvOpt's elements onto that line:
+The re-approved PVR defines the **environment generator** (Phase B) and the **self-improvement loop**
+(Phase C) as program phases, each spike-gated and opening its own build ticket on a passing spike —
+not built in Phase A. Mapping EnvOpt's elements onto those phases:
 
 - **Falls on the deferred side (the generator + self-improvement loop):** **E1** (the closed
   `DataAgent→TrainEval→UpdateContext` loop), **E3-builder** (the Env Builder / automated
@@ -232,8 +234,8 @@ follow-on tickets. Mapping EnvOpt's elements onto that line:
   the frozen-anchor/leakage/replay/trace discipline rather than as a source of new requirements.
 - The honest, defensible statement for the blueprint is that organ-chip-sim adopts EnvOpt's
   **traceability and verifier-integrity principles** (already embodied), and that EnvOpt's
-  **closed-loop generator/self-improvement machinery maps onto the PVR's already-deferred
-  spike-gated work** — so the blueprint card's EnvOpt question is answered without reopening scope.
+  **closed-loop generator/self-improvement machinery maps onto the PVR's Phases B and C
+  (defined, spike-gated)** — so the blueprint card's EnvOpt question is answered without reopening scope.
 - One optional, cheap A&D addition the board may want: an EnvOpt-style **"do-nothing vs
   known-good" sanity pair** in the sealed suite (a zero-transport compound and a known high-Papp
   compound bound the environment's output range), mirroring EnvOpt's cheapest verifier check. This

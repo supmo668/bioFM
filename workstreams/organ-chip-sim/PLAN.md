@@ -1,7 +1,11 @@
 # Build plan — organ-chip-sim (first environment)
 
-Ordered from the A&D (`AND.md`, §12) under the principal-approved PVR envelope (approval row 4)
-and the molab/Weave ruling (row 3). Task ids are `[A-Z]?<phase>.<task>`; each names the files it
+Ordered from the A&D (`AND.md`, §12) under the **re-approved full-initiative PVR** envelope
+(approval rows 13–14, re-approved 2026-12-24) and the molab/Weave ruling (row 3). This plan builds
+**Phase A only** (the first runnable transport Environment, R1–R7) plus the R12 Phase-A surface
+slice (P4.1); the PVR's Phase B (generator, R8–R9) and Phase C (self-improvement loop, R10–R11) are
+defined, spike-gated, and each opens its own build plan on a passing spike — none are built here.
+Task ids are `[A-Z]?<phase>.<task>`; each names the files it
 touches, starts from a failing test, lands the minimal implementation that makes it pass,
 verifies and commits — **no placeholders, no TODO stubs**. GPU is needed only in Phase 5.
 
@@ -196,13 +200,16 @@ pause-prompt seam.
 
 ## Phase 4 — Owner surface and report (no GPU)
 
-**P4.1 marimo notebook**
-- Closes: R2, R6 · Blocked by: P2.5 · GPU: no
+**P4.1 marimo notebook (R12 Phase A surface)**
+- Closes: R2, R6, **R12 (Phase A slice)** · Blocked by: P2.5 · GPU: no
 - Files: `notebooks/organ_chip_sim_env.py`. Drives the five verbs interactively over the `env`
-  library (compound picker, barrier/dose sliders, trajectory, U1 readout, on-demand anchor delta);
-  imports the library, defines no second implementation (S7).
+  library and, per R12's Phase A acceptance, shows the environment's **inputs** (compound picker,
+  barrier/dose sliders), the **prediction with its within-ensemble uncertainty** (U1 readout), and
+  the **LBM-vs-baseline anchor metric** (on-demand anchor delta, `UNAVAILABLE` pre-Phase-5, shown
+  honestly), with the trajectory in between; imports the library, defines no second implementation (S7).
 - Verify: the notebook compiles and runs end-to-end on the fallback arm with the LBM arm
-  `UNAVAILABLE`; a test asserts it is a view (no scoring defined in the notebook).
+  `UNAVAILABLE`; a test asserts all three R12 display elements are present (inputs, U1, the anchor-metric
+  surface) and that it is a scoring-free view of the library (no scoring defined in the notebook).
 
 **P4.2 Report carries the limitation and U1**
 - Closes: R2, R6 · Blocked by: P3.1 · GPU: no
