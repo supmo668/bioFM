@@ -106,7 +106,7 @@ scaffold counts) are inherited from the predecessor A&D (M-1…M-6) and are enco
   the CONA-261 research `research/envopt-adoptable-elements.md`, answering the board's change-request
   on the blueprint card). The only *new* adoption is EnvOpt's cheapest verifier check — a
   do-nothing/known-good output-range sanity pair sealed in §6 — at ~nil cost and with no agent-written
-  biological number (§A3). **By: Agent · assumed** (a design reading of the ratified research, carried
+  biological number (§A3). **By: Agent · assumed** (a design reading of the unratified research (CONA-261), carried
   to the blueprint review). **Tier: T2 (approach).** **Outcome:** what, if anything, EnvOpt adds to the
   first environment. **Rationale:** EnvOpt is an RL agent-post-training system; its "environment" (an
   executable task+verifier) is a different object from this project's scientific world model, so only
