@@ -4266,6 +4266,86 @@ def test_supp_repository_name_and_home_paths_fail(repo, tmp_path, planted, label
     assert code == 1 and any(label in ln for ln in lines), lines
 
 
+# ---- the working-records folder and the workstream folder names (CONA-296)
+
+TOOL_LABEL = "the name of the working-records folder"
+WORK_LABEL = "a workstream folder name"
+
+
+@pytest.mark.parametrize(
+    "planted, label",
+    [
+        ("# see airdlc/README\n", TOOL_LABEL),
+        ('ROOT = TOP / "airdlc" / "notes"\n', TOOL_LABEL),
+        ("AIRDLC_HOME=1\n", TOOL_LABEL),
+        ("the AiaDLC tree\n", TOOL_LABEL),
+        ("see perturb-seq-peer-review\n", WORK_LABEL),
+        ("branch test/Perturb-Seq-Peer-Review-x\n", WORK_LABEL),
+        ("cd projects/perturb-seq-eval\n", WORK_LABEL),
+        ("evidence: workstreams/gone/qgr/x.txt\n", WORK_LABEL),
+        ('D = TOP / "workstreams" / "gone" / "qgr"\n', WORK_LABEL),
+        ('D = os.path.join("workstreams", "gone")\n', WORK_LABEL),
+        ("anontool/context/devops/x.md\n", WORK_LABEL),
+    ],
+)
+@pytest.mark.parametrize("compress", [False, True])
+def test_supp_a_working_records_name_in_a_members_text_fails(
+    repo, tmp_path, planted, label, compress
+):
+    data = planted.encode()
+    members = {**CLEAN_MEMBERS, "supplementary/src/b.py": _gzip.compress(data) if compress else data}
+    code, lines = run_supplement(repo, _zip(tmp_path / "s.zip", members))
+    assert code == 1, lines
+    assert all("src/b.py" in ln and ln.endswith("(T4.6)") for ln in lines), lines
+    assert any(label in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize(
+    "member, label",
+    [
+        ("airdlc/notes.txt", TOOL_LABEL),
+        ("src/AIADLC_paths.py", TOOL_LABEL),
+        ("notes/perturb-seq-peer-review.md", WORK_LABEL),
+        ("workstreams/gone/x.txt", WORK_LABEL),
+    ],
+)
+def test_supp_a_working_records_name_in_a_members_name_fails(repo, tmp_path, member, label):
+    members = {**CLEAN_MEMBERS, f"supplementary/{member}": b"x\n"}
+    code, lines = run_supplement(repo, _zip(tmp_path / "s.zip", members))
+    assert code == 1, lines
+    assert any(f"{member} (name)" in ln and label in ln for ln in lines), lines
+
+
+def test_supp_words_that_are_not_a_folder_name_pass(repo, tmp_path):
+    text = (
+        "Perturb-seq evaluation; the workstreams, and their context; devops\n"
+        "anontool/context/anonwork2/x and workstreams/anonwork/y and workstreams/<name>/z\n"
+    )
+    members = {**CLEAN_MEMBERS, "supplementary/notes.md": text.encode()}
+    code, lines = run_supplement(repo, _zip(tmp_path / "s.zip", members))
+    assert code == 0, lines
+
+
+def test_supp_every_workstream_folder_of_the_repository_is_looked_for(repo, tmp_path):
+    """The names come from git's index, so a new workstream is covered without a code change. A
+    one-word folder name (devops) is an ordinary word: it counts in a path only."""
+    members = {**CLEAN_MEMBERS, "supplementary/notes.md": b"from other-study, by devops\n"}
+    z = _zip(tmp_path / "s.zip", members)
+    assert run_supplement(repo, z)[0] == 0
+    for name in ("other-study", "devops"):
+        f = repo / "airdlc" / "context" / name / "x.md"
+        f.parent.mkdir(parents=True)
+        f.write_text("x\n")
+    _git(repo, "add", "-A")
+    assert set(check.workstream_names(repo)) == {
+        "other-study",
+        "perturb-seq-eval",
+        "perturb-seq-peer-review",
+    }
+    code, lines = run_supplement(repo, z)
+    assert code == 1 and len(lines) == 1 and WORK_LABEL in lines[0], lines
+
+
 def _bz2(b: bytes) -> bytes:
     import bz2
 
@@ -4613,6 +4693,78 @@ def test_supp_build_replaces_the_repository_identifiers(tmp_path, capsys):
     readme = body["supplementary/README.txt"]
     assert "anoncommit" in readme and "anonrepo" in readme  # the README says what was replaced
     assert all("some-repo" not in t.lower() for t in body.values())
+
+
+def test_supp_build_replaces_the_working_records_names(tmp_path, capsys):
+    """CONA-296: the shipped copy names neither the working-records folder nor a workstream
+    folder, in content or file names; the same name gets the same replacement everywhere."""
+    proj = _fake_project(tmp_path)
+    root = proj.parents[1]
+    files = {
+        "scripts/a.py": (
+            'D = ROOT / "airdlc" / "context" / "perturb-seq-eval"\n'
+            'E = ROOT / "projects" / "perturb-seq-eval"\n'
+            'L = ROOT / "libs" / "other-study"\n'
+        ),
+        "scripts/b.py": "# airdlc/context/perturb-seq-peer-review/AND.md; AIRDLC_HOME\n",
+        "paper/PREREGISTRATION.md": (
+            "see `workstreams/perturb-seq-eval/qgr/x.txt`, workstreams/gone/y.\n"
+        ),
+        "tests/perturb-seq-peer-review.txt": "airdlc/context/devops/z\n",
+    }
+    for rel, text in files.items():
+        (proj / rel).parent.mkdir(parents=True, exist_ok=True)
+        (proj / rel).write_text(text)
+    (root / "airdlc" / "context" / "other-study").mkdir(parents=True)
+    (root / "airdlc" / "context" / "other-study" / "x.md").write_text("x\n")
+    _git(root, "add", "-A")
+    out = tmp_path / "out" / "s.zip"
+    code = build_supplement.main(["--project", str(proj), "--out", str(out)])
+    assert code == 0, capsys.readouterr().out
+    with _zipfile.ZipFile(out) as z:
+        body = {n.removeprefix("supplementary/"): z.read(n).decode() for n in z.namelist()}
+    # numbered in the order of the names: other-study, perturb-seq-eval, perturb-seq-peer-review
+    assert body["scripts/a.py"] == (
+        'D = ROOT / "anontool" / "context" / "anonwork2"\n'
+        'E = ROOT / "projects" / "anonwork2"\n'
+        'L = ROOT / "libs" / "anonwork1"\n'
+    )
+    assert body["scripts/b.py"] == "# anontool/context/anonwork3/AND.md; ANONTOOL_HOME\n"
+    assert body["paper/PREREGISTRATION.md"] == (
+        "see `workstreams/anonwork2/qgr/x.txt`, workstreams/anonwork/y.\n"
+    )
+    assert body["tests/anonwork3.txt"] == "anontool/context/anonwork/z\n"
+    assert "anontool" in body["README.txt"] and "anonwork<N>" in body["README.txt"]
+    for name, text in body.items():
+        assert not re.search("airdlc|aiadlc|perturb-seq-|other-study", name + text, re.I), name
+
+
+def test_supp_build_refuses_two_files_that_get_the_same_name(tmp_path, capsys):
+    """A replacement that makes two file names equal would drop a file from the ZIP."""
+    proj = _fake_project(tmp_path)
+    for name in ("airdlc.txt", "aiadlc.txt"):
+        (proj / "src" / name).write_text(name + "\n")
+    _git(proj.parents[1], "add", "-A")
+    out = tmp_path / "out" / "s.zip"
+    out.parent.mkdir()
+    out.write_bytes(b"an earlier build")
+    assert build_supplement.main(["--project", str(proj), "--out", str(out)]) == 1
+    msg = capsys.readouterr().out
+    assert "airdlc.txt" in msg and "aiadlc.txt" in msg and "no ZIP" in msg
+    assert not out.exists()
+
+
+def test_supp_the_shipped_copy_of_a_script_that_names_the_folder_still_compiles():
+    """fill_v060_numbers.py builds the folder from path parts and is not edited (CR23): its copy
+    has the parts replaced and is still Python."""
+    src = (ROOT / "scripts" / "paper" / "fill_v060_numbers.py").read_text()
+    names = check.workstream_names(ROOT.parents[1])
+    scrub = build_supplement.Scrub(check, None, set(), {}, names, {"perturb-seq-eval": 1})
+    text = scrub(src)
+    assert 'WORKSTREAM = PROJECT_ROOT.parents[1] / "anontool" / "context" / "anonwork1"' in text
+    assert check.supplement_text_violations(text, "copy", {}, set(), names) == []
+    assert check.supplement_text_violations(src, "source", {}, set(), names) != []
+    compile(text, "fill_v060_numbers.py", "exec")
 
 
 def test_supp_build_refuses_a_zip_that_names_the_author(tmp_path, capsys):
