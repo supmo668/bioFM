@@ -4177,9 +4177,14 @@ def _short_hash(sha: str) -> str:
 def test_supp_short_hash_of_an_all_digit_prefix_is_still_found():
     """QG F1: a hash whose first 7 characters are digits is found from its first letter, or from
     12 digits; the 7-digit prefix alone is not taken for a hash."""
-    for sha in ("2018531" + "78c446eb0221b61bfd7d0fb5b1abbdf43", "123456789012" + "a" * 28):
+    for sha, short in (
+        ("2018531" + "78c446eb0221b61bfd7d0fb5b1abbdf43", "201853178c"),
+        ("123456789012" + "a" * 28, "123456789012"),
+    ):
+        assert _short_hash(sha) == short
         assert check.commit_tokens(f"amended in {sha[:7]}\n", {sha}) == []
-        assert check.commit_tokens(f"amended in {_short_hash(sha)}\n", {sha}) == [_short_hash(sha)]
+        assert check.commit_tokens(f"amended in {short}\n", {sha}) == [short]
+    assert _short_hash("623669b" + "0" * 33) == "623669b"  # a letter in the first 7: 7 characters
 
 
 def test_supp_a_shallow_clone_cannot_be_checked(repo, tmp_path):
