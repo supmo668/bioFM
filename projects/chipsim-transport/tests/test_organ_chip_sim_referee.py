@@ -205,3 +205,70 @@ def test_a_branch_older_than_the_build_must_merge_the_base_first(checkout):
 
 def test_a_base_ref_that_is_missing_fails_the_step(checkout):
     assert checkout.run(FAILING, GITHUB_BASE_REF="main")[0] != 0
+
+
+@pytest.mark.parametrize(
+    ("output", "expected"),
+    [
+        (PASSING, 0),
+        (FAILING, 1),
+        ("PLAN 2\nRESULT pass a/x\nRESULT skip a/y\n", 1),
+        ("PLAN 2\nRESULT pass a/x\n", 1),
+        ("PLAN 1\nPLAN 1\nRESULT pass a/x\n", 1),
+        ("RESULT pass a/x\n", 1),
+        ("", 1),
+    ],
+    ids=["pass", "fail", "skip", "short", "two-plans", "no-plan", "empty"],
+)
+def test_once_built_only_a_complete_pass_is_green(checkout, output, expected):
+    checkout.commit(ENV_FILE)
+    assert checkout.run(output)[0] == expected
+
+
+@pytest.mark.parametrize(
+    ("output", "expected"),
+    [
+        ("PLAN 61\nRESULT fail collection/x\n", 0),
+        ("PLAN 0\nRESULT fail collection/x\n", 1),
+        ("RESULT fail referee-setup\n", 1),
+        ("PLAN 61\n", 1),
+        ("", 1),
+    ],
+    ids=["wired", "plan-0", "no-plan", "no-result", "empty"],
+)
+def test_before_the_build_only_the_wiring_is_checked(checkout, output, expected):
+    code, shown = checkout.run(output)
+    assert code == expected
+    assert "Wiring check only" in shown
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [(ENV_FILE, 1), (ENSEMBLE, 1), (ENGINE_FILE, 0)],
+    ids=lambda v: str(v)[-11:],
+)
+def test_either_new_path_starts_built_mode(checkout, path, expected):
+    checkout.commit(path)
+    assert checkout.run(FAILING)[0] == expected
+
+
+def test_deleting_the_environment_does_not_leave_built_mode(checkout):
+    checkout.git("checkout", "-q", "-b", "side")
+    checkout.commit(ENV_FILE)
+    checkout.git("rm", "-q", "-r", str(Path(ENV_FILE).parent))
+    checkout.commit("other.txt")
+    checkout.git("checkout", "-q", "main")
+    checkout.commit("more.txt")
+    checkout.git("merge", "-q", "--no-edit", "side")
+    assert checkout.run(FAILING)[0] == 1
+
+
+def test_the_step_cannot_be_skipped_or_ignored_and_sees_the_history_of_the_pr_head():
+    job = _workflow()["jobs"][SUITE_JOB]
+    for part in (job, *job["steps"]):
+        assert not {"if", "continue-on-error"} & set(part)
+    assert job["steps"][0]["with"] == {
+        "fetch-depth": 0,
+        "persist-credentials": False,
+        "ref": "${{ github.event.pull_request.head.sha || github.sha }}",
+    }
