@@ -4,16 +4,16 @@ type: stage
 stage: design
 obligation: written
 evidence_kind: file
-evidence: workstreams/organ-chip-sim/AND.md@d48be270
+evidence: workstreams/organ-chip-sim/AND.md@d178d1f9
 workstream: organ-chip-sim
 actor: matthew-mo (worktree-agent)
-date: 2026-12-23T12:50
-seq: 12
-prev: 3dd30e0fb2bd528d3217ae39c421bffcb38009d2d7edeb4854882f2ba9813123
-hash: e8a7933db3235a8839458cb8c8e403e4adad713deb9db9cff6bddf2f5992acec
+date: 2026-12-24T05:32
+seq: 19
+prev: f223598ab2ba7dcd343827fbe19bf29b18ef982cd0ad4ffa06a76448ecd4bea2
+hash: a203bdf13622c97b3d8169a937dfc7f6e3893c7d5cf05075fffe5d246e4a09c9
 ---
 
 # Stage receipt: design — written
 
-The design stage owed `written`. The evidence is a file: `workstreams/organ-chip-sim/AND.md@d48be270`.
+The design stage owed `written`. The evidence is a file: `workstreams/organ-chip-sim/AND.md@d178d1f9`.
 `tools/receipt-verify --stage` re-checks it; this file is not edited by hand.
