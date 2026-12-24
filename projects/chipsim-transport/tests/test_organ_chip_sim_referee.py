@@ -189,3 +189,19 @@ def test_the_log_shows_a_category_and_nothing_after_it(checkout):
     assert code == 1
     assert "fail a/x" in shown
     assert "SEALED_TEXT" not in shown
+
+
+def test_a_branch_older_than_the_build_must_merge_the_base_first(checkout):
+    """Judged on its own history, it would get the pre-build wiring check and pass on any failure."""
+    checkout.git("branch", "pr")
+    checkout.commit(ENV_FILE)
+    checkout.git("update-ref", "refs/remotes/origin/main", "main")
+    checkout.git("checkout", "-q", "pr")
+    checkout.commit(ENGINE_FILE)
+    code, shown = checkout.run(FAILING, GITHUB_BASE_REF="main")
+    assert code == 1
+    assert "merge main into this branch" in shown
+
+
+def test_a_base_ref_that_is_missing_fails_the_step(checkout):
+    assert checkout.run(FAILING, GITHUB_BASE_REF="main")[0] != 0

@@ -8,10 +8,13 @@ name: organ-chip-sim-sealed
 # Two modes, chosen by the history of the commit under test:
 #   - built: a commit in its history touches env/ or surrogate/ensemble.py. The run fails on any
 #     `RESULT fail` or `RESULT skip`, on a PLAN that is missing, repeated or 0, and on a RESULT count
-#     that differs from it. Deleting the paths later does not leave this mode.
+#     that differs from it. Deleting the paths later does not leave this mode. So a PR with only part of
+#     the build is red until the whole suite passes, and landing a part turns main red for every later
+#     PR: the build lands as one PR (PLAN.md, one hand-off at the end).
 #   - pre-build: no commit ever touched them, so the suite cannot pass yet. The run then checks only the
 #     wiring: one PLAN above 0 and at least one RESULT line. It says so in the summary: a green
-#     pre-build run is not a passing suite.
+#     pre-build run is not a passing suite. A PR whose base is built while its own branch is not fails
+#     and must merge the base first.
 #
 # The log shows PLAN, counts and categories only. Any other line of the referee output is counted, not
 # printed: the implementer reads this log and must not see the sealed tests' text.
@@ -93,7 +96,16 @@ jobs:
           ')"
           sealed="$(git ls-remote origin refs/heads/test/organ-chip-sim-sealed | cut -f1)"
           pkg=projects/chipsim-transport/chipsim_transport
-          built="$(git rev-list --full-history -1 HEAD -- "$pkg/env" "$pkg/surrogate/ensemble.py")"
+          built_in() { git rev-list --full-history -1 "$1" -- "$pkg/env" "$pkg/surrogate/ensemble.py"; }
+          built="$(built_in HEAD)"
+          # A PR branched before the build landed would get the lenient mode and hide a break until merge.
+          base="${GITHUB_BASE_REF:-}"
+          base_built=""
+          [ -z "$base" ] || base_built="$(built_in "origin/$base")"
+          if [ -z "$built" ] && [ -n "$base_built" ]; then
+            echo "::error::The environment is built on ${base} but not on this branch: merge ${base} into this branch."
+            exit 1
+          fi
           mode=pre-build
           [ -z "$built" ] || mode=built
 
