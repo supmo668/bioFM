@@ -58,6 +58,40 @@ def test_summary_only_score_never_runs_the_anchor(corpus) -> None:
     assert env.score(include_anchor=False).anchor_delta is None
 
 
+class _StubLbmArm:
+    """A fake LBM arm that re-badges the fallback features under ARM_LBM.
+
+    With a non-None lbm_arm, BOTH arms score and the harness emits a real
+    `Delta` through `env.score(include_anchor=True)` -- the only code path that
+    produces a non-None `anchor_delta`, which the UNAVAILABLE-only tests never
+    reach. Identical features make the delta exactly zero (an honest NULL),
+    which keeps the test deterministic while still exercising the branch.
+    """
+
+    name = ARM_LBM
+
+    def featurize(self, records):
+        block = FallbackArm().featurize(records)
+        return FeatureBlock(
+            arm=ARM_LBM,
+            compound_ids=block.compound_ids,
+            matrix=block.matrix,
+            feature_names=block.feature_names,
+        )
+
+
+def test_anchor_delta_present_when_both_arms_score(corpus) -> None:
+    env = TransportEnv.configure(_config(), corpus=corpus, lbm_arm=_StubLbmArm())
+    env.reset(smiles=NOVEL_SMILES)
+    outcome = env.score(include_anchor=True)
+    # Both arms scored -> a real Delta attaches (not None), on the RMSE metric.
+    assert outcome.anchor_delta is not None
+    assert outcome.anchor_delta.metric == METRIC_RMSE
+    # Identical arm features -> identical per-seed RMSE -> zero delta, honest NULL.
+    assert outcome.anchor_delta.value == pytest.approx(0.0, abs=1e-9)
+    assert outcome.anchor_delta.verdict == VERDICT_NULL
+
+
 def test_fallback_arm_is_scored_over_the_pinned_anchor_seeds(corpus) -> None:
     cfg = _config()
     harness = EvalHarness(load_null_bar(MODULE_ROOT / "configs" / "nullbar.yaml"))
