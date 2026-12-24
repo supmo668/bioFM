@@ -100,3 +100,4 @@ config/monitor-pids.json
 # addressed and reproducible, so it is rebuilt rather than tracked.
 projects/chipsim-transport/.checkpoints/
 projects/chipsim-transport/data/
+airdlc/.local/
