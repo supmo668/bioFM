@@ -440,7 +440,7 @@ leakage check is the structural M7 re-assertion (R4).
 
 **EnvOpt-style do-nothing/known-good sanity pair (R2/R4; adopted from EnvOpt's cheapest verifier
 check, §A6/D-6).** Two output bounds, neither an agent-written biological number: **(a) a do-nothing
-floor** — sealed at the **sandbox seam** (`sandbox.simulate` with `papp=0` and a dose present), the
+floor** — sealed at the **sandbox seam** (`sandbox.simulate` with `papp_cm_s=0` and a dose present), the
 structural "zero `Papp` ⇒ no transport" of §5.2 made an explicit sealed bound, **not** a five-verb
 `score()` episode: at the env layer `Papp` is a predicted ensemble output with no verb knob that
 forces it to zero, so the floor is authored as a direct `sandbox.simulate` assertion like the rest
