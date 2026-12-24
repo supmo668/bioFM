@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 
 import pytest
-from conftest import PAPER, REPO, write
+from conftest import LEDGER_DIR, PAPER, REPO, WS_REL, write
 
 from chipsim.paper.checks import EVIDENCE_FILES, check_references
 
@@ -32,7 +32,7 @@ def roster_doi() -> str:
 
 @pytest.fixture(scope="module")
 def approvals_doi() -> str:
-    return _doi_from("workstreams/lung-on-chipsim/approvals.md")
+    return _doi_from(f"{WS_REL}/approvals.md")
 
 
 def _bib(*entries: tuple[str, str | None]) -> str:
@@ -61,7 +61,7 @@ def test_r2_evidence_set_is_the_two_configs_and_approvals():
     assert set(EVIDENCE_FILES) == {
         "projects/lung-on-chipsim/configs/poc_compounds.yaml",
         "projects/lung-on-chipsim/configs/pgp_adjudication.csv",
-        "workstreams/lung-on-chipsim/approvals.md",
+        f"{WS_REL}/approvals.md",
     }
 
 
@@ -118,10 +118,11 @@ def test_r2_multi_key_cite_resolves_every_key(tmp_path, roster_doi):
 
 def test_r2_a_doi_only_in_a_staged_ledger_is_not_evidence(tmp_path):
     """Q2: ledger DOIs do not count; only EVIDENCE_FILES do."""
-    ledger_dir = REPO / "workstreams" / "lung-on-chipsim" / "findings-staging"
+    ledgers = sorted(LEDGER_DIR.glob("*.md"))
+    assert ledgers, f"no staged ledger under {LEDGER_DIR}"
     evidence = " ".join((REPO / r).read_text().lower() for r in EVIDENCE_FILES)
     only_ledger = None
-    for ledger in sorted(ledger_dir.glob("*.md")):
+    for ledger in ledgers:
         for m in _DOI.finditer(ledger.read_text()):
             doi = m.group(0).rstrip(".").lower()
             if doi not in evidence:

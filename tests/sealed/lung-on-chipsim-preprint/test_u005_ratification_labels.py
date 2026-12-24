@@ -34,11 +34,12 @@ def ledgers():
 
 
 def test_r4_ledger_dir_constant_points_at_findings_staging():
-    assert LEDGER_DIR.as_posix() == "workstreams/lung-on-chipsim/findings-staging"
+    assert LEDGER_DIR.as_posix() == _rel(REPO_LEDGER_DIR)
 
 
 def test_r4_load_ledgers_reads_every_ledger_sorted_by_file_name(ledgers):
     files = sorted(REPO_LEDGER_DIR.glob("*.md"), key=lambda p: p.name)
+    assert files, f"no staged ledger under {REPO_LEDGER_DIR}"
     assert [lg.path.name for lg in ledgers] == [p.name for p in files]
 
 

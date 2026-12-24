@@ -23,7 +23,22 @@ import yaml
 MODULE = Path(__file__).resolve().parents[2]
 REPO = MODULE.parents[1]
 PAPER = MODULE / "paper"
-LEDGER_DIR = REPO / "workstreams" / "lung-on-chipsim" / "findings-staging"
+
+# CONA-266 moves workstreams/<ws>/ to airdlc/context/<ws>/ with the same content. New location first.
+WS = "lung-on-chipsim"
+CONTEXT_ROOTS = ("airdlc/context", "workstreams")
+
+
+def find_ws_rel(repo: Path) -> str:
+    """Repo-relative directory holding this workstream's records; neither location is an error."""
+    for root in CONTEXT_ROOTS:
+        if (repo / root / WS / "approvals.md").is_file():
+            return f"{root}/{WS}"
+    raise RuntimeError(f"no {WS}/approvals.md under any of {CONTEXT_ROOTS} in {repo}")
+
+
+WS_REL = find_ws_rel(REPO)
+LEDGER_DIR = REPO / WS_REL / "findings-staging"
 REAUDIT = LEDGER_DIR / "2026-11-02-roster-26-reaudit.md"
 OCT1_LEDGERS = (
     LEDGER_DIR / "2026-11-01-oct1-exploratory-pass1.md",

@@ -10,14 +10,14 @@ from __future__ import annotations
 import subprocess
 
 import pytest
-from conftest import REPO, write
+from conftest import CONTEXT_ROOTS, REPO, WS, WS_REL, write
 
 from chipsim.paper.checks import PROTECTED_PATHS, check_protected
 
 pytestmark = pytest.mark.v2r_category("paper/protected")
 
-QGR = "workstreams/lung-on-chipsim/qgr/receipt.json"
-WS_PAPER = "workstreams/lung-on-chipsim/paper/note.md"
+QGR = f"{WS_REL}/qgr/receipt.json"
+WS_PAPER = f"{WS_REL}/paper/note.md"
 ROSTER = "projects/lung-on-chipsim/configs/poc_compounds.yaml"
 ADJ = "projects/lung-on-chipsim/configs/pgp_adjudication.csv"
 
@@ -50,7 +50,7 @@ def repo(tmp_path):
         ROSTER,
         ADJ,
         "projects/lung-on-chipsim/paper/paper.tex",
-        "workstreams/lung-on-chipsim/qgr-notes/x.md",
+        f"{WS_REL}/qgr-notes/x.md",
     ):
         write(r / rel, "placeholder\n")
     _git(r, "add", "-A")
@@ -67,12 +67,13 @@ def _change(repo, rel, text="changed\n"):
 
 
 def test_r9_protected_paths_are_the_four_named():
-    assert set(PROTECTED_PATHS) == {
-        "workstreams/lung-on-chipsim/qgr/",
-        "workstreams/lung-on-chipsim/paper/",
-        "projects/lung-on-chipsim/configs/poc_compounds.yaml",
-        "projects/lung-on-chipsim/configs/pgp_adjudication.csv",
-    }
+    # The two hash-covered directories where this checkout holds them, and the two configs. The same
+    # two directories under the other context root may be listed as well (CONA-266), nothing else.
+    required = {f"{WS_REL}/qgr/", f"{WS_REL}/paper/", ROSTER, ADJ}
+    either_root = {f"{root}/{WS}/{d}/" for root in CONTEXT_ROOTS for d in ("qgr", "paper")}
+    protected = set(PROTECTED_PATHS)
+    assert required <= protected
+    assert protected <= required | either_root
 
 
 def test_r9_no_change_is_no_finding(repo):
@@ -85,7 +86,7 @@ def test_r9_unprotected_change_is_no_finding(repo):
 
 
 def test_r9_sibling_prefix_is_not_protected(repo):
-    _change(repo, "workstreams/lung-on-chipsim/qgr-notes/x.md")
+    _change(repo, f"{WS_REL}/qgr-notes/x.md")
     assert check_protected(repo, "base") == []
 
 
@@ -98,7 +99,7 @@ def test_r9_change_to_a_protected_path_is_a_finding_naming_it(repo, rel):
 
 
 def test_r9_new_file_under_a_hash_covered_dir_is_a_finding(repo):
-    _change(repo, "workstreams/lung-on-chipsim/qgr/new.json")
+    _change(repo, f"{WS_REL}/qgr/new.json")
     assert check_protected(repo, "base")
 
 
