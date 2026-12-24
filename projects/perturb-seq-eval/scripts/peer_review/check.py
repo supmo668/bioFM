@@ -1420,6 +1420,22 @@ _SUPP_MEMBER_MAX = 200_000_000
 _SUPP_MAX_DEPTH = 3
 HOME_RE = re.compile(r"(?:/home|/Users)/(?!anon\b)[A-Za-z0-9._-]+|[A-Za-z]:\\Users\\[^\\\s\"']+")
 _HEX_RE = re.compile(r"(?<![0-9A-Za-z])[0-9a-f]{7,40}(?![0-9A-Za-z])")
+# The working records of this public repository (CONA-296): a reviewer who searches for the folder's
+# name, or for a workstream folder in it, finds the repository. build_supplement.py replaces the
+# folder's name by `anontool` and a workstream folder's by `anonwork<N>` (`anonwork` when the
+# folder is not one of workstream_names).
+RECORDS_RE = re.compile(r"airdlc|aiadlc", re.IGNORECASE)
+_WORKSTREAM_ROOTS = ("airdlc/context", "workstreams")  # today's, and the one before CONA-266
+# This paper's own two, looked for even where the folders cannot be listed.
+OWN_WORKSTREAMS = (Path(APPROVALS_REL).parent.name, Path(PROJECT_REL).name)
+# A path separator, in a path or between the quoted parts of one ("a" / "b", "a", "b").
+_PATH_SEP = r"""(?:[/\\]|["']\s*[/,]\s*["'])"""
+# The folder in a workstream path, whatever its name: (the path up to it)(its name).
+WORKSTREAM_PATH_RE = re.compile(
+    rf"((?:(?:airdlc|aiadlc|anontool){_PATH_SEP}context|workstreams){_PATH_SEP})"
+    r"(?!anonwork)(\w(?:[\w.-]*\w)?)",
+    re.IGNORECASE,
+)
 
 
 def repo_commits(root: Path) -> tuple[set[str] | None, str | None]:
@@ -1443,6 +1459,30 @@ def repo_commits(root: Path) -> tuple[set[str] | None, str | None]:
     return set(r.stdout.split()), None
 
 
+def workstream_names(root: Path) -> tuple[str, ...]:
+    """The workstream folder names T4.6 looks for anywhere in a text: this paper's own two, and
+    every folder git's index holds under a workstream root whose name has a hyphen. A one-word
+    name (`devops`) is an ordinary word; WORKSTREAM_PATH_RE finds it in a path. Longest first, so
+    a name that starts with another is matched whole."""
+    names = set(OWN_WORKSTREAMS)
+    r = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "-z", "--", *_WORKSTREAM_ROOTS],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    for path in r.stdout.split("\0") if r.returncode == 0 else ():
+        for top in _WORKSTREAM_ROOTS:
+            name, slash, _ = path.removeprefix(f"{top}/").partition("/")
+            if path.startswith(f"{top}/") and slash and "-" in name:
+                names.add(name)
+    return tuple(sorted(names, key=lambda n: (-len(n), n)))
+
+
+def workstream_re(names: tuple[str, ...]) -> re.Pattern[str]:
+    return re.compile("|".join(map(re.escape, names)), re.IGNORECASE)
+
+
 def commit_tokens(text: str, commits: set[str]) -> list[str]:
     """The hex strings in `text` (7 to 40 characters) that are a commit of the repository or the
     start of one. A string of digits only counts from 12 characters, so dates and counts in run
@@ -1461,10 +1501,14 @@ def commit_tokens(text: str, commits: set[str]) -> list[str]:
 
 
 def supplement_text_violations(
-    text: str, what: str, terms: dict[str, str], commits: set[str]
+    text: str,
+    what: str,
+    terms: dict[str, str],
+    commits: set[str],
+    names: tuple[str, ...] = OWN_WORKSTREAMS,
 ) -> list[str]:
-    """T4.6 on one text: the T4.3 terms, a home-directory path and a commit hash of the
-    repository."""
+    """T4.6 on one text: the T4.3 terms, a home-directory path, a commit hash of the repository,
+    the name of its working-records folder and a workstream folder name (`names`)."""
     errs = [
         e.replace("anon: ", "supplement: ", 1).replace("(T4.3)", "(T4.6)")
         for e in anon_violations(text, what, terms)
@@ -1473,6 +1517,10 @@ def supplement_text_violations(
         errs.append(f"supplement: {what} holds a home-directory path (T4.6)")
     if commit_tokens(text, commits):
         errs.append(f"supplement: {what} holds a commit hash of the repository (T4.6)")
+    if RECORDS_RE.search(text):
+        errs.append(f"supplement: {what} holds the name of the working-records folder (T4.6)")
+    if workstream_re(names).search(text) or WORKSTREAM_PATH_RE.search(text):
+        errs.append(f"supplement: {what} holds a workstream folder name (T4.6)")
     return errs
 
 
@@ -1554,12 +1602,17 @@ def _supp_zip(
 
 
 def supplement_violations(
-    zpath: Path, where: str, terms: dict[str, str], commits: set[str]
+    zpath: Path,
+    where: str,
+    terms: dict[str, str],
+    commits: set[str],
+    names: tuple[str, ...] = OWN_WORKSTREAMS,
 ) -> list[str]:
     """T4.6: the ZIP is at most SUPPLEMENT_MAX_BYTES; it holds no `.git` directory at any depth;
     no member's name, comment or content holds a T4.3 term, the repository's name, a
-    home-directory path or a commit hash of the repository; and every member is read (a member
-    the check cannot read is a violation, never a pass)."""
+    home-directory path, a commit hash of the repository, the name of its working-records folder
+    or a workstream folder name; and every member is read (a member the check cannot read is a
+    violation, never a pass)."""
     errs: list[str] = []
     size = zpath.stat().st_size
     if size > SUPPLEMENT_MAX_BYTES:
@@ -1578,7 +1631,7 @@ def supplement_violations(
     errs += [f"supplement: {where} member {b} (T4.6)" for b in bad]
     for name, data in texts:
         text = data.decode("utf-8", "replace")
-        errs += supplement_text_violations(text, f"{where} member {name}", terms, commits)
+        errs += supplement_text_violations(text, f"{where} member {name}", terms, commits, names)
     return errs
 
 
@@ -1598,7 +1651,7 @@ def check_supplement(ctx: Ctx) -> list[str]:
     commits, why = repo_commits(ctx.root)
     if commits is None:
         return [f"supplement: {why}; T4.6 cannot check for them"]
-    return supplement_violations(zpath, ctx.rel(zpath), terms, commits)
+    return supplement_violations(zpath, ctx.rel(zpath), terms, commits, workstream_names(ctx.root))
 
 
 def supplement_present(ctx: Ctx) -> bool:

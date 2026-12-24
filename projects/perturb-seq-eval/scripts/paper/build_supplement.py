@@ -9,11 +9,13 @@ supplementary material. This script builds that ZIP from the project's files as 
 in), leaving out the files EXCLUDED names, each with its reason, and adds a README.txt that lists
 what is in it and what is left out. In the text files and the file names it replaces what leads to
 the named repository, as `\\anonhash` does in the anonymised paper: the repository's commit hashes
-(`anoncommit<N>`, the same N for the same commit everywhere), its name (`anonrepo`) and local
-home-directory paths (`/anon/`). Members are written in sorted order with a fixed timestamp and
-mode, so the same files give the same bytes. It then runs `check.py supplement` on the ZIP: a ZIP that holds the author's
-name, e-mail, ORCID, affiliation, GitHub handle, the repository URL, a paper DOI or a `.git`
-directory, or is over 100 MB, is deleted and the build fails (exit 1).
+(`anoncommit<N>`, the same N for the same commit everywhere), its name (`anonrepo`), local
+home-directory paths (`/anon/`), and the names of its working-records folder (`anontool`) and of
+the workstream folders in it (`anonwork<N>`; this project's folder has the name of one). Members
+are written in sorted order with a fixed timestamp and mode, so the same files give the same bytes.
+It then runs `check.py supplement` on the ZIP: a ZIP that holds the author's name, e-mail, ORCID,
+affiliation, GitHub handle, the repository URL, a paper DOI, one of the identifiers above or a
+`.git` directory, or is over 100 MB, is deleted and the build fails (exit 1).
 
 This is not an anonymous copy of the repository: nothing is published. The ZIP is a file the
 author uploads to the venue with the submission.
@@ -143,10 +145,21 @@ def licence(project: Path) -> str | None:
 class Scrub:
     """Replaces the repository's identifiers in a text: its commit hashes (full or short, by the
     rule check.commit_tokens uses), its name (in any case, inside identifiers too, so a renamed
-    module and its imports stay in step) and home-directory paths."""
+    module and its imports stay in step), home-directory paths, and the names of its
+    working-records folder and workstream folders (check.workstream_names)."""
 
-    def __init__(self, check, repo_name: str | None, commits: set[str], numbered: dict[str, int]):
+    def __init__(
+        self,
+        check,
+        repo_name: str | None,
+        commits: set[str],
+        numbered: dict[str, int],
+        names: tuple[str, ...],
+        works: dict[str, int],
+    ):
         self.check = check
+        self.works_re = check.workstream_re(names)
+        self.works = works  # workstream folder name, in lower case -> N
         self.commits = commits
         self.numbered = numbered  # full commit -> N
         self.name_re = re.compile(re.escape(repo_name), re.IGNORECASE) if repo_name else None
@@ -168,6 +181,13 @@ class Scrub:
         if self.path_re:
             text = self.path_re.sub("/anon/", text)
         text = self.check.HOME_RE.sub("/home/anon", text)
+        text = self.works_re.sub(
+            lambda m: f"anonwork{self.works.get(m.group(0).lower(), '')}", text
+        )
+        text = self.check.WORKSTREAM_PATH_RE.sub(r"\1anonwork", text)
+        text = self.check.RECORDS_RE.sub(
+            lambda m: "ANONTOOL" if m.group(0).isupper() else "anontool", text
+        )
         if self.name_re:
             text = self.name_re.sub(_same_case, text)
         return text
@@ -249,8 +269,10 @@ def readme(kept: list[str], left: dict[str, str], lic: str | None = None) -> str
         "",
         "For double-blind review, the text files and file names have the identifiers of the",
         "authors' repository replaced: its commit hashes by anoncommit<N> (the same N for the",
-        "same commit), its name by anonrepo (in identifiers too, so imports still match), and",
-        "local home-directory paths by /anon/.",
+        "same commit), its name by anonrepo (in identifiers too, so imports still match), local",
+        "home-directory paths by /anon/, the name of its working-records folder by anontool, and",
+        "the names of its project and workstream folders by anonwork<N> (the same N for the same",
+        "name).",
         "",
         "Left out, by rule (some tests read files that are left out and do not run from here):",
     ]
@@ -315,18 +337,34 @@ def main(argv: list[str] | None = None) -> int:
     files = _index_files(project)
     kept, left = select(sorted(files))
     shipped = {p: files[p] for p in kept}
+    names = check.workstream_names(Path(top or project))
+    works_re = check.workstream_re(names)
     seen: set[str] = set()
+    works: set[str] = set()
     for p, data in shipped.items():
         for text in (p, data.decode("utf-8")) if _is_text(data) else (p,):
             for t in check.commit_tokens(text, commits):
                 seen.add(min(c for c in commits if c.startswith(t)))
+            works.update(w.lower() for w in works_re.findall(text))
     scrub = Scrub(
-        check, _repo_name(project), commits, {c: i for i, c in enumerate(sorted(seen), 1)}
+        check,
+        _repo_name(project),
+        commits,
+        {c: i for i, c in enumerate(sorted(seen), 1)},
+        names,
+        {w: i for i, w in enumerate(sorted(works), 1)},
     )
-    members = {
-        scrub(p): (scrub(d.decode("utf-8")).encode("utf-8") if _is_text(d) else d)
-        for p, d in shipped.items()
-    }
+    members: dict[str, bytes] = {}
+    source: dict[str, str] = {}
+    for p, d in shipped.items():
+        name = scrub(p)
+        if name in members:
+            print(f"{source[name]} and {p} would both ship as {name}; no ZIP")
+            if out.exists():
+                out.unlink()
+            return 1
+        source[name] = p
+        members[name] = scrub(d.decode("utf-8")).encode("utf-8") if _is_text(d) else d
 
     out.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(out, "w") as z:
@@ -335,7 +373,7 @@ def main(argv: list[str] | None = None) -> int:
             z.writestr(_zinfo(name), members[name], compresslevel=9)
 
     where = os.path.relpath(out)
-    errs = check.supplement_violations(out, where, terms, commits)
+    errs = check.supplement_violations(out, where, terms, commits, names)
     print(f"left out ({len(left)} files):")
     for prefix, reason in EXCLUDED:
         n = sum(1 for p in left if p == prefix or p.startswith(prefix))

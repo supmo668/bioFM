@@ -4293,7 +4293,10 @@ def test_supp_a_working_records_name_in_a_members_text_fails(
     repo, tmp_path, planted, label, compress
 ):
     data = planted.encode()
-    members = {**CLEAN_MEMBERS, "supplementary/src/b.py": _gzip.compress(data) if compress else data}
+    members = {
+        **CLEAN_MEMBERS,
+        "supplementary/src/b.py": _gzip.compress(data) if compress else data,
+    }
     code, lines = run_supplement(repo, _zip(tmp_path / "s.zip", members))
     assert code == 1, lines
     assert all("src/b.py" in ln and ln.endswith("(T4.6)") for ln in lines), lines
@@ -4324,6 +4327,16 @@ def test_supp_words_that_are_not_a_folder_name_pass(repo, tmp_path):
     members = {**CLEAN_MEMBERS, "supplementary/notes.md": text.encode()}
     code, lines = run_supplement(repo, _zip(tmp_path / "s.zip", members))
     assert code == 0, lines
+
+
+def test_supp_the_check_follows_the_folder_the_repository_uses():
+    """The move to a new folder is what put its name in the ZIP: a next move fails here until the
+    check looks for the new name."""
+    top, context, own, _ = Path(check.APPROVALS_REL).parts
+    assert check.RECORDS_RE.fullmatch(top)
+    assert check.WORKSTREAM_PATH_RE.fullmatch(f"{top}/{context}/{own}")
+    assert (ROOT.parents[1] / top / context / own).is_dir()
+    assert set(check.workstream_names(ROOT.parents[1])) > set(check.OWN_WORKSTREAMS)
 
 
 def test_supp_every_workstream_folder_of_the_repository_is_looked_for(repo, tmp_path):
@@ -4736,7 +4749,9 @@ def test_supp_build_replaces_the_working_records_names(tmp_path, capsys):
     assert body["tests/anonwork3.txt"] == "anontool/context/anonwork/z\n"
     assert "anontool" in body["README.txt"] and "anonwork<N>" in body["README.txt"]
     for name, text in body.items():
-        assert not re.search("airdlc|aiadlc|perturb-seq-|other-study", name + text, re.I), name
+        assert not re.search(
+            "airdlc|aiadlc|perturb-seq-|other-study", name + text, re.IGNORECASE
+        ), name
 
 
 def test_supp_build_refuses_two_files_that_get_the_same_name(tmp_path, capsys):
