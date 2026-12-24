@@ -70,7 +70,7 @@ developer interface as out-of-scope / deferred tickets.
   `workstreams/organ-chip-sim/REFRAME-RSI.md`.
 - 2026-12-24 — **Principal direction (CONA-232, 09:15 UTC):** *"Before approving the design (AND),
   straighten out the PVR first on the full initiative that was defined, including my original
-  input."* This revision is the response. (Approval-log row 7.)
+  input."* This revision is the response. (Approval-log row 13.)
 - Carried forward from chipsim-transport-poc (the direct predecessor, same programme): the board's
   standing envelope — molab-first GPU, Vertex only on a recorded insufficiency finding under a $300
   cap, "a null finding is an accepted publishable outcome."

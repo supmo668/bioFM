@@ -43,15 +43,15 @@ Pointer, not a copy — the project index holds the glossary. The deck uses: Env
 | Run mode / lens | define experiment-mode, ml lens | — | define skill authority | Agent · delegated | approvals row 2 |
 | molab credential | session token, never Infisical; Weave fail-closed | vault secret | owner ruling | **Human** | approvals row 3, CONA-232 card 7ec45195 |
 | PVR | approved | — | "accepted" | **Human** | approvals row 4, interaction 04d5cc6e |
-| Reframe reconciliation | minimal anchor; EnvOpt = discipline already built; continue | pivot / data-free | feasibility + no gain from pivot | Agent · delegated | workstream-branch approval log, row 5 there; REFRAME-RSI.md |
-| Reframed blueprint | Approve & continue | Adjust/pivot | applied at stop-clock deadline | **Agent · assumed (no person)** | card 44cdbbca on CONA-232 (deadline_default); workstream-branch approval log, row 6 there |
+| Reframe reconciliation | minimal anchor; EnvOpt = discipline already built; continue | pivot / data-free | feasibility + no gain from pivot | Agent · delegated | approvals row 11; REFRAME-RSI.md |
+| Reframed blueprint | Approve & continue | Adjust/pivot | applied at stop-clock deadline | **Agent · assumed (no person)** | card 44cdbbca on CONA-232 (deadline_default); approvals row 12 |
 | D-1 realization | new five-verb façade over landed pipeline | resurrect aviary stub | stub has no score verb, no surrogate wiring (N-1) | Agent · assumed | A&D §0.2 D-1, Q1 |
 | D-2 uncertainty | bagged K=5 ensemble | seed-only ensemble | seed-only = identically-zero SD | Agent · assumed | A&D D-2, review finding #1 (CRITICAL) |
 | D-6 EnvOpt | adopt traceability + verifier integrity (already built) + 1 cheap check | adopt loop machinery now | loop = PVR's deferred Phase B/C | Agent · assumed | A&D §A6 D-6, CONA-261 |
 
 Two decisions carry a human: the molab credential ruling and the PVR approval. The reframe reconciliation, the blueprint acceptance (deadline default) and the three design calls (D-1/D-2/D-6) are agent-made; the unconfirmed ones are listed under *What we do not claim*.
 
-*Row numbers:* rows 1–4 are the same everywhere. The reframe rows (5 and 6) are numbered as on the workstream branch `ctx/organ-chip-sim/work/matthew-mo`, which is not yet on GitHub `main`; on `main`, rows 5–10 are the design decisions D-1 to D-6. The card on CONA-232 is the primary evidence for the deadline default.
+*Row numbers:* rows 5–10 are the design decisions D-1 to D-6; the reframe reconciliation and the deadline-default blueprint acceptance are rows 11 and 12 (they were 5 and 6 on the workstream branch before it was merged with `main`). The card on CONA-232 is the primary evidence for the deadline default.
 
 ---
 
@@ -101,7 +101,7 @@ Two decisions carry a human: the molab credential ruling and the PVR approval. T
 - **Say:** The vision said "without data constraints." We could not support that literally. Training a model only on its own synthetic output provably collapses — that is the Shumailov Nature result. So we reframed to "minimally anchored": keep one small frozen real-data anchor in the loop as the external truth signal. This is a feasibility fact, not a preference, and the owner independently proposed the same reframe.
 - **Point:** fully data-free self-improvement collapses; a frozen anchor is the feasibility condition.
 - **Decision and reasoning:** keep a frozen anchor ⇒ the loop stays honest; alt = data-free RSI ⇄ model collapse, no publishable result; By: Human (owner 17:04 reframe) + Agent · delegated reconciliation.
-- **Evidence:** PVR A2; research/blm-env-construction-feasibility.md; REFRAME-RSI.md §2; approvals row 5.
+- **Evidence:** PVR A2; research/blm-env-construction-feasibility.md; REFRAME-RSI.md §2; approvals row 11.
 - **If asked:** "Is this just giving up on the vision?" → no — it is the condition that makes the vision's loop publishable instead of collapse-prone. · "How little data?" → a frozen never-trained-on anchor; the synthetic generation expands coverage around it.
 - **⚠ Weak point:** "minimal" is not yet quantified — how small the anchor can be is itself a Phase C research question.
 - **Bridge:** given that, we deliberately scoped small.
@@ -130,7 +130,7 @@ Two decisions carry a human: the molab credential ruling and the PVR approval. T
 - **Say:** The owner left one choice open: continue the lung/intestinal direction, or pivot to another barrier. My engineering recommendation is continue, and the reason is structural: every well-documented barrier has the identical anchored-surrogate shape, so a pivot would discard the built engine, the design, and the chosen anchor for no feasibility gain. I have to be straight with you on process, though: this was accepted by a stop-clock deadline default at 01:19 UTC — no person actually answered. You can still change it: say so on CONA-232.
 - **Point:** continue is recommended; a pivot buys nothing; **no person has yet confirmed it**.
 - **Decision and reasoning:** continue intestinal-anchored substrate ⇒ keep built work; alt = pivot (BBB/skin) ⇄ discards PoC + design + anchor, same architecture; By: Agent · assumed, deadline default.
-- **Evidence:** REFRAME-RSI.md §4; card 44cdbbca on CONA-232 (resolutionSource deadline_default); workstream-branch approval log row 6; CEO note 2026-12-24 01:42.
+- **Evidence:** REFRAME-RSI.md §4; card 44cdbbca on CONA-232 (resolutionSource deadline_default); approvals row 12; CEO note 2026-12-24 01:42.
 - **If asked:** "Why did a clock decide this?" → the 12-hour no-indefinite-block clock applied my recommendation when no one answered in time; it is reversible by the owner on CONA-232. · "What would make you pivot?" → a barrier with a materially better frozen anchor, or an owner preference; none is known. · "Is anything locked in?" → no — nothing built or spent; Adjust still wins.
 - **⚠ Weak point:** this is the weakest point in the whole deck — a vision-level direction currently rests on an agent assumption, not a human decision. Concede it plainly and invite the override.
 - **Bridge:** one more design call worth defending — how we keep uncertainty honest.
@@ -172,7 +172,7 @@ Two decisions carry a human: the molab credential ruling and the PVR approval. T
 
 | Question | Short answer | Evidence | Who decided |
 |---|---|---|---|
-| A clock decided to continue, not a person — why should the board trust it? | It applied the recommendation under the no-indefinite-block rule; the owner can still change it on CONA-232 and nothing is built or spent. | card 44cdbbca on CONA-232 (deadline_default); workstream-branch approval log row 6 | Agent · assumed (CTO) |
+| A clock decided to continue, not a person — why should the board trust it? | It applied the recommendation under the no-indefinite-block rule; the owner can still change it on CONA-232 and nothing is built or spent. | card 44cdbbca on CONA-232 (deadline_default); approvals row 12 | Agent · assumed (CTO) |
 | You reframed "without data constraints" — isn't that abandoning the vision? | It is the feasibility condition that makes the vision's loop publishable; data-free collapses (Shumailov). The owner proposed the same reframe. | PVR A2; blm-env-construction-feasibility.md; owner 17:04 | Human + Agent · delegated |
 | Is EnvOpt adoption substantive or cosmetic compliance? | The discipline it names (frozen anchor, leakage re-assertion, deterministic replay, fail-closed tracing) is load-bearing and pre-dates the ask; declining its RL-loop machinery is the one-ticket-per-scope rule, not avoidance — that machinery *is* the deferred Phase B/C. | A&D §A6; CONA-261; approvals row 211 | Agent · assumed |
 | If barriers are interchangeable (your continue argument), what does "lung-chip" mean — and if not, isn't the anchor on the wrong tissue? | The *method shape* (an anchored surrogate) is interchangeable; the *data* is not. We claim only method validation on the best clean public anchor (intestinal), never lung fidelity — stated as a hard limitation on every surface. Lung is the program's eventual domain, earned later, not claimed now. | PVR R2; A&D §10; REFRAME-RSI.md §4 | Human (PVR) |
@@ -190,4 +190,4 @@ Two decisions carry a human: the molab credential ruling and the PVR approval. T
 - EnvOpt — *Closed-Loop Environment Optimization for Agent Post-Training*, arXiv 2611.41901.
 - Shumailov et al., "AI models collapse when trained on recursively generated data", *Nature* s41586-024-07566-y.
 - TDC `Caco2_Wang`, `pgp_broccatelli` (CC BY 4.0, PyTDC); Boltz-2 (MIT, jwohlwend/boltz).
-- PVR — CONA-233; A&D + build plan — PR #117 (merged 2026-12-24) / CONA-240; EnvOpt evaluation — CONA-261; REFRAME-RSI.md; approvals.md (rows 5–6 as numbered on the workstream branch).
+- PVR — CONA-233; A&D + build plan — PR #117 (merged 2026-12-24) / CONA-240; EnvOpt evaluation — CONA-261; REFRAME-RSI.md; approvals.md (rows 11–12).

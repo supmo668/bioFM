@@ -119,7 +119,10 @@ generator/self-improvement loop), **n/a** (no meaningful analog for this project
 first environment* are E7 and E8 — and both are already in the design, so EnvOpt's contribution
 there is **corroboration + one cheap optional sanity check**, not new scope. E1/E3-builder/E4 are
 the EnvOpt *loop*; they are the deferred generator/self-improvement work (§6 "what stays out").
-E2/E5 only become meaningful once that loop exists; E6 never applies.
+E2 only becomes meaningful once that loop exists (there are no agent-under-improvement trajectories
+to map yet). E5 is **not** deferred — its spirit (a non-degenerate, discriminating signal) is
+already present, as the §4 table verdict states (the `log_papp_sd > 0` invariant + the null-bar
+delta; A&D §A6). E6 never applies.
 
 ## 5 · Feasibility of a lab-on-chip environment / world model built on these elements
 
@@ -144,9 +147,12 @@ training loop.
 2. an **independent acceptance gate on *generated* environments** (E3-reviewer) — partly reusable
    from the sealed-suite + `reviewer-ml` discipline, but today that gate checks the *one*
    hand-built environment, not a stream of generated ones;
-3. a **tracked target metric + feedback signal** the loop optimises (E4) — the frozen-anchor
-   LBM-vs-baseline `Delta` (R3) is the natural, already-built candidate, which is what keeps the
-   loop honest;
+3. a **tracked target metric** (E4) — the frozen-anchor LBM-vs-baseline `Delta` (R3) is the
+   natural, already-built candidate. **Fence (A&D §A6):** the frozen anchor is read *once per round
+   as a held-out report* and is **never** a feedback or selection target the loop optimises against;
+   rounds are proposed and accepted by a criterion independent of the anchor, else it is M7
+   selection-on-held-out and burns the anchor's never-trained-on status (R4). Read that way, the
+   report is what keeps the loop honest;
 4. a **non-degeneracy / learnable-signal guard** (E5 analog) — the `log_papp_sd > 0` invariant and
    the null bar already supply the seed of this.
 
@@ -161,10 +167,12 @@ one is *not* EnvOpt's:
   result is a valid, recorded outcome** — i.e. the environment as a rigorously validated artifact
   with the intestinal→lung limitation stated on every surface (A&D §10, R2/R6). This is a method
   contribution, publishable on its own terms, and it is the branch's actual deliverable.
-- *The EnvOpt-analog showcase* (spike-gated): at least one round where an **automated refinement
-  measurably improved the held-out frozen-anchor metric under full traceability**, with the null
-  outcome honestly reported. Feasible *in principle*, but it depends entirely on (3) above — an
-  external validation anchor in the loop. Without it, a loop trained on its own generated
+- *The EnvOpt-analog showcase* (spike-gated): at least one round — **accepted by a criterion
+  independent of the frozen anchor** (e.g. a validation split) — whose **held-out frozen-anchor
+  report, read once per round, then shows measurable improvement under full traceability** (A&D §A6
+  fence), with the null outcome honestly reported. The anchor is the honest external *check*, never
+  the metric the round was selected on. Feasible *in principle*, but it depends entirely on (3)
+  above — an external validation anchor kept in the loop as a report. Without it, a loop trained on its own generated
   signal inherits the model-collapse / drift risk the companion doc documents
   (`blm-env-construction-feasibility.md`: "a loop trained purely on its own model-generated data
   has no external anchor … robustly predicts quality/diversity degradation").
@@ -183,8 +191,11 @@ follow-on tickets. Mapping EnvOpt's elements onto that line:
 - **Falls on the deferred side (the generator + self-improvement loop):** **E1** (the closed
   `DataAgent→TrainEval→UpdateContext` loop), **E3-builder** (the Env Builder / automated
   environment generator), **E4** (target-conditioned context refinement — the self-improvement
-  bookkeeping). **E2** (behavioral map) and **E5** (learnable-task ratio) are only meaningful once
-  that loop produces trajectories/rewards, so they are deferred too.
+  bookkeeping). **E2** (behavioral map) is only meaningful once
+  that loop produces trajectories to map, so it is deferred too. **E5** (learnable-task ratio) is
+  **not** deferred: its spirit — a non-degenerate, discriminating signal — is already present in the
+  first environment (the `log_papp_sd > 0` non-degeneracy invariant + the null-bar delta; §4 table,
+  A&D §A6), so it is spirit-already-present, not deferred loop machinery.
 - **Permanently not applicable:** **E6** (GRPO policy training) — organ-chip-sim trains no agent.
 - **Stays in the first environment (and is already built):** **E7** (verifier integrity: frozen
   anchor, leakage check, null bar, deterministic replay) and **E8** (traceability: Weave +
@@ -230,12 +241,11 @@ follow-on tickets. Mapping EnvOpt's elements onto that line:
 
 ## Sources
 
-- **EnvOpt Notion entry** — *EnvOpt: Closed-Loop Environment Optimization for Agent Post-Training*,
-  arXiv 2611.41901, cs.AI, authors Huang et al., v1 2026-11-30 / v2 2026-12-03 (page properties,
-  read 2026-12-23). https://app.notion.com/p/43f749bd250d81898b80c3b293aecb4a
-- **Crash course — EnvOpt: closed-loop environment optimization** (child page; loop, three
-  components, LTR, results table, "Read it critically" limits, failure map, leaky-verifier
-  practice). https://app.notion.com/p/43f749bd250d81e4bf9ccb71956eb74b
+- **EnvOpt** — *EnvOpt: Closed-Loop Environment Optimization for Agent Post-Training*,
+  arXiv 2611.41901, cs.AI, authors Huang et al., v1 2026-11-30 / v2 2026-12-03 (read 2026-12-23).
+  Internal workspace notes on this paper (the entry page and a crash-course child page covering the
+  loop, the three components, LTR, the results table, the "Read it critically" limits, the failure
+  map and the leaky-verifier practice) back the summary above; the paper itself is the public source.
 - **arXiv primary source** — abstract (https://arxiv.org/abs/2611.41901) and HTML
   (https://arxiv.org/html/2611.41901), method + setup + results read this session (PDF extraction
   unavailable on host; HTML read 0–100,000 of 101,597 chars).
