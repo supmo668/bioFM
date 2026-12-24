@@ -2,7 +2,7 @@
 name: a-ruling-can-launder-the-error-its-fork-protected-against
 confidence: 1.000
 created: 2026-11-03T17:46:50Z
-last_reinforced: 2026-12-22T09:42:56Z
+last_reinforced: 2026-12-24T12:16:10Z
 ttl_days: 30
 triggers: [approvals.md, approval-log, ruling, ratified, findings-staging, poc_compounds.yaml]
 tags: []
