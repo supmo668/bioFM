@@ -18,8 +18,9 @@ Readings of the contract this suite relies on (stated so a failure can be traced
   either base resolves.
 - YAML dates and UTC times are written unquoted (``2026-12-17``, ``2026-12-17T10:00:00Z``), as a person
   writing the file would; a loader sees date/datetime values.
-- The approvals log is ``<root>/workstreams/perturb-seq-peer-review/approvals.md``; a row exists when its
-  ``| <n> |`` table line does.
+- The approvals log is ``<root>/<context root>/perturb-seq-peer-review/approvals.md``; a row exists when its
+  ``| <n> |`` table line does. The context root is where the checkout under test holds that log:
+  ``airdlc/context`` (CONA-266), else ``workstreams``. The fixture root uses the same one.
 - The "delivery month" of T8.2 is the month the check runs in (the only clock the CLI has).
 - A ``stopped`` item's ``card`` names the card (``K1`` .. ``K5``).
 """
@@ -40,7 +41,8 @@ WS = "perturb-seq-peer-review"
 PROJECT_REL = Path("projects/perturb-seq-eval")
 PR_REL = PROJECT_REL / "paper" / "peer_review"
 SCRIPTS_REL = PROJECT_REL / "scripts" / "peer_review"
-APPROVALS_REL = Path("workstreams") / WS / "approvals.md"
+# CONA-266 moves workstreams/<ws>/ to airdlc/context/<ws>/ with the same content. New location first.
+CONTEXT_ROOTS = (Path("airdlc/context"), Path("workstreams"))
 
 CONCEPT_DOI = "10.5281/zenodo.19716140"
 V063_DOI = "10.5281/zenodo.24519260"
@@ -160,14 +162,27 @@ def _find_repo() -> Path:
         return Path(env).resolve()
     here = Path(__file__).resolve()
     for parent in here.parents:
-        if (parent / PROJECT_REL).is_dir() and (parent / "workstreams").is_dir():
+        if (parent / PROJECT_REL).is_dir() and any((parent / r).is_dir() for r in CONTEXT_ROOTS):
             return parent
     # The referee may stage this directory outside the checkout; fall back to the cwd's git top.
     out = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True)
     return Path(out.stdout.strip() or ".").resolve()
 
 
+def find_approvals_rel(repo: Path) -> Path:
+    """Where ``repo`` holds this workstream's approvals log, new location first.
+
+    Neither location is an error, never a default: a fixture log written where the checker does not look
+    would let every "must fail" approvals test pass without checking anything."""
+    for root in CONTEXT_ROOTS:
+        rel = root / WS / "approvals.md"
+        if (repo / rel).is_file():
+            return rel
+    raise RuntimeError(f"no {WS}/approvals.md under any of {[r.as_posix() for r in CONTEXT_ROOTS]} in {repo}")
+
+
 REPO = _find_repo()
+APPROVALS_REL = find_approvals_rel(REPO)
 CHECK = REPO / SCRIPTS_REL / "check.py"
 CITATIONS = REPO / SCRIPTS_REL / "citations.py"
 
