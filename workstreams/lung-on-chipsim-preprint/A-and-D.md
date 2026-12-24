@@ -122,6 +122,7 @@ All return `list[Finding(check, path, line, message)]`; `run_all` runs them in o
   so the snapshot reads as distinct canonical identities and as rows, never bare) and
   `\claim<Key>Value` for table cells only. Prose using `...Value` outside a table is a number-check
   finding, which is how R5's same-sentence rule is enforced.
+  A count of one takes its subject's singular ("1 compound …", never "1 compounds …").
 - **Adjudication-outcome table and figure.** Verdict × count, every cell a manifest value.
 - **Evidence-bar table and figure.** `ledgers.evidence_bar_rows(reaudit)` parses the re-audit
   ledger's per-compound tables by section heading into `EvidenceBarRow(compound, doi, bar,
