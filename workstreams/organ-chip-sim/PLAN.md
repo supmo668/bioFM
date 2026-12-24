@@ -1,7 +1,12 @@
 # Build plan — organ-chip-sim (first environment)
 
-Ordered from the A&D (`AND.md`, §12) under the principal-approved PVR envelope (approval row 4)
-and the molab/Weave ruling (row 3). Task ids are `[A-Z]?<phase>.<task>`; each names the files it
+Ordered from the A&D (`AND.md`, §12) under the **re-approved full-initiative PVR** envelope
+(approval rows 13–14, re-approved 2026-12-24) and the molab/Weave ruling (row 3). This plan builds
+**Phase A only** (the first runnable transport Environment, R1–R7) plus the R12 Phase-A surface
+slice (P4.1). The PVR's Phase B (generator, R8–R9) and Phase C (self-improvement loop, R10–R11) are
+defined and spike-gated: this plan carries only their **feasibility-spike gates** (B1.1, C1.1, after
+Phase 5), which design and build no generator or loop — a passing spike opens that phase's own build
+ticket with its own A&D. Task ids are `[A-Z]?<phase>.<task>`; each names the files it
 touches, starts from a failing test, lands the minimal implementation that makes it pass,
 verifies and commits — **no placeholders, no TODO stubs**. GPU is needed only in Phase 5.
 
@@ -196,13 +201,16 @@ pause-prompt seam.
 
 ## Phase 4 — Owner surface and report (no GPU)
 
-**P4.1 marimo notebook**
-- Closes: R2, R6 · Blocked by: P2.5 · GPU: no
+**P4.1 marimo notebook (R12 Phase A surface)**
+- Closes: R2, R6, **R12 (Phase A slice)** · Blocked by: P2.5 · GPU: no
 - Files: `notebooks/organ_chip_sim_env.py`. Drives the five verbs interactively over the `env`
-  library (compound picker, barrier/dose sliders, trajectory, U1 readout, on-demand anchor delta);
-  imports the library, defines no second implementation (S7).
+  library and, per R12's Phase A acceptance, shows the environment's **inputs** (compound picker,
+  barrier/dose sliders), the **prediction with its within-ensemble uncertainty** (U1 readout), and
+  the **LBM-vs-baseline anchor metric** (on-demand anchor delta, `UNAVAILABLE` pre-Phase-5, shown
+  honestly), with the trajectory in between; imports the library, defines no second implementation (S7).
 - Verify: the notebook compiles and runs end-to-end on the fallback arm with the LBM arm
-  `UNAVAILABLE`; a test asserts it is a view (no scoring defined in the notebook).
+  `UNAVAILABLE`; a test asserts all three R12 display elements are present (inputs, U1, the anchor-metric
+  surface) and that it is a scoring-free view of the library (no scoring defined in the notebook).
 
 **P4.2 Report carries the limitation and U1**
 - Closes: R2, R6 · Blocked by: P3.1 · GPU: no
@@ -244,6 +252,42 @@ pause-prompt seam.
   ledger row per experiment; trip-wire at 40 trials stops for a fresh PVR §1–§3 diagnosis.
 - Verify: the LBM-vs-baseline delta (U2) is reported with spread + a `positive|null|negative`
   verdict; the report states the transfer limitation; a null renders as a contribution.
+
+---
+
+## Phases B and C — spike gates (defined by the re-approved PVR; no build here)
+
+> These are the PVR's Phase B (feed-forward generator, R8–R9) and Phase C (async self-improvement
+> loop, R10–R11). Each is **spike-gated**: the task below is the **bounded feasibility spike only**,
+> reusing the Phase A engines (§2/§3 five-verb shape, §6 frozen-anchor scoring). **No generator and
+> no loop is designed or built here.** A passing spike opens that phase's own build ticket **with its
+> own A&D and sealed suite**; a failing/collapsing spike is an accepted recorded outcome that opens
+> no build (no fabrication). They are listed so the plan accounts for every PVR requirement; they are
+> not part of the Phase A build order (Phases 0–5) and consume no Phase A budget.
+
+**B1.1 Phase B feasibility spike — feed-forward environment generator**
+- Closes: R8, R9 · Blocked by: P5.4 · GPU: maybe (spike-scoped) · Spend: $0 expected (molab-first, D-3)
+- The riskiest-claim spike (PVR goal 6): from a target/NL specification, does a BLM-driven generator
+  compose a runnable environment — of the Phase A five-verb, frozen-anchor-judged shape (R9) — that
+  matches a held-out reference **better than a fixed baseline**? Reuses the Phase A engines and anchor
+  unchanged; writes no generator design. On a pass, open the Phase B build ticket with its own A&D;
+  on a fail, record the null and open no build.
+- Verify: the spike reports the match metric + its uncertainty against the held-out reference; the
+  generated environment exposes the five verbs and is scored against the frozen never-trained-on
+  anchor (R9); a passing spike opens the Phase B build ticket + A&D, a failing one opens no build.
+
+**C1.1 Phase C feasibility spike — async self-improvement loop**
+- Closes: R10, R11 · Blocked by: B1.1 · GPU: maybe (spike-scoped) · Spend: $0 expected (molab-first, D-3)
+- The riskiest-claim spike (PVR goal 7): over the generator + surrogate with the frozen anchor kept
+  in the loop, do rounds of synthetic expansion **improve the held-out frozen-anchor metric without
+  collapse** under minimal anchoring, with a learned (not physics) oracle? Enforces the §A6 anchor
+  fence (R11): the frozen anchor is a *reported* external check only — never entered into any
+  training/calibration bucket and never a selection target; a leakage + drift check runs each round
+  or the round is rejected. Writes no loop design.
+- Verify: the spike reports whether the held-out frozen-anchor metric improves across rounds without
+  collapse; each round's anchor read is a held-out report (never a selection target) with a per-round
+  leakage + drift check (R11); a passing spike opens the Phase C build ticket + A&D, a
+  failing/collapsing one opens no build.
 
 ---
 

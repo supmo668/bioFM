@@ -1,10 +1,19 @@
 # A&D — organ-chip-sim (first environment): Architecture & Design
 
-Built from the **principal-approved PVR** (`PVR.md`, approval log row 4, interaction
-`04d5cc6e`, 2026-12-22) and the principal ruling on molab/Weave (approval log row 3). This is
-the *how* for the PVR's *what/why*; it does not renegotiate the envelope or the requirements
-R1–R7. Scope is closed under approvals row 211: new scope arriving after approval opens a new
-ticket.
+Built from the **re-approved full-initiative PVR** (`PVR.md`, "From Vision to Environment",
+approval log rows 13 and 14 — reopened at principal direction and re-approved 2026-12-24,
+interaction `1b6972bb` on CONA-232) and the principal ruling on molab/Weave (approval log row 3).
+It supersedes the narrower first-environment PVR (row 4, card `04d5cc6e`, 2026-12-22) that this
+document originally cited.
+
+**This A&D designs Phase A only** — the first runnable transport Environment, **R1–R7**. The
+re-approved PVR frames the initiative as a three-phase program: Phase B (feed-forward generator,
+R8–R9) and Phase C (async self-improvement loop, R10–R11) are **defined** program phases, each
+spike-gated with its own build ticket and its own A&D on a passing spike (no design here); R12 (the
+developer surface) is built incrementally and its Phase A slice is the local surface of §9. This is
+the *how* for the PVR's *what/why* for Phase A; it does not renegotiate the envelope or R1–R7. Scope
+is closed under approvals row 211: a build per ticket, so Phases B/C open their own build tickets at
+their spikes.
 
 **Class: refine.** `FOUND BY: experiment (learning)` (`SELECTION.md`); the `ml` lens is set
 (`.claude/workstreams/organ-chip-sim/context.json`, approval rows 1–2). This workstream refines
@@ -30,12 +39,14 @@ program. The frozen real-data anchor (TDC `Caco2_Wang` passive permeability + Pg
 in the loop**: a self-improving loop with no real-data anchor is ruled out on feasibility (model
 collapse), so the frozen anchor is the external truth signal that keeps a later loop honest rather
 than collapse-prone. The **environment generator** and the **async self-improvement loop** are the
-program's **Phase B and Phase C** respectively — each its own spike-gated follow-on ticket, already
-deferred by the PVR (A3). **Nothing in this design builds them**; this framing adds context only and
-changes no requirement, task or success criterion, and reopens no scope (approvals row 211). Source:
-the CTO reconciliation `workstreams/organ-chip-sim/REFRAME-RSI.md` and approval-log rows 5–6 (the
-RSI reframe and the reframed-blueprint acceptance), both on `ctx/organ-chip-sim/work/matthew-mo` at
-`c83530cb`.
+program's **Phase B (generator, R8–R9) and Phase C (self-improvement loop, R10–R11)** respectively —
+each a **defined** program phase in the re-approved PVR (PVR assumption A3), **spike-gated, its build
+not started**, each opening its own build ticket and A&D on a passing spike. **Nothing in this design
+builds them**; this framing adds context only and changes no Phase-A requirement, task or success
+criterion, and reopens no scope (approvals row 211). Source: the re-approved full-initiative PVR
+(`PVR.md`; approval-log rows 13–14) and the CTO reconciliation
+`workstreams/organ-chip-sim/REFRAME-RSI.md`; the RSI reframe and the reframed-blueprint acceptance are
+approval-log rows 11 and 12.
 
 ---
 
@@ -49,7 +60,7 @@ change the design. Each was read in this session against the landed sources
 
 | # | Question (from the PVR / its open items) | Measured result | Consequence for the design |
 |---|---|---|---|
-| N-1 | Does `projects/lung-on-chipsim/chipsim/sandbox/env.py` (PVR A4) already draft the five verbs `configure/reset/step/observe/score` over the surrogate? | **No.** The file is `LungMembraneEnv(Environment[...])` written to the **aviary** contract (`reset`/`step`/`export_frame` + four tool methods), has **no `score` verb** (reward is hardwired `0.0`, by design), its outcome tool `predict_exposure` **raises `NotImplementedError`** in the ready branch, it carries `ENV_VERSION="0.1.0-prewired"`, and it **does not import `chipsim_transport`** (zero grep hits). Its "Wire `chipsim.transport` here" refers to lung's *own* ODE package, not the surrogate pipeline. | The PVR's A4 realization premise is approximate. The five-verb Environment is **net-new** and is built as a thin façade over the landed `chipsim-transport` pipeline, **not** by resurrecting the aviary stub. Decision D-1, §Approaches. |
+| N-1 | Does `projects/lung-on-chipsim/chipsim/sandbox/env.py` (the prewired env the *prior* first-environment PVR named) already draft the five verbs `configure/reset/step/observe/score` over the surrogate? | **No.** The file is `LungMembraneEnv(Environment[...])` written to the **aviary** contract (`reset`/`step`/`export_frame` + four tool methods), has **no `score` verb** (reward is hardwired `0.0`, by design), its outcome tool `predict_exposure` **raises `NotImplementedError`** in the ready branch, it carries `ENV_VERSION="0.1.0-prewired"`, and it **does not import `chipsim_transport`** (zero grep hits). Its "Wire `chipsim.transport` here" refers to lung's *own* ODE package, not the surrogate pipeline. | The re-approved PVR A4 states the Phase-A realization as the five-verb contract over the learned surrogate directly — so this design **implements** A4; the prewired stub N-1 measured is not that contract. The five-verb Environment is **net-new** and built as a thin façade over the landed `chipsim-transport` pipeline, **not** by resurrecting the aviary stub. Decision D-1, §0.2. |
 | N-2 | Does the surrogate emit a within-ensemble uncertainty today (R2)? | **No.** `SurrogatePrediction` is two scalars (`log_papp`, `efflux_propensity`); `TrainedSurrogate.predict` returns one point estimate per head. The only spread that exists is the eval harness's **across-seed** SD (`ArmScore.spread`, `np.std(ddof=1)`), which resamples the scaffold split per seed — a different quantity, used for the R3 delta. | Within-ensemble predictive uncertainty is net-new (D-2). Two distinct uncertainties are kept separate throughout: **(U1)** per-prediction within-ensemble SD at a fixed fold (R2), **(U2)** the existing across-seed delta spread (R3). |
 | N-3 | Does `runners/molab.py` already treat a stale session as the principal's ruling (row 3) requires? | **Partly.** `probe()` classifies `410 → TERMINATED` ("credential problem, do not escalate"), `>=500 → DOWN` (the only finding-justifying state), and never leaks the token (`test_probe_never_leaks_the_token`). But `run()` on a terminated runner **raises `RunnerError`**; there is no owner-renewal-prompt path, and the predecessor sourced the token from Infisical `/dev/molab`. | The 410-is-not-a-finding mechanism is reused unchanged. The refine adds a **pause-and-prompt-owner** seam (D-3) and removes the Infisical source: the token is an owner-supplied **session** credential (row 3), never stored. |
 | N-4 | Is the `@stage` trace+checkpoint seam fail-closed without a Weave backend (R7)? | **Yes.** `obs/weave.py:init_tracing` raises `TracingError` if `WANDB_API_KEY` is unset, if `weave` is unimportable, or if `weave.init` throws ("Refusing to run untraced"); it never degrades to an untraced run (`test_missing_credential_fails_loud`, `test_unreachable_backend_fails_loud`). | R7's fail-closed behaviour is inherited. The refine's only R7 work is to put **every** verb that does real work under `@stage` so *every run* — scoring included — traces and checkpoints, and to target a new Weave project `organ-chip-sim` (§8). |
@@ -72,7 +83,9 @@ scaffold counts) are inherited from the predecessor A&D (M-1…M-6) and are enco
   the environment is realized in; R1's behaviour (a transport outcome through the five verbs) is
   unchanged. **Rationale:** the engine is clean, tested and landed; the aviary stub has no
   `score`, no surrogate wiring, and carries an unrelated RL/0.0-reward framing and a cross-project
-  dependency (N-1). Diverges from the PVR's A4 wording → surfaced as **Q1** for the blueprint gate.
+  dependency (N-1). The re-approved PVR A4 states this five-verb-over-surrogate realization; D-1
+  additionally chooses to build it **net-new** over the landed pipeline rather than resurrect the
+  prewired stub → carried as **Q1** for the blueprint gate.
 - **D-2 — Within-ensemble uncertainty is a K-member *bagged* surrogate ensemble** (§5.1). `observe()`
   and `score()` report the mean prediction and the **between-member SD** over `K` surrogates, where
   each member is fit on an **independent bootstrap resample of the train fold** and the GBT members
@@ -92,7 +105,7 @@ scaffold counts) are inherited from the predecessor A&D (M-1…M-6) and are enco
   issue), never a Vertex escalation and never an Infisical read/write. **By: Human** (principal
   ruling, approval row 3). **No tier** (a person decided it). The LBM arm then reports
   `UNAVAILABLE` and the environment still runs on the RDKit arm (CPU).
-- **D-4 — Every verb that does work runs under `@stage`** (§8). So R7 (trace) and R8-style
+- **D-4 — Every verb that does work runs under `@stage`** (§8). So R7's trace and its
   checkpoint/resume cover *every* run including a pure-CPU `score()`, fail-closed. **By: Agent ·
   delegated** (authority: PVR R7 "any run … each pipeline stage emits a Weave trace"). **Tier: T3.**
 - **D-5 — The transporter panel, surrogate class, and sandbox physics are inherited from the
@@ -102,7 +115,7 @@ scaffold counts) are inherited from the predecessor A&D (M-1…M-6) and are enco
   `subsample`/`max_features`, which `TransportSurrogate.fit` / `_new_estimator` must accept as
   parameters — the only change to the inherited surrogate.
 - **D-6 — EnvOpt's foundation for the first environment is its traceability + verifier-integrity
-  discipline, already embodied; its loop machinery is the PVR's already-deferred work** (§A6, from
+  discipline, already embodied; its loop machinery is the PVR's Phases B and C (defined, spike-gated, build not started)** (§A6, from
   the CONA-261 research `research/envopt-adoptable-elements.md`, answering the board's change-request
   on the blueprint card). The only *new* adoption is EnvOpt's cheapest verifier check — a
   do-nothing/known-good output-range sanity pair sealed in §6 — at ~nil cost and with no agent-written
@@ -112,8 +125,8 @@ scaffold counts) are inherited from the predecessor A&D (M-1…M-6) and are enco
   executable task+verifier) is a different object from this project's scientific world model, so only
   its discipline elements transfer, and those are already the design's integrity spine (§6, §8,
   §A3–§A5). The generator/self-improvement loop (EnvOpt E1/E3-builder/E4/E2) maps onto the PVR's
-  explicitly-deferred spike-gated follow-on; EnvOpt E5 (learnable-task ratio) and E3-acceptance-gate
-  are spirit-already-present (§A6), not deferred; GRPO policy training (E6) never applies. Reopens no scope
+  Phases B and C (defined, spike-gated, build not started); EnvOpt E5 (learnable-task ratio) and E3-acceptance-gate
+  are spirit-already-present (§A6), not Phase B/C machinery; GRPO policy training (E6) never applies. Reopens no scope
   (approvals row 211).
 
 ### 0.3 Requirement coverage (the plan-validity check)
@@ -127,9 +140,19 @@ scaffold counts) are inherited from the predecessor A&D (M-1…M-6) and are enco
 | R5 deterministic replay (same config+seed → same scores exactly) | §2.3, §5.1 | sealed: a repeated `configure→…→score` at a fixed config+seed reproduces the scores exactly |
 | R6 molab-first, $0-expected, recorded escalation; session token at runtime, never Infisical | §7 (reused S2 + D-3) | sealed: policy default is molab for every leg; `VertexRunner` unconstructible without a ledger finding; a 410 pauses and prompts, writes no finding, reads no Infisical; spend guard halts at the cap |
 | R7 every run Weave-traced + checkpointed; fail-closed with no backend | §8, §A4 (reused S1) | sealed: each verb is a `@stage`; an unreachable/credential-less backend raises; a resumed run reuses checkpoints and re-issues no paid call |
+| R8 feed-forward generator — feasibility proven before build (**PVR Phase B, spike-gated**) | **no design here** — a defined program phase; opens its own build ticket and its own A&D on a passing spike | the Phase B feasibility spike **PLAN B1.1** (no design in this A&D); the riskiest-claim test is written there |
+| R9 generator reuses the Phase A engines + anchor (**PVR Phase B**) | **no design here** (Phase B) — Phase A **leaves in place** the five-verb Environment contract (§2, §3) and the frozen-anchor-judged scoring (§6) a generated environment must reuse by construction | **PLAN B1.1** (the spike's generated env exposes the five verbs and is anchor-judged); fully in the Phase B build/A&D |
+| R10 async self-improvement loop — feasibility proven before build (**PVR Phase C, spike-gated**) | **no design here** — a defined program phase; opens its own build ticket and its own A&D on a passing spike | the Phase C feasibility spike **PLAN C1.1** (no design in this A&D); the riskiest-claim test is written there |
+| R11 minimal anchoring enforced in the loop (**PVR Phase C**) | **no design here** (Phase C) — Phase A **leaves in place** the §A6 **anchor fence** (the frozen anchor is a *reported* external check only, never a feedback or selection target the loop optimizes against) the loop must honor | **PLAN C1.1** (the spike enforces the §A6 fence + a per-round leakage/drift check); fully in the Phase C build/A&D |
+| R12 the developer surface shows the work (**Phase A slice**) | §9 — the local marimo surface shows the environment's **inputs** (compound, barrier/dose), the **prediction with its within-ensemble uncertainty** (U1), and the **LBM-vs-baseline anchor metric** (the anchor `Delta`, recorded `UNAVAILABLE` until the Phase-5 GPU pass) | P4.1 (plan): the notebook renders inputs + U1 + the on-demand anchor-delta surface end-to-end on the fallback arm; a module test asserts it is a scoring-free view of the library (S7) |
 
-Every requirement maps to at least one sealed invariant written from §2; §0.3 is the coverage
-contract `/to-issue` and `test-author` build against.
+R1–R7 are Phase A's requirements and each maps to at least one sealed invariant written from §2;
+§0.3 is the coverage contract `/to-issue` and `test-author` build against. R8–R11 are **not designed
+or sealed in this A&D** — they are the re-approved PVR's Phases B and C, each spike-gated with its own
+A&D and sealed suite on a passing spike; this table records only what Phase A **leaves in place** for
+them (R9: the five-verb shape + anchor-judged scoring; R11: the §A6 anchor fence). R12's **Phase A
+slice** is met by §9 and proven by the plan's P4.1 notebook test (not a sealed invariant); R12's later
+slices grow with Phases B/C.
 
 ---
 
@@ -232,7 +255,7 @@ those are the integrity spine this design already carries (§6, §8, §A3–§A5
 | **E7** verifier integrity (leaky-verifier checks; the test split is never fed back; replay must not move the reward) | **adopt now — already built.** Frozen never-trained-on anchor + leakage re-assertion at split *and* score (R4, §A5 M6/M7), hash-stamped pre-registered null bar refusing a moved bar (§6), exact deterministic replay (R5), synthetic-feature refusal (§A3). *New this revision:* an EnvOpt-style do-nothing/known-good sanity pair (§6). |
 | **E8** traceability (every environment tied to the outcome it produced) | **adopt now — already built.** Every work-doing verb is a fail-closed `@stage`, content-addressed over `(stage, code, config, input)`, every outcome carrying `seed`+`config_digest` (R7, §8). |
 | **E3**-acceptance-gate (independent reviewer accepts/freezes an environment) · **E5** learnable-task ratio (the environment must produce a discriminating, non-degenerate signal) | **spirit already present — no new build.** The acceptance-gate discipline is the existing quality gate: the sealed challenge suite authored independently of the implementation (§1 `tests/sealed/organ-chip-sim/`) with `reviewer-ml` on the roster, and "freeze once accepted" = the frozen anchor (R4). E5's "discriminating signal" is already enforced by the `log_papp_sd > 0` non-degeneracy seal (§2.4, K-3b) and the null-bar delta that must discriminate (§6). No RL reward, so no literal LTR. |
-| **E1** closed loop · **E3-builder** (Env Builder / automated generator) · **E4** target-conditioned refinement · **E2** behavioral map | **deferred — already on the PVR's spike-gated side.** These are the machinery of a closed self-improvement loop that *generates and evolves* environments; they map onto the PVR's explicitly-deferred environment generator + async self-improvement loop (§12 Phase-5 is single-pass execution, not a loop). E2 only becomes meaningful once that loop produces trajectories to map. Out of first-environment scope. |
+| **E1** closed loop · **E3-builder** (Env Builder / automated generator) · **E4** target-conditioned refinement · **E2** behavioral map | **Phases B and C (defined, spike-gated) — not built here.** These are the machinery of a closed self-improvement loop that *generates and evolves* environments; they map onto the re-approved PVR's Phase B environment generator (R8–R9) + Phase C async self-improvement loop (R10–R11), each a defined, spike-gated program phase (§12 Phase-5 is single-pass execution, not a loop). E2 only becomes meaningful once that loop produces trajectories to map. Out of this Phase-A A&D's scope. |
 | **E6** GRPO policy training / reward-from-verifier trainer | **n/a.** organ-chip-sim trains no agent or policy; it is a supervised surrogate + two-compartment ODE simulator (§5). |
 
 **The one element adopted new** is EnvOpt's cheapest verifier check (E7): the do-nothing/known-good
@@ -242,11 +265,12 @@ agent-written biological number (§A3: the floor is structural; the band is the 
 already present. The honest statement for the blueprint: organ-chip-sim adopts EnvOpt's
 **traceability and verifier-integrity principles** (already embodied, now with one extra cheap
 sanity check), and EnvOpt's **closed-loop generator/self-improvement machinery maps onto the PVR's
-already-deferred spike-gated work** — so the board's EnvOpt question is answered without reopening
-scope. A genuine EnvOpt-style self-improvement *showcase* (a round that measurably improves the
-held-out frozen-anchor metric under traceability) stays feasible only with the frozen anchor kept in
-the loop as the external truth signal (`research/blm-env-construction-feasibility.md`), and remains
-the deferred follow-on. **Fence (for that deferred work):** the frozen anchor may be a *reported*
+Phases B and C (defined, spike-gated, build not started)** — so the board's EnvOpt question is
+answered without reopening scope. A genuine EnvOpt-style self-improvement *showcase* (a round that
+measurably improves the held-out frozen-anchor metric under traceability) stays feasible only with the
+frozen anchor kept in the loop as the external truth signal (`research/blm-env-construction-feasibility.md`),
+and is the content of Phase C (R10–R11), spike-gated. **Fence (Phase C, R11) — what Phase A leaves in
+place for that loop:** the frozen anchor may be a *reported*
 external check only — never a feedback or selection target the loop optimizes against. Concretely,
 each round's change must be **proposed and accepted by a criterion independent of the anchor** (e.g.
 a validation split), and the anchor read **once per round as a held-out report**, never used to
@@ -485,13 +509,17 @@ resolved target is `organ-chip-sim`. Every work-doing verb (`reset`, `step`, `sc
 digest)` (S1); a resumed run reuses them and the Boltz-2 cache (keyed by compound) re-issues no
 paid call (R7). No credential value or biological number is ever written to a tracked file.
 
-### §9 · The owner-followable surface (marimo)
+### §9 · The owner-followable surface (marimo) — R12 Phase A slice
 
-A marimo notebook `notebooks/organ_chip_sim_env.py` drives the five verbs interactively
-(pick a compound, set the barrier/dose, step the trajectory, read U1 and — on demand — the anchor
-delta). It imports the same `env` library, so it cannot drift from the pipeline (S7). It is kept
-runnable from the first iteration. (A hosted multi-user UI is explicitly out of scope, PVR YAGNI;
-the local marimo surface is allowed.)
+This is the Phase A slice of the PVR's **developer surface (R12)**. A marimo notebook
+`notebooks/organ_chip_sim_env.py` drives the five verbs interactively and, per R12's Phase A
+acceptance, shows the environment's **inputs** (pick a compound, set the barrier/dose), the
+**prediction with its within-ensemble uncertainty** (read U1), and the **LBM-vs-baseline anchor
+metric** (on demand, the anchor `Delta` — `UNAVAILABLE` until the Phase-5 GPU pass, shown honestly,
+never fabricated), stepping the trajectory in between. It imports the same `env` library, so it
+cannot drift from the pipeline (S7). It is kept runnable from the first iteration. (A hosted
+multi-user UI is explicitly out of scope, PVR YAGNI; the local presentative surface is R12's
+near-term form, and it grows as Phases B/C emit numbers.)
 
 ### §10 · Report (R6, R2)
 
@@ -559,9 +587,10 @@ secret.
 ## Open questions
 
 - Q1. Realize the first Environment as a new five-verb façade over the landed `chipsim-transport`
-  pipeline (D-1), rather than resurrecting the aviary `LungMembraneEnv` the PVR's A4 names — the
-  measured state (N-1) shows that file is not a five-verb contract, has no `score`, and does not
-  wire the surrogate · Options: new façade over the pipeline / resurrect & rewire the aviary stub ·
+  pipeline (D-1), rather than resurrecting the aviary `LungMembraneEnv` prewired stub — the
+  re-approved PVR A4 states the five-verb-over-surrogate realization, and the measured state (N-1)
+  shows that prewired file is not a five-verb contract, has no `score`, and does not wire the
+  surrogate · Options: new façade over the pipeline / resurrect & rewire the aviary stub ·
   Recommended: new façade (D-1) · Blocks: build start · Due: 2026-12-24
 - Q2. Confirm the within-ensemble uncertainty mechanism (D-2, refined after review): a **bagged**
   K=5 ensemble (bootstrap-resampled train fold + GBT `subsample<1.0`), because a seed-only ensemble
