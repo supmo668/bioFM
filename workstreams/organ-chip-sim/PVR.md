@@ -25,39 +25,26 @@ developer interface as out-of-scope / deferred tickets.
 
 - Requested by: matthew-mo
 - Engineering owner: matthew-mo
-- 2026-12-22 — **Vision stated by matthew-mo (CONA-231, full original input):**
-  > This is a large initiative & task whose first comprehensive stage is to launch multiple
-  > feasibility studies driven by deep data collection & research feasibility analysis on in-silico
-  > method inspired by biomimic system engineering of the concept "Lab-on-a-chip" where mock,
-  > simplified physical systems are built. Carry it out within the lung-chip-sim project (renamed to
-  > organ-chip-sim).
+- 2026-12-22 — **Vision stated by matthew-mo (CONA-231, original input, quoted exactly as written;
+  only the leading `/create` command link and link markup are left out):**
+  > This is a large initiative & task which the first comprehensive stage is to launch multiple feasibility studies driven by deep data collection & research feasibility analysis on in silico method inspired by biomimic system engineering of the concept "Lab-on-a-chip" where mock, simplified physical systems are built. Carry it out within the lung-chip-sim project (renamed into organ-chip-sim)
   >
-  > **vision:** Now seeking to do the same by creating a viable drug transport model based on
-  > synthetic data, & biological simulation models. Start with available data as reference, but
-  > derive methodology to build the environment (or world model later, as multi-environment framing)
-  > without data constraints, to be a fully autonomously improve method that rides on the
-  > capabilities of BLM (biological language models) of appropriate modalities, such as text-based
-  > reasoning model to confine candidates and simulation 3D models for molecular interaction
-  > statistics.
+  > vision: Now seeking to do the same by creating a viable drug transport model based on synthetic data, & biological simulation models . Start with available data as reference, but derive methodology to build the environment (or world model later, as multi-environment framing) without  data constraints, to be a fully autonomously improve method that ride on the capabilities of BLM (biological language models) of appropriate modalities , such as text-based reasoning model to confine candidates and simulation 3D models for molecular interaction statistics.
   >
-  > **tools:** GXL dataset search & curation, undermind paper research, all publicly available
-  > datasets obtainable through institutional email mangyinm@alumni.cmu.edu.
+  > tools: GXL dataset search & curation, undermind paper research, all publicly available datasets and can be obtained through my institutional email mangyinm@alumni.cmu.edu
   >
-  > **Success criteria:** a strong feasible direction or feed-forward system to create and generate
-  > an in-silico environment of a biologically inspired constructed physical environment (such as
-  > various Organ-on-chip devices).
+  > Success criteria: a strong feasible direction or feed-forward system to create and generate an in-silico environment of a biologically inspired constructed physical environment (such as various Organ-on-chip devices).
   >
-  > **Why now:** strongly leverage available biological models as tools for environment construction
-  > — text-based models such as BioReason; simulation / 3D models such as Boltz in synthesizing
-  > affinity data; models that fit realistically both locally and on freely available GPU compute.
+  > Why now: strongly leverage available biologically models as tools for environment construction. text-based models such as Bioreason2. Simulation or 3D model such as Boltz in synthesizing affinity data . models that can fit realistically both locally or in freely available GPU compute
   >
-  > **The packaging vision:** create an end-to-end sandbox developer interface for generating an
-  > environment from scratch, and the ability to carry out async self-improvement through background
-  > simulations and the use of biological models.
+  > The packaging vision: create an end-to-end sandbox developer interface for generating an environment from scratch , and ability to carry out async self-improvement through background simulations and use of biological models
   >
-  > **Constraints:** solo research project; free-tier compute via molab (32 GB GPU); Modal leveraged
-  > first by not incurring high bills; Vertex GCP only if required to complete within a feasible
-  > timeline; no immediate urgency.
+  > Constraints: as a solo research project , free tier compute via molab (32GB GPU), modal should be leveraged first by not incurring high bills. Before Vertex GCP is required to complete within feasible timeline . No immediate urgency.
+
+  *Reading notes (CTO, not the principal's words):* "Bioreason2" is read as the BioReason model
+  family; "Before Vertex GCP is required to complete within feasible timeline" is read as "molab and
+  Modal first; Vertex GCP only if required to complete within a feasible timeline". Both readings are
+  assumptions the principal may correct.
 - 2026-12-22 — **Principal ruling (CONA-232, PVR card 7ec45195):** *"molab is a 'session' like
   token. Never save to infisical, prompt when stale for renewed credential. All runs should be
   traced & checkpointed (Weave)."* (Approval-log row 3.)
