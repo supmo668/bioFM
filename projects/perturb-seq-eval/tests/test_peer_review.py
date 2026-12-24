@@ -4177,9 +4177,14 @@ def _short_hash(sha: str) -> str:
 def test_supp_short_hash_of_an_all_digit_prefix_is_still_found():
     """QG F1: a hash whose first 7 characters are digits is found from its first letter, or from
     12 digits; the 7-digit prefix alone is not taken for a hash."""
-    for sha in ("2018531" + "78c446eb0221b61bfd7d0fb5b1abbdf43", "123456789012" + "a" * 28):
+    for sha, short in (
+        ("2018531" + "78c446eb0221b61bfd7d0fb5b1abbdf43", "201853178c"),
+        ("123456789012" + "a" * 28, "123456789012"),
+    ):
+        assert _short_hash(sha) == short
         assert check.commit_tokens(f"amended in {sha[:7]}\n", {sha}) == []
-        assert check.commit_tokens(f"amended in {_short_hash(sha)}\n", {sha}) == [_short_hash(sha)]
+        assert check.commit_tokens(f"amended in {short}\n", {sha}) == [short]
+    assert _short_hash("623669b" + "0" * 33) == "623669b"  # a letter in the first 7: 7 characters
 
 
 def test_supp_a_shallow_clone_cannot_be_checked(repo, tmp_path):
@@ -4558,8 +4563,9 @@ def test_supp_build_replaces_the_repository_identifiers(tmp_path, capsys):
     root = proj.parents[1]
     _git(root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base")
     sha = _git(root, "rev-parse", "HEAD").strip()
+    short = _short_hash(sha)
     files = {
-        f"configs/runs/2026-{sha[:7]}.json": f'{{"commit": "{sha}", "short": "{sha[:7]}"}}\n',
+        f"configs/runs/2026-{short}.json": f'{{"commit": "{sha}", "short": "{short}"}}\n',
         "artifacts/v0.6.0/paths.json": '{"p": "/home/ada/src/some-repo/projects/x/data.json"}\n',
         "src/perturb_eval/some_repo_tools.py": "import some_repo  # Some-Repo tools\n",
         "artifacts/v0.6.0/other.json": '{"sha": "0123456789abcdef0123456789abcdef01234567"}\n',
@@ -4577,7 +4583,7 @@ def test_supp_build_replaces_the_repository_identifiers(tmp_path, capsys):
         body = {n: z.read(n).decode() for n in names}
     assert "supplementary/configs/runs/2026-anoncommit1.json" in names
     run = body["supplementary/configs/runs/2026-anoncommit1.json"]
-    assert sha not in run and sha[:7] not in run and run.count("anoncommit1") == 2
+    assert sha not in run and short not in run and run.count("anoncommit1") == 2
     paths = body["supplementary/artifacts/v0.6.0/paths.json"]
     assert "/home/ada" not in paths and "some-repo" not in paths
     assert (
