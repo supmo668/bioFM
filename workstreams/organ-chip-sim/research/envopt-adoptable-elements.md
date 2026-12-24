@@ -147,9 +147,12 @@ training loop.
 2. an **independent acceptance gate on *generated* environments** (E3-reviewer) — partly reusable
    from the sealed-suite + `reviewer-ml` discipline, but today that gate checks the *one*
    hand-built environment, not a stream of generated ones;
-3. a **tracked target metric + feedback signal** the loop optimises (E4) — the frozen-anchor
-   LBM-vs-baseline `Delta` (R3) is the natural, already-built candidate, which is what keeps the
-   loop honest;
+3. a **tracked target metric** (E4) — the frozen-anchor LBM-vs-baseline `Delta` (R3) is the
+   natural, already-built candidate. **Fence (A&D §A6):** the frozen anchor is read *once per round
+   as a held-out report* and is **never** a feedback or selection target the loop optimises against;
+   rounds are proposed and accepted by a criterion independent of the anchor, else it is M7
+   selection-on-held-out and burns the anchor's never-trained-on status (R4). Read that way, the
+   report is what keeps the loop honest;
 4. a **non-degeneracy / learnable-signal guard** (E5 analog) — the `log_papp_sd > 0` invariant and
    the null bar already supply the seed of this.
 
@@ -164,10 +167,12 @@ one is *not* EnvOpt's:
   result is a valid, recorded outcome** — i.e. the environment as a rigorously validated artifact
   with the intestinal→lung limitation stated on every surface (A&D §10, R2/R6). This is a method
   contribution, publishable on its own terms, and it is the branch's actual deliverable.
-- *The EnvOpt-analog showcase* (spike-gated): at least one round where an **automated refinement
-  measurably improved the held-out frozen-anchor metric under full traceability**, with the null
-  outcome honestly reported. Feasible *in principle*, but it depends entirely on (3) above — an
-  external validation anchor in the loop. Without it, a loop trained on its own generated
+- *The EnvOpt-analog showcase* (spike-gated): at least one round — **accepted by a criterion
+  independent of the frozen anchor** (e.g. a validation split) — whose **held-out frozen-anchor
+  report, read once per round, then shows measurable improvement under full traceability** (A&D §A6
+  fence), with the null outcome honestly reported. The anchor is the honest external *check*, never
+  the metric the round was selected on. Feasible *in principle*, but it depends entirely on (3)
+  above — an external validation anchor kept in the loop as a report. Without it, a loop trained on its own generated
   signal inherits the model-collapse / drift risk the companion doc documents
   (`blm-env-construction-feasibility.md`: "a loop trained purely on its own model-generated data
   has no external anchor … robustly predicts quality/diversity degradation").
