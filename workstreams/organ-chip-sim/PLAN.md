@@ -11,9 +11,10 @@ LBM arm honestly `UNAVAILABLE`; Phase 5 consumes the trial budget once the owner
 molab session. Within that, the PVR's difficulty order holds: the cheap RDKit-arm pipeline is
 known-good before any spend.
 
-**Sealed TDD.** `test-author` writes `tests/sealed/organ-chip-sim/` from A&D §2 (the interface
-contract) **only**, before the implementation exists; the implementer never reads it. The tasks
-below are implementation tasks; the sealed suite is authored once, at P0.1, against §2. The
+**Sealed TDD.** `test-author` writes `tests/sealed/organ-chip-sim/` from the A&D spec — §2 (the
+interface contract) plus the sealed invariants it names (§2.4, §5.2, §6/§A6, §A3, §A5) — and
+**never the implementation**, before it exists; the implementer never reads the suite. The tasks
+below are implementation tasks; the sealed suite is authored once, at P0.1, against that spec. The
 reused engine (`chipsim_transport` surrogate/features/eval/obs/runners/report) is **not**
 re-tested here — only the new `env/` subpackage, `surrogate/ensemble.py`, and the molab
 pause-prompt seam.
@@ -33,13 +34,17 @@ pause-prompt seam.
 
 **P0.1 Sealed suite authored from the interface contract**
 - Closes: all (the referee target) · Blocked by: none · GPU: no
-- `test-author` reads A&D §2 and *nothing else* (the implementation does not exist yet). Writes
+- `test-author` reads the A&D spec — §2 (the interface contract) and the sealed invariants it names
+  (§2.4, §5.2, §6/§A6, §A3, the §A5 ml-lens checks) — and **never the implementation** (it does not
+  exist yet). Writes
   `tests/sealed/organ-chip-sim/` (repo-root sealed dir, `tests.sealed_dir`, CONA-171). Must include
   the ml-lens invariants that apply to a supervised ensemble (M6 fit-on-train-only across every
   member; M7 leakage re-checked at score; M8 ≥5 seeds for the U2 delta), the §A3 integrity
   invariants (synthetic refused; no agent-written number), and the **EnvOpt-style do-nothing/known-good
-  output-range sanity pair** (§6/§A6: a zero-dose episode scores the floor — zero basolateral exposure;
-  an in-corpus `log_papp_mean` stays within the `corpus/units.py` `[LOG_PAPP_MIN, LOG_PAPP_MAX]` band,
+  output-range sanity pair** (§6/§A6: a zero-`Papp` `sandbox.simulate` run with a dose present scores
+  the floor — zero basolateral exposure **and** a zero equilibrium fraction, sealed at the sandbox seam
+  like the rest of §5.2, **not** through the five verbs; and an in-corpus `log_papp_mean` from the
+  ensemble `predict`/`score` stays within the `corpus/units.py` `[LOG_PAPP_MIN, LOG_PAPP_MAX]` band,
   a prediction outside it fails). Registers
   `tests.referee_command_organ-chip-sim` (or confirms the `chipsim-transport` module referee covers
   the new paths — a DevOps wiring note, below) and pushes `test/organ-chip-sim-sealed`.

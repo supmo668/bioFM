@@ -86,3 +86,21 @@ all fixed at design time** before hand-off.
   Phase-1 ensemble `predict` and the Phase-2 `score`/sandbox; both are sealed assertions over existing
   behaviour. U1 (within-ensemble) vs U2 (across-seed) separation untouched; K-3b `log_papp_sd>0` seal
   not weakened.
+
+## pr-prep quality gate (CONA-262, 2026-12-24)
+
+The landing gate re-ran the full roster (reviewer-design, -ml, -code, -test, -security; reviewer-ux
+skipped — not-user-facing) on the branch after `origin/main` was merged in for the `organ-chip-sim`
+test command. It found that **two of the dispositions above were overstated for the one newly-adopted
+element (the §6 sanity pair)**, and corrected the documents. No scope reopened; R1–R7 and the build
+plan are otherwise unchanged. Fixes committed one finding per commit on this branch.
+
+| # | Sev | Finding | Fix |
+|---|---|---|---|
+| QG-FLOOR | HIGH (design+ml+test) | **R-1 was only half-applied.** §6 was corrected to the zero-`Papp` floor, but `PLAN.md` P0.1 still set the floor as a *zero-dose* episode, and the R-1 row above claims "P0.1 wording confirmed correct." A zero-dose episode is vacuous (no mass ⇒ zero exposure regardless of the barrier) and cannot assert the zero-equilibrium-fraction half (`equilibrium_fraction` returns `1.0` on the zero-mass branch, `sandbox/transport.py:105-106`). The two normative docs contradicted each other on the floor. | `PLAN.md` P0.1 now names the **zero-`Papp`** setup matching §6. §6 clarifies the floor is **sealed at the sandbox seam** (`sandbox.simulate` with `papp=0` and a dose present, the §5.2 invariant), not a five-verb `score()` episode — at the env layer `Papp` is a predicted output with no verb knob to force it to zero. **This supersedes the R-1 disposition's "P0.1 wording confirmed correct."** |
+| QG-BOUNDARY | MEDIUM (design+test) | The authoring boundary was stated as "§2 only / nothing else" in `AND.md` §2 preamble, §1, §12 and `PLAN.md`, yet P0.1 requires sealing invariants that live only in §2.4/§5.2/§6/§A3/§A5 — so a test-author honouring "§2 only" literally could not author the sanity pair or several existing seals. | All boundary statements now read "§2 (the interface contract) plus the sealed invariants it names (§2.4/§5.2/§6/§A6/§A3/§A5), never the implementation." The real sealed-TDD discipline (test-author never reads the implementation) is unchanged. |
+| QG-ML-FENCE | LOW (ml) | The deferred-showcase fence forbade optimising against the frozen anchor, but the showcase's own success wording ("a round that improved the held-out metric") is operationally selection-on-held-out unless rounds are accepted by an anchor-independent criterion. | §A6 fence tightened: each round proposed/accepted by a criterion **independent of the anchor**, the anchor read **once per round as a report**, never used to rank/accept/reject rounds. Forward-only; all this work is spike-gated and deferred. |
+| QG-SEC | LOW (security) | `research/envopt-adoptable-elements.md` cited two internal `app.notion.com` page URLs (minor internal-topology disclosure to repo readers; no credential, auth-gated). | Replaced with the public arXiv citation (already present); the internal notes are referenced without their URLs. |
+
+reviewer-code and reviewer-security raised no blocking findings; reviewer-code confirmed every cited
+path/symbol/constant resolves and `context.json` is valid and consistent.
