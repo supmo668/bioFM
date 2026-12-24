@@ -24,6 +24,19 @@ CONA-261). This revision records the answer as **§A6** and **D-6**, and adopts 
 EnvOpt element — a do-nothing/known-good verifier-sanity pair (§6) — leaving R1–R7 and the build
 plan otherwise unchanged. EnvOpt corroborates the existing integrity spine and reopens no scope.
 
+**Program framing (2026-12-23 reframe, accepted blueprint).** This first environment is the
+**Phase-A substrate and external anchor** of a self-improving *("minimally anchored data")*
+program. The frozen real-data anchor (TDC `Caco2_Wang` passive permeability + Pgp efflux) **stays
+in the loop**: a self-improving loop with no real-data anchor is ruled out on feasibility (model
+collapse), so the frozen anchor is the external truth signal that keeps a later loop honest rather
+than collapse-prone. The **environment generator** and the **async self-improvement loop** are the
+program's **Phase B and Phase C** respectively — each its own spike-gated follow-on ticket, already
+deferred by the PVR (A3). **Nothing in this design builds them**; this framing adds context only and
+changes no requirement, task or success criterion, and reopens no scope (approvals row 211). Source:
+the CTO reconciliation `workstreams/organ-chip-sim/REFRAME-RSI.md` and approval-log rows 5–6 (the
+RSI reframe and the reframed-blueprint acceptance), both on `ctx/organ-chip-sim/work/matthew-mo` at
+`c83530cb`.
+
 ---
 
 ## §0 — What this document settles
@@ -93,13 +106,14 @@ scaffold counts) are inherited from the predecessor A&D (M-1…M-6) and are enco
   the CONA-261 research `research/envopt-adoptable-elements.md`, answering the board's change-request
   on the blueprint card). The only *new* adoption is EnvOpt's cheapest verifier check — a
   do-nothing/known-good output-range sanity pair sealed in §6 — at ~nil cost and with no agent-written
-  biological number (§A3). **By: Agent · assumed** (a design reading of the ratified research, carried
+  biological number (§A3). **By: Agent · assumed** (a design reading of the unratified research (CONA-261), carried
   to the blueprint review). **Tier: T2 (approach).** **Outcome:** what, if anything, EnvOpt adds to the
   first environment. **Rationale:** EnvOpt is an RL agent-post-training system; its "environment" (an
   executable task+verifier) is a different object from this project's scientific world model, so only
   its discipline elements transfer, and those are already the design's integrity spine (§6, §8,
-  §A3–§A5). The generator/self-improvement loop (EnvOpt E1/E3-builder/E4/E2/E5) maps onto the PVR's
-  explicitly-deferred spike-gated follow-on; GRPO policy training (E6) never applies. Reopens no scope
+  §A3–§A5). The generator/self-improvement loop (EnvOpt E1/E3-builder/E4/E2) maps onto the PVR's
+  explicitly-deferred spike-gated follow-on; EnvOpt E5 (learnable-task ratio) and E3-acceptance-gate
+  are spirit-already-present (§A6), not deferred; GRPO policy training (E6) never applies. Reopens no scope
   (approvals row 211).
 
 ### 0.3 Requirement coverage (the plan-validity check)
@@ -266,14 +280,14 @@ tests/               # module unit tests (non-sealed), per task
 
 The sealed challenge suite lives at the repo root, one dir per workstream (CONA-171):
 `tests/sealed/organ-chip-sim/`, authored by `test-author` from the A&D spec (§2 plus the sealed
-invariants of §2.4/§5.2/§6/§A3/§A5), never the implementation. The surrogate, feature,
+invariants of §2.4/§5.2/§6/§A6/§A3/§A5), never the implementation. The surrogate, feature,
 eval, runner, obs, provenance and report modules are **reused unchanged**; only `surrogate/
 ensemble.py` and the `env/` subpackage are added, plus the molab pause-prompt seam (§7).
 
 ### §2 · The interface contract (what test-author writes against)
 
 > This section is the normative interface contract; together with the sealed invariants named in
-> §2.4/§5.2/§6/§A3/§A5 it is complete enough to author the sealed suite from, with no access to the
+> §2.4/§5.2/§6/§A6/§A3/§A5 it is complete enough to author the sealed suite from, with no access to the
 > implementation. Types reuse the
 > landed engine's types by name (`CompoundRecord`, `FeatureBlock`, `Split`, `BarrierParams`,
 > `Panel`, `SurrogatePrediction`, `Delta`, `EvalReport`, `RunnerHealth`) — see the predecessor
@@ -426,7 +440,7 @@ leakage check is the structural M7 re-assertion (R4).
 
 **EnvOpt-style do-nothing/known-good sanity pair (R2/R4; adopted from EnvOpt's cheapest verifier
 check, §A6/D-6).** Two output bounds, neither an agent-written biological number: **(a) a do-nothing
-floor** — sealed at the **sandbox seam** (`sandbox.simulate` with `papp=0` and a dose present), the
+floor** — sealed at the **sandbox seam** (`sandbox.simulate` with `papp_cm_s=0` and a dose present), the
 structural "zero `Papp` ⇒ no transport" of §5.2 made an explicit sealed bound, **not** a five-verb
 `score()` episode: at the env layer `Papp` is a predicted ensemble output with no verb knob that
 forces it to zero, so the floor is authored as a direct `sandbox.simulate` assertion like the rest
