@@ -154,7 +154,7 @@ class DesignDocsCheck(unittest.TestCase):
                 ), out.getvalue()
 
         with tempfile.TemporaryDirectory() as tmp, contextlib.chdir(tmp):
-            root = Path("workstreams/demo")
+            root = Path("airdlc/context/demo")
             root.mkdir(parents=True)
             for name, text in (("PVR.md", PVR), ("PLAN.md", PLAN), ("AND.md", AND)):
                 (root / name).write_text(text, encoding="utf-8")

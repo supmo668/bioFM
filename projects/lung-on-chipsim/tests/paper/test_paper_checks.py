@@ -382,7 +382,7 @@ def _repo(tmp_path: Path) -> Path:
     _git(repo, "config", "user.email", "t@example.invalid")
     _git(repo, "config", "user.name", "t")
     _git(repo, "config", "commit.gpgsign", "false")
-    _write(repo / "workstreams/lung-on-chipsim/qgr/r.md", "receipt\n")
+    _write(repo / "airdlc/context/lung-on-chipsim/qgr/r.md", "receipt\n")
     _write(repo / "projects/lung-on-chipsim/configs/poc_compounds.yaml", "a\n")
     _write(repo / "other.txt", "x\n")
     _git(repo, "add", "-A")
@@ -400,15 +400,15 @@ def test_protected_unchanged_passes_and_other_changes_do_not_matter(tmp_path: Pa
 
 def test_protected_change_committed_or_not_is_a_finding(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
-    _write(repo / "workstreams/lung-on-chipsim/qgr/r.md", "edited\n")
+    _write(repo / "airdlc/context/lung-on-chipsim/qgr/r.md", "edited\n")
     _git(repo, "commit", "-qam", "edit")
     _write(repo / "projects/lung-on-chipsim/configs/poc_compounds.yaml", "b\n")
-    _write(repo / "workstreams/lung-on-chipsim/paper/new.md", "new\n")
+    _write(repo / "airdlc/context/lung-on-chipsim/paper/new.md", "new\n")
     paths = {f.path for f in checks.check_protected(repo, "base")}
     assert paths == {
-        "workstreams/lung-on-chipsim/qgr/r.md",
+        "airdlc/context/lung-on-chipsim/qgr/r.md",
         "projects/lung-on-chipsim/configs/poc_compounds.yaml",
-        "workstreams/lung-on-chipsim/paper/new.md",
+        "airdlc/context/lung-on-chipsim/paper/new.md",
     }
 
 
@@ -560,7 +560,7 @@ def test_ledger_paths_can_break_across_lines() -> None:
     assert re.search(r"^\\usepackage\[hyphens\]\{url\}", tex, re.MULTILINE)
     definition = re.search(r"^\\newcommand\{\\ledger\}\[1\]\{(.*)\}$", tex, re.MULTILINE)
     assert definition is not None
-    assert definition.group(1) == "\\nolinkurl{workstreams/lung-on-chipsim/findings-staging/#1.md}"
+    assert definition.group(1) == "\\nolinkurl{airdlc/context/lung-on-chipsim/findings-staging/#1.md}"
     assert "\\detokenize" not in definition.group(1)
 
 

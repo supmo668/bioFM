@@ -81,7 +81,7 @@ insensitive to pocket mutation and sometimes to target exchange. So the occupanc
 Every LBM ships with a named non-LBM fallback that keeps the system running, so what the model
 contributed can be measured as a delta. An LBM that cannot beat its own fallback is a finding, not
 a failure. Control 1 is run first, as its own method-validation study
-([audit PVR](../../../workstreams/chipsim-lbm-audit/PVR.md)), because the whole moiety claim rests on it.
+([audit PVR](../../../airdlc/context/chipsim-lbm-audit/PVR.md)), because the whole moiety claim rests on it.
 
 ## Why it is achievable
 
@@ -99,9 +99,9 @@ project has complete machinery and zero results, and why that is by design.
 
 ## Read the source
 
-- [`PVR.md`](../../../workstreams/lung-on-chipsim/PVR.md) — the PRD: problem, vision, the occupancy core mechanism, the scoped PoC, FP1–FP6, the assumption register A1–A13 (imported from Notion 2026-08-26)
-- [`A-and-D.md`](../../../workstreams/lung-on-chipsim/A-and-D.md) — architecture and design (imported 2026-08-26)
+- [`PVR.md`](../../../airdlc/context/lung-on-chipsim/PVR.md) — the PRD: problem, vision, the occupancy core mechanism, the scoped PoC, FP1–FP6, the assumption register A1–A13 (imported from Notion 2026-08-26)
+- [`A-and-D.md`](../../../airdlc/context/lung-on-chipsim/A-and-D.md) — architecture and design (imported 2026-08-26)
 - [`CONTEXT.md`](../../../projects/lung-on-chipsim/CONTEXT.md) — the domain glossary; read it before the code
-- [`chipsim-lbm-audit/PVR.md`](../../../workstreams/chipsim-lbm-audit/PVR.md) — the moiety-sensitivity audit that runs control 1 first (approved 2026-09-01)
+- [`chipsim-lbm-audit/PVR.md`](../../../airdlc/context/chipsim-lbm-audit/PVR.md) — the moiety-sensitivity audit that runs control 1 first (approved 2026-09-01)
 
 Back to the [index](index.md).

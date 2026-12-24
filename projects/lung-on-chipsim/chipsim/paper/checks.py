@@ -22,6 +22,9 @@ RESULTS_SECTIONS: tuple[str, ...] = ("sections/results.tex", "sections/audit.tex
 
 #: Repository-relative paths no branch of this workstream may change (R9).
 PROTECTED_PATHS: tuple[str, ...] = (
+    "airdlc/context/lung-on-chipsim/qgr/",
+    "airdlc/context/lung-on-chipsim/paper/",
+    # The folders above before the move to the airdlc/ tree (CONA-266): nothing may come back there.
     "workstreams/lung-on-chipsim/qgr/",
     "workstreams/lung-on-chipsim/paper/",
     "projects/lung-on-chipsim/configs/poc_compounds.yaml",
@@ -45,7 +48,7 @@ RULED_TRANSITIONS: dict[str, tuple[str, str, str]] = {
 EVIDENCE_FILES: tuple[str, ...] = (
     "projects/lung-on-chipsim/configs/poc_compounds.yaml",
     "projects/lung-on-chipsim/configs/pgp_adjudication.csv",
-    "workstreams/lung-on-chipsim/approvals.md",
+    "airdlc/context/lung-on-chipsim/approvals.md",
 )
 
 #: The run-count keys the limitations section must state (R7).

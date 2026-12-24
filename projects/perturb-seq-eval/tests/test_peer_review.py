@@ -1,6 +1,6 @@
 """Unit tests of the peer-review checker (C9) and the citation collector (C8).
 
-Spec: workstreams/perturb-seq-peer-review/AND.md (Per-requirement spec) and PLAN.md phase 1.
+Spec: airdlc/context/perturb-seq-peer-review/AND.md (Per-requirement spec) and PLAN.md phase 1.
 Each test builds a small fixture repository in tmp_path (a git repo with the project layout and a
 `v0.6.3` tag), so no test depends on the real repository's history.
 """
@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "peer_review"
 PROJ = "projects/perturb-seq-eval"
 PR_REL = f"{PROJ}/paper/peer_review"
-APPROVALS_REL = "workstreams/perturb-seq-peer-review/approvals.md"
+APPROVALS_REL = "airdlc/context/perturb-seq-peer-review/approvals.md"
 
 
 def _load(rel: str, name: str):

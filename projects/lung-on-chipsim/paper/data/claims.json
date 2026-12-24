@@ -84,7 +84,7 @@
       "derivation": "derived",
       "key": "roster_measured_target_site",
       "ratified": true,
-      "source": "workstreams/lung-on-chipsim/findings-staging/2026-11-02-roster-26-reaudit.md (count ruled at lung approvals row 102; disposition ruled 2026-11-07)",
+      "source": "airdlc/context/lung-on-chipsim/findings-staging/2026-11-02-roster-26-reaudit.md (count ruled at lung approvals row 102; disposition ruled 2026-11-07)",
       "subject": "roster rows resting on measured target-site exposure",
       "value": 6
     },
@@ -92,7 +92,7 @@
       "derivation": "derived",
       "key": "roster_wrong_source_defects",
       "ratified": true,
-      "source": "workstreams/lung-on-chipsim/findings-staging/2026-11-02-roster-26-reaudit.md (count ruled at lung approvals row 102; disposition ruled 2026-11-07)",
+      "source": "airdlc/context/lung-on-chipsim/findings-staging/2026-11-02-roster-26-reaudit.md (count ruled at lung approvals row 102; disposition ruled 2026-11-07)",
       "subject": "roster rows retained as disclosed wrong-source defects",
       "value": 2
     },

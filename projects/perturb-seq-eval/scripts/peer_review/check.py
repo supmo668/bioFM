@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Peer-review deliverable checker (C9 of workstreams/perturb-seq-peer-review/AND.md).
+"""Peer-review deliverable checker (C9 of airdlc/context/perturb-seq-peer-review/AND.md).
 
     check.py <deliverable> [--root DIR] [--pr-dir DIR] [--approvals FILE] [--today YYYY-MM-DD]
              [--pdf FILE] [--zip FILE]
@@ -45,7 +45,7 @@ import yaml
 
 PROJECT_REL = "projects/perturb-seq-eval"
 PR_REL = "paper/peer_review"
-APPROVALS_REL = "workstreams/perturb-seq-peer-review/approvals.md"
+APPROVALS_REL = "airdlc/context/perturb-seq-peer-review/approvals.md"
 BASE_TAG = "v0.6.3"
 
 # AND.md, "lock check": no change against v0.6.3 under these project-relative paths.

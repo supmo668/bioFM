@@ -12,7 +12,7 @@ Nothing reconciled them, and the measured power curve shows the difference is de
 ## The measurement
 
 One-sided exact McNemar on discordant pairs, descriptor baseline p = 0.55, seed 4242, 2000 trials
-(`workstreams/chipsim-lbm-audit/verification/r5-pair-count-curve.py`):
+(`airdlc/context/chipsim-lbm-audit/verification/r5-pair-count-curve.py`):
 
 | LBM accuracy | 20 pairs | 40 | 60 |
 |---|---|---|---|
