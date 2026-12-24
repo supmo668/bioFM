@@ -36,6 +36,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from chipsim_transport.corpus.ingest import TASK_EFFLUX
 from chipsim_transport.corpus.split import Split
 from chipsim_transport.env.outcome import EnsemblePrediction
 from chipsim_transport.surrogate.model import SurrogateError, TransportSurrogate
@@ -50,6 +51,17 @@ if TYPE_CHECKING:
 #: ddof for the between-member SD. 1 because the K members are a sample of the
 #: model-set variation, not its population (mirrors `ArmScore.spread`).
 _SD_DDOF = 1
+
+
+def _efflux_is_separable(records: Sequence[CompoundRecord]) -> bool:
+    """True if the efflux rows carry >= 2 distinct labels (a classifier can fit).
+
+    On a bootstrap resample a tiny efflux fold can collapse to one class; the GBT
+    classifier then refuses to fit. A member in that case trains the permeability
+    head only.
+    """
+    labels = {r.target for r in records if r.task == TASK_EFFLUX}
+    return len(labels) >= 2
 
 
 class SurrogateEnsemble:
@@ -113,6 +125,15 @@ class SurrogateEnsemble:
             draw = boot_rng.integers(0, len(train_ids), size=len(train_ids))
             sampled_ids = [train_ids[j] for j in draw]
             resampled_records = [rec for cid in sampled_ids for rec in by_id.get(cid, ())]
+            # A bootstrap resample can draw a single efflux class (likely only on a
+            # tiny fold; essentially impossible on the real anchor corpus). The
+            # efflux GBT classifier needs >= 2 classes, so a degenerate member
+            # models passive transport only (no efflux head) -- the engine's own
+            # "report zero propensity rather than guess" semantics -- rather than
+            # crashing. The perm head (which U1's log_papp_sd is about) is
+            # unaffected.
+            if not _efflux_is_separable(resampled_records):
+                resampled_records = [r for r in resampled_records if r.task != TASK_EFFLUX]
             boot_split = Split(
                 train=tuple(sampled_ids),
                 val=split.val,
