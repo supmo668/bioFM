@@ -9,7 +9,7 @@ Usage:
 
 Rules, over every `.github/workflows/*.yml` and `*.yaml`, run from the repository root:
 - Every `paths` and `paths-ignore` entry of every event matches at least one tracked file. A `!`
-  entry is matched without its `!`.
+  entry is matched without its `!`. A filter listed in ABSENT_BY_DESIGN may match nothing.
 - `*` stops at a `/`; `**` does not; `?` makes the character before it optional; `+` repeats it;
   `[...]` is a character class; a backslash makes the next character literal. This is GitHub's
   filter syntax, not the shell's.
@@ -28,6 +28,12 @@ from pathlib import Path
 import yaml
 
 WORKFLOWS = Path(".github/workflows")
+
+# Filters that match nothing on purpose, exactly as written in the workflow -> why.
+ABSENT_BY_DESIGN = {
+    "tests/sealed/organ-chip-sim/**": "the sealed suite is only on test/organ-chip-sim-sealed "
+    "(CONA-292); the filter starts the workflow if it ever reaches another branch",
+}
 
 
 def filter_regex(pattern: str) -> re.Pattern[str]:
@@ -91,7 +97,7 @@ def dead_filters(
             if bare not in matched:
                 regex = filter_regex(bare)
                 matched[bare] = any(regex.fullmatch(path) for path in tracked)
-            if not matched[bare]:
+            if not matched[bare] and pattern not in ABSENT_BY_DESIGN:
                 dead.append(f"{name}: {where}: {pattern!r} matches no tracked file")
     return dead, count
 
@@ -115,7 +121,8 @@ def main() -> int:
         print(f"{len(dead)} of {count} path filters match no tracked file")
         return 1
     print(
-        f"{count} path filters in {len(files)} workflows, each matches a tracked file"
+        f"{count} path filters in {len(files)} workflows, each matches a tracked file "
+        "or is listed as absent by design"
     )
     return 0
 

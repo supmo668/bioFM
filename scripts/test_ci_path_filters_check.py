@@ -89,6 +89,16 @@ class FilterTest(unittest.TestCase):
             (["x.yml: push.paths-ignore: 'gone/**' matches no tracked file"], 1),
         )
 
+    def test_only_a_listed_filter_may_match_nothing(self):
+        """The sealed folder of organ-chip-sim is never on main; its neighbours are not excused."""
+        listed = "tests/sealed/organ-chip-sim/**"
+        self.assertEqual(list(check.ABSENT_BY_DESIGN), [listed])
+        text = f'on:\n  push:\n    paths: ["{listed}", "tests/sealed/other/**"]\n'
+        self.assertEqual(
+            check.dead_filters({"x.yml": text}, TRACKED),
+            (["x.yml: push.paths: 'tests/sealed/other/**' matches no tracked file"], 2),
+        )
+
     def test_a_workflow_without_filters_counts_nothing(self):
         for text in ("on: push\n", "on: [push]\n", "on:\n  push:\n", ""):
             self.assertEqual(check.dead_filters({"x.yml": text}, TRACKED), ([], 0))
