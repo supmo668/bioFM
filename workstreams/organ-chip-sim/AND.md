@@ -280,14 +280,14 @@ tests/               # module unit tests (non-sealed), per task
 
 The sealed challenge suite lives at the repo root, one dir per workstream (CONA-171):
 `tests/sealed/organ-chip-sim/`, authored by `test-author` from the A&D spec (§2 plus the sealed
-invariants of §2.4/§5.2/§6/§A3/§A5), never the implementation. The surrogate, feature,
+invariants of §2.4/§5.2/§6/§A6/§A3/§A5), never the implementation. The surrogate, feature,
 eval, runner, obs, provenance and report modules are **reused unchanged**; only `surrogate/
 ensemble.py` and the `env/` subpackage are added, plus the molab pause-prompt seam (§7).
 
 ### §2 · The interface contract (what test-author writes against)
 
 > This section is the normative interface contract; together with the sealed invariants named in
-> §2.4/§5.2/§6/§A3/§A5 it is complete enough to author the sealed suite from, with no access to the
+> §2.4/§5.2/§6/§A6/§A3/§A5 it is complete enough to author the sealed suite from, with no access to the
 > implementation. Types reuse the
 > landed engine's types by name (`CompoundRecord`, `FeatureBlock`, `Split`, `BarrierParams`,
 > `Panel`, `SurrogatePrediction`, `Delta`, `EvalReport`, `RunnerHealth`) — see the predecessor
