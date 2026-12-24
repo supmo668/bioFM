@@ -12,14 +12,14 @@ Pointer, not a copy — the project index holds the glossary. The deck uses: Env
 - **What was done:** `/create` → `/define` → `/design` produced a reviewed blueprint for the *first* runnable transport Environment, built on a landed engine.
 - **Decisive choice:** keep a frozen real-data anchor in the loop — "minimally anchored", because fully data-free self-improvement provably collapses.
 - **Evidence:** design passed a multi-agent review (one CRITICAL caught and fixed); the renewed molab GPU sandbox is live; nothing built or spent yet.
-- **Ask:** confirm continue (vs pivot) on card 44cdbbca; PR #117 stays unmerged until then.
+- **Decision state:** continue (vs pivot) was applied by deadline default on card 44cdbbca; no person confirmed it. PR #117 was merged to `main` at 06:09 UTC on 2026-12-24. No ask is open.
 
 ## Timing
 
 | Slide | Title | Seconds |
 |---|---|---|
 | 1 | Terms | 40 |
-| 2 | Outcome and ask | 50 |
+| 2 | Outcome and decision state | 50 |
 | 3 | The problem | 55 |
 | 4 | Where this sits | 60 |
 | 5 | What was built, what ran | 70 |
@@ -29,7 +29,7 @@ Pointer, not a copy — the project index holds the glossary. The deck uses: Env
 | 9 | Continue, not pivot | 75 |
 | 10 | Honest uncertainty | 65 |
 | 11 | What this does not claim | 55 |
-| 12 | Next and the ask | 50 |
+| 12 | Next and decision state | 50 |
 | 13 | References | 25 |
 | | **Total** | **~12 min** |
 
@@ -43,13 +43,15 @@ Pointer, not a copy — the project index holds the glossary. The deck uses: Env
 | Run mode / lens | define experiment-mode, ml lens | — | define skill authority | Agent · delegated | approvals row 2 |
 | molab credential | session token, never Infisical; Weave fail-closed | vault secret | owner ruling | **Human** | approvals row 3, CONA-232 card 7ec45195 |
 | PVR | approved | — | "accepted" | **Human** | approvals row 4, interaction 04d5cc6e |
-| Reframe reconciliation | minimal anchor; EnvOpt = discipline already built; continue | pivot / data-free | feasibility + no gain from pivot | Agent · delegated | approvals row 5, REFRAME-RSI.md |
-| Reframed blueprint | Approve & continue | Adjust/pivot | applied at stop-clock deadline | **Agent · assumed (no person)** | approvals row 6, card 44cdbbca deadline_default |
+| Reframe reconciliation | minimal anchor; EnvOpt = discipline already built; continue | pivot / data-free | feasibility + no gain from pivot | Agent · delegated | workstream-branch approval log, row 5 there; REFRAME-RSI.md |
+| Reframed blueprint | Approve & continue | Adjust/pivot | applied at stop-clock deadline | **Agent · assumed (no person)** | card 44cdbbca on CONA-232 (deadline_default); workstream-branch approval log, row 6 there |
 | D-1 realization | new five-verb façade over landed pipeline | resurrect aviary stub | stub has no score verb, no surrogate wiring (N-1) | Agent · assumed | A&D §0.2 D-1, Q1 |
 | D-2 uncertainty | bagged K=5 ensemble | seed-only ensemble | seed-only = identically-zero SD | Agent · assumed | A&D D-2, review finding #1 (CRITICAL) |
 | D-6 EnvOpt | adopt traceability + verifier integrity (already built) + 1 cheap check | adopt loop machinery now | loop = PVR's deferred Phase B/C | Agent · assumed | A&D §A6 D-6, CONA-261 |
 
-Four decisions carry a human; the blueprint acceptance (row 6) and the three design calls (D-1/D-2/D-6) are agent-made and listed under *What we do not claim*.
+Two decisions carry a human: the molab credential ruling and the PVR approval. The reframe reconciliation, the blueprint acceptance (deadline default) and the three design calls (D-1/D-2/D-6) are agent-made; the unconfirmed ones are listed under *What we do not claim*.
+
+*Row numbers:* rows 1–4 are the same everywhere. The reframe rows (5 and 6) are numbered as on the workstream branch `ctx/organ-chip-sim/work/matthew-mo`, which is not yet on GitHub `main`; on `main`, rows 5–10 are the design decisions D-1 to D-6. The card on CONA-232 is the primary evidence for the deadline default.
 
 ---
 
@@ -57,14 +59,14 @@ Four decisions carry a human; the blueprint acceptance (row 6) and the three des
 
 - **Say:** Four terms carry this talk. An Environment is the chip you can actually run. The frozen anchor is real data we never train on — it is only there to keep us honest. The LBM arm is the biological model's contribution, measured against a cheap chemistry baseline. And "minimally anchored data" is the whole reframe in three words.
 - **Point:** these four terms are the argument.
-- **Bridge:** here is what we have, and what we are asking.
+- **Bridge:** here is what we have, and where the decision stands.
 
-## Slide 2 — Outcome and ask
+## Slide 2 — Outcome and decision state
 
-- **Say:** What exists today is a design — a reviewed blueprint for the first runnable environment — not running code. I want to be exact about that, because the gate is still held. The ask is narrow: confirm we continue on the current anchored domain, or tell us to pivot.
-- **Point:** design done and reviewed; build not started; one direction decision owed.
-- **Evidence:** PR #117 (open, unmerged); approvals.md rows 4–6.
-- **If asked:** "Is anything running?" → only the GPU sandbox probe today; no build, no spend. · "Why not built yet?" → the gate holds build until the direction is confirmed.
+- **Say:** What exists today is a design — a reviewed blueprint for the first runnable environment, now merged — not running code. I want to be exact about that. The direction, continue on the current anchored domain, was applied by a deadline default; nobody has confirmed it, and there is no open ask today.
+- **Point:** design done, reviewed and merged; build not started; the direction is not confirmed by a person.
+- **Evidence:** PR #117 (merged to `main` 2026-12-24 06:09 UTC); approval log row 4 (PVR); card 44cdbbca on CONA-232.
+- **If asked:** "Is anything running?" → only the GPU sandbox probe today; no build, no spend. · "Why not built yet?" → the design landed only today; the build is the next step.
 - **⚠ Weak point:** the blueprint was accepted by a deadline default, not a person — slide 9 is where I say so.
 - **Bridge:** the problem that set this off.
 
@@ -125,11 +127,11 @@ Four decisions carry a human; the blueprint acceptance (row 6) and the three des
 
 ## Slide 9 — Continue, not pivot
 
-- **Say:** The owner left one choice open: continue the lung/intestinal direction, or pivot to another barrier. My engineering recommendation is continue, and the reason is structural: every well-documented barrier has the identical anchored-surrogate shape, so a pivot would discard the built engine, the design, and the chosen anchor for no feasibility gain. I have to be straight with you on process, though: this was accepted by a stop-clock deadline default at 01:19 UTC — no person actually answered. You can still override it on the card.
+- **Say:** The owner left one choice open: continue the lung/intestinal direction, or pivot to another barrier. My engineering recommendation is continue, and the reason is structural: every well-documented barrier has the identical anchored-surrogate shape, so a pivot would discard the built engine, the design, and the chosen anchor for no feasibility gain. I have to be straight with you on process, though: this was accepted by a stop-clock deadline default at 01:19 UTC — no person actually answered. You can still change it: say so on CONA-232.
 - **Point:** continue is recommended; a pivot buys nothing; **no person has yet confirmed it**.
 - **Decision and reasoning:** continue intestinal-anchored substrate ⇒ keep built work; alt = pivot (BBB/skin) ⇄ discards PoC + design + anchor, same architecture; By: Agent · assumed, deadline default.
-- **Evidence:** REFRAME-RSI.md §4; approvals row 6; card 44cdbbca (resolutionSource deadline_default); CEO note 2026-12-24 01:42.
-- **If asked:** "Why did a clock decide this?" → the 12-hour no-indefinite-block clock applied my recommendation when no one answered in time; it is reversible on the card. · "What would make you pivot?" → a barrier with a materially better frozen anchor, or an owner preference; none is known. · "Is anything locked in?" → no — nothing built or spent; Adjust still wins.
+- **Evidence:** REFRAME-RSI.md §4; card 44cdbbca on CONA-232 (resolutionSource deadline_default); workstream-branch approval log row 6; CEO note 2026-12-24 01:42.
+- **If asked:** "Why did a clock decide this?" → the 12-hour no-indefinite-block clock applied my recommendation when no one answered in time; it is reversible by the owner on CONA-232. · "What would make you pivot?" → a barrier with a materially better frozen anchor, or an owner preference; none is known. · "Is anything locked in?" → no — nothing built or spent; Adjust still wins.
 - **⚠ Weak point:** this is the weakest point in the whole deck — a vision-level direction currently rests on an agent assumption, not a human decision. Concede it plainly and invite the override.
 - **Bridge:** one more design call worth defending — how we keep uncertainty honest.
 
@@ -144,23 +146,23 @@ Four decisions carry a human; the blueprint acceptance (row 6) and the three des
 
 ## Slide 11 — What this does not claim
 
-- **Say:** Three honesty points. The anchor is intestinal, so we claim no lung fidelity — that limitation is printed on every result surface, and the renderer refuses to produce one without it. A null result — the biological arm not beating the cheap baseline — is an accepted, publishable outcome, not a failure. And the continue decision, the façade design, and the ensemble choice are agent-assumed; they await a person.
+- **Say:** Three honesty points. The anchor is intestinal, so we claim no lung fidelity — that limitation is printed on every result surface, and the renderer refuses to produce one without it. A null result — the biological arm not beating the cheap baseline — is an accepted, publishable outcome, not a failure. And the continue decision, the façade design, and the ensemble choice are agent-assumed; no person has confirmed them.
 - **Point:** no lung claim; null is valid; the vision-level calls are still agent-assumed.
 - **Evidence:** PVR §Out of scope, R2; A&D §10 (mandatory limitations); the decision ledger "By" column.
 - **If asked:** "What would a positive result even mean?" → the Boltz-2 arm measurably beats RDKit on the frozen anchor's scaffold split. · "What if it is null?" → recorded as a method-validation contribution; still publishable.
 - **Bridge:** what happens next.
 
-## Slide 12 — Next and the ask
+## Slide 12 — Next and decision state
 
-- **Say:** Next is to build phases 0 through 4 with no GPU, then run Phase 5 on the renewed molab session within a 20-trial budget. Until the direction is confirmed, PR #117 stays unmerged and the build does not start. The ask is the single card on CONA-232: confirm continue, or name a pivot domain.
-- **Point:** confirm the direction and the gate releases; otherwise it holds.
+- **Say:** Next is to build phases 0 through 4 with no GPU, then run Phase 5 on the renewed molab session within a 20-trial budget. The design PR, #117, was merged this morning after the deadline default; the build has not started. There is no open ask: the card on CONA-232 closed by default. If you want a different direction, say so on CONA-232 before the build begins.
+- **Point:** the design has landed; the build is next; the direction still rests on an agent assumption.
 - **Evidence:** A&D §12 (phase plan); PVR §4 (budget 20, trip-wire 40); card 44cdbbca.
-- **If asked:** "What does confirming cost?" → nothing irreversible; it releases a no-spend build. · "What if I do nothing?" → the deadline default already applied continue; the build would proceed on an agent assumption, which I would rather you ratify.
+- **If asked:** "What does changing direction cost now?" → design documents only; nothing is built or spent. · "What if I do nothing?" → the deadline default already applied continue; the build proceeds on an agent assumption, which I would rather you ratify.
 - **Bridge:** the sources.
 
 ## Slide 13 — References
 
-- **Say:** The two load-bearing citations are EnvOpt, for the framework the board asked about, and the Shumailov Nature paper, for why data-free collapses. The data and models are open and citable. The full record is the PVR, the A&D on PR #117, and the EnvOpt evaluation.
+- **Say:** The two load-bearing citations are EnvOpt, for the framework the board asked about, and the Shumailov Nature paper, for why data-free collapses. The data and models are open and citable. The full record is the PVR, the A&D from PR #117, now on `main`, and the EnvOpt evaluation.
 - **Point:** every claim traces to one of these.
 - **Evidence:** as listed on the slide.
 
@@ -170,7 +172,7 @@ Four decisions carry a human; the blueprint acceptance (row 6) and the three des
 
 | Question | Short answer | Evidence | Who decided |
 |---|---|---|---|
-| A clock decided to continue, not a person — why should the board trust it? | It applied the recommendation under the no-indefinite-block rule; it is fully reversible on the card and nothing is built or spent. | approvals row 6; card 44cdbbca deadline_default | Agent · assumed (CTO) |
+| A clock decided to continue, not a person — why should the board trust it? | It applied the recommendation under the no-indefinite-block rule; the owner can still change it on CONA-232 and nothing is built or spent. | card 44cdbbca on CONA-232 (deadline_default); workstream-branch approval log row 6 | Agent · assumed (CTO) |
 | You reframed "without data constraints" — isn't that abandoning the vision? | It is the feasibility condition that makes the vision's loop publishable; data-free collapses (Shumailov). The owner proposed the same reframe. | PVR A2; blm-env-construction-feasibility.md; owner 17:04 | Human + Agent · delegated |
 | Is EnvOpt adoption substantive or cosmetic compliance? | The discipline it names (frozen anchor, leakage re-assertion, deterministic replay, fail-closed tracing) is load-bearing and pre-dates the ask; declining its RL-loop machinery is the one-ticket-per-scope rule, not avoidance — that machinery *is* the deferred Phase B/C. | A&D §A6; CONA-261; approvals row 211 | Agent · assumed |
 | If barriers are interchangeable (your continue argument), what does "lung-chip" mean — and if not, isn't the anchor on the wrong tissue? | The *method shape* (an anchored surrogate) is interchangeable; the *data* is not. We claim only method validation on the best clean public anchor (intestinal), never lung fidelity — stated as a hard limitation on every surface. Lung is the program's eventual domain, earned later, not claimed now. | PVR R2; A&D §10; REFRAME-RSI.md §4 | Human (PVR) |
@@ -181,11 +183,11 @@ Four decisions carry a human; the blueprint acceptance (row 6) and the three des
 
 - **No lung-tissue fidelity.** The anchor is intestinal (TDC Caco2_Wang + Pgp); a lung reading is invalid beyond a passive-permeability prior.
 - **No result yet.** Nothing is built, run, or measured; a null finding would be an accepted outcome.
-- **Agent-assumed, awaiting a person:** the continue-vs-pivot direction (row 6, deadline default), the five-verb façade (D-1/Q1), the bagged-ensemble mechanism (D-2/Q2), and the EnvOpt reading (D-6). All reversible; none built against.
+- **Agent-assumed, not confirmed by a person:** the continue-vs-pivot direction (deadline default on card 44cdbbca), the five-verb façade (D-1/Q1), the bagged-ensemble mechanism (D-2/Q2), and the EnvOpt reading (D-6). All reversible; none built against.
 
 ## References
 
 - EnvOpt — *Closed-Loop Environment Optimization for Agent Post-Training*, arXiv 2611.41901.
 - Shumailov et al., "AI models collapse when trained on recursively generated data", *Nature* s41586-024-07566-y.
 - TDC `Caco2_Wang`, `pgp_broccatelli` (CC BY 4.0, PyTDC); Boltz-2 (MIT, jwohlwend/boltz).
-- PVR — CONA-233; A&D + build plan — PR #117 / CONA-240; EnvOpt evaluation — CONA-261; REFRAME-RSI.md; approvals.md.
+- PVR — CONA-233; A&D + build plan — PR #117 (merged 2026-12-24) / CONA-240; EnvOpt evaluation — CONA-261; REFRAME-RSI.md; approvals.md (rows 5–6 as numbered on the workstream branch).

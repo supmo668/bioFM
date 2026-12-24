@@ -2,7 +2,7 @@
 
 *Walkthrough deck · CONA-231 · presenter: matthew-mo · audience: review board · ~12 min · 2026-12-24*
 
-> Status of the work shown: design complete and reviewed (PR #117), build **not** started, nothing spent or deployed. The blueprint was accepted by a stop-clock deadline default, not by a person.
+> Status of the work shown (2026-12-24, 06:30 UTC): design complete, reviewed and merged to `main` (PR #117, merged 06:09 UTC). Build **not** started, nothing spent or deployed. The blueprint was accepted by a stop-clock deadline default, not by a person.
 
 ---
 
@@ -19,17 +19,19 @@
 
 ---
 
-## Slide 2 — The outcome, and the ask
+## Slide 2 — The outcome, and where the decision stands
 
-- **Built:** the design for the first runnable drug-transport Environment, reviewed and gated.
-- **Ask:** confirm the direction — continue the intestinal-anchored first environment.
+- **Built:** the design for the first runnable drug-transport Environment, reviewed, gated and merged.
+- **Decision:** continue the intestinal-anchored first environment — applied by deadline default; no person has confirmed it. No ask is open.
 - **Not yet done:** no code built, nothing run on GPU, nothing spent.
 
 ---
 
 ## Slide 3 — The problem, in the owner's words
 
-> "a viable drug transport model based on synthetic data & biological simulation models … build the environment without data constraints … a fully autonomous, self-improving method."
+> "a viable drug transport model based on synthetic data, & biological simulation models … derive methodology to build the environment … without data constraints, to be a fully autonomously improve method that ride on the capabilities of BLM (biological language models)"
+
+*Verbatim from the CONA-231 description; "…" marks omitted words.*
 
 The question underneath: **can biological models build an environment that keeps improving itself — on little real data?**
 
@@ -111,15 +113,15 @@ The design refines a landed, tested transport engine — not a blank page. The r
 
 - No lung-tissue fidelity — the anchor is intestinal; stated as a limitation on every result.
 - No positive result yet — a null finding is an accepted, publishable outcome.
-- The continue-vs-pivot direction and the design/uncertainty calls are **agent-assumed**, awaiting a person.
+- The continue-vs-pivot direction and the design/uncertainty calls are **agent-assumed**; no person has confirmed them.
 
 ---
 
-## Slide 12 — Next, and the ask
+## Slide 12 — Next, and where the decision stands
 
 - **Next:** build the four no-GPU phases, then the GPU execution phase on the renewed molab session.
-- **Gate held:** the design PR stays unmerged until the direction is confirmed.
-- **Ask:** confirm **continue** on the decision card (CONA-232), or name a pivot domain.
+- **Design landed:** PR #117 was merged to `main` on 2026-12-24 at 06:09 UTC, after the deadline default. The build has not started.
+- **No open ask:** the decision card on CONA-232 closed by deadline default (01:19 UTC). The owner can still change the direction on CONA-232; nothing is built against it.
 
 *(The build's five phases sit inside program Phase A of slide 4; Phases B/C are separate tickets.)*
 
@@ -133,4 +135,4 @@ The design refines a landed, tested transport engine — not a blank page. The r
 - TDC Caco2_Wang + Pgp (CC BY 4.0); Boltz-2 (MIT).
 
 **Internal record**
-- PVR (CONA-233) · A&D + plan (PR #117 / CONA-240) · EnvOpt eval (CONA-261) · REFRAME-RSI.md.
+- PVR (CONA-233) · A&D + plan (PR #117, merged / CONA-240) · EnvOpt eval (CONA-261) · REFRAME-RSI.md.
