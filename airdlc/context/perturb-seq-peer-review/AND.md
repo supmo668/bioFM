@@ -98,7 +98,7 @@ All new files are under `projects/perturb-seq-eval/` unless noted. `PR/` below m
 | C8 | `PR/citations.yaml` + `scripts/peer_review/citations.py` | R8 log; `citations.py collect --month YYYY-MM` appends one entry per tracked paper from open sources, "not read" on any failure | R8 | open APIs (resource `citation-apis`) |
 | C9 | `scripts/peer_review/check.py` | the checker: `check.py <deliverable>` exits 0 when that file meets its contract, 1 with one line per violation; `check.py all` runs every deliverable present (`supplement` only when `--zip` names the ZIP) | every test | C1 to C8, C7a |
 | C10 | `tests/test_peer_review.py` | unit tests of C9 and C8 on fixtures; the sealed suite tests the same contract | quality gate | C9 |
-| C11 | `workstreams/perturb-seq-peer-review/approvals.md` (existing) | each card's answer as an approvals row (`tools/approval-log`) | R2 to R7 | cards |
+| C11 | `airdlc/context/perturb-seq-peer-review/approvals.md` (existing) | each card's answer as an approvals row (`tools/approval-log`) | R2 to R7 | cards |
 | C12 | `paper/SUBMISSION.md` (existing) | updated to point at C6 and the new archive version; no new runbook | R7 | C6 |
 | C13 | `scripts/publish/submit_to_venues.py` and `tests/test_publish_deposit.py` (existing) | the one permitted revision moves from the 0.6.2 record to the 0.6.3 record (Zenodo 24519260, Figshare base version 9); every other record stays refused | R2 | AS3 |
 
@@ -202,7 +202,7 @@ exactly one paper, and a `manuscript` block that gives both a DOI and a title mu
   inside `PR/`.
 - CR2. A date or a UTC time may be written unquoted in a deliverable (`2026-12-17`, `2026-12-17T10:00:00Z`), so a
   YAML loader reads it as a date or datetime value. C9 accepts both the unquoted and the quoted form.
-- CR3. The approvals log is `workstreams/perturb-seq-peer-review/approvals.md` under the repo root (C11). "Row n
+- CR3. The approvals log is `airdlc/context/perturb-seq-peer-review/approvals.md` under the repo root (C11). "Row n
   exists" means the file has a table line that starts `| n |`.
 - CR4. The delivery month of T8.2 is the calendar month (UTC) in which `check.py` runs. The contract interface has
   no flag that sets the clock; a flag C9 adds for its own unit tests is outside the contract.

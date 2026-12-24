@@ -42,7 +42,7 @@ ratified.** Three things keep the amendment honest:
 
 ```bash
 cd projects/lung-on-chipsim
-S=../../workstreams/lung-on-chipsim/experiment-setup
+S=../../airdlc/context/lung-on-chipsim/experiment-setup
 
 # Read the design first. Each value's citation and class is there.
 # Then, for each file you accept as written (edit it first if you do not):
