@@ -42,6 +42,22 @@ def test_ensemble_prediction_papp_is_linear_of_log_mean() -> None:
     assert pred.papp_cm_s_mean == pytest.approx(10.0**-5.0)
 
 
+def test_ensemble_prediction_accepts_papp_as_settable_field() -> None:
+    # A&D §2.1 lists `papp_cm_s_mean: float` (`10**log_papp_mean`) among the
+    # frozen-dataclass fields, so it is supplied at construction, not a derived
+    # read-only property. The one place the conversion happens is the ensemble's
+    # `predict`, which passes `10**log_papp_mean`.
+    pred = EnsemblePrediction(
+        log_papp_mean=-5.0,
+        log_papp_sd=0.3,
+        papp_cm_s_mean=10.0**-5.0,
+        efflux_propensity_mean=0.2,
+        efflux_propensity_sd=0.05,
+        n_members=5,
+    )
+    assert pred.papp_cm_s_mean == pytest.approx(10.0**-5.0)
+
+
 def test_ensemble_prediction_rejects_relabelled_uncertainty() -> None:
     with pytest.raises(EnvError):
         EnsemblePrediction(
