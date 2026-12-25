@@ -46,7 +46,7 @@ from chipsim_transport.env.state import (
     FOLD_VAL,
     EpisodeState,
 )
-from chipsim_transport.features.base import ARM_LBM, FeatureBlock, FeatureError
+from chipsim_transport.features.base import ARM_LBM, FeatureBlock
 from chipsim_transport.features.fallback import FallbackArm
 from chipsim_transport.obs.stage import stage
 from chipsim_transport.provenance import assumed
@@ -184,9 +184,7 @@ class TransportEnv:
         except CorpusError as exc:
             # Re-raise as the env's OWN typed error (A&D §2.3 step 1), and emit
             # no prediction (R1).
-            raise MalformedCompoundError(
-                f"cannot canonicalise SMILES {smiles!r}: {exc}"
-            ) from exc
+            raise MalformedCompoundError(f"cannot canonicalise SMILES {smiles!r}: {exc}") from exc
 
         records = self._load_corpus()
         split = scaffold_split(records, seed=self.config.seed)

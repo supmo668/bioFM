@@ -86,7 +86,7 @@ def test_malformed_smiles_raises_and_emits_no_prediction(corpus) -> None:
     # No episode was recorded, so observe-style access is unavailable: a verb
     # that needs an episode raises rather than returning a stale/empty one.
     with pytest.raises(EnvError):
-        env._require_episode()  # noqa: SLF001 - asserting no prediction leaked
+        env._require_episode()
 
 
 def test_reset_refuses_a_synthetic_block(corpus) -> None:

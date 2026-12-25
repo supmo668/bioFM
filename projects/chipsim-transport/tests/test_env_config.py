@@ -124,7 +124,7 @@ def test_bare_numeric_without_provenance_raises(tmp_path) -> None:
     env_yaml = (MODULE_ROOT / "configs" / "env.yaml").read_text(encoding="utf-8")
     doctored = env_yaml.replace(
         "dose_uM:\n  value: 10.0\n  provenance:\n"
-        '    kind: assumed\n'
+        "    kind: assumed\n"
         '    source: "A&D §2.2 — default apical dose for an episode; a demonstration concentration"\n'
         '    width: "order of magnitude; typical in-vitro Caco-2 doses span ~1-100 uM"',
         "dose_uM: 10.0",

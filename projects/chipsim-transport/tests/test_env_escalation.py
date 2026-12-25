@@ -8,7 +8,7 @@ that leg; and a spend-guard refusal halts the leg (it does not degrade).
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -49,7 +49,7 @@ def test_authorised_vertex_leg_halts_on_spend_refusal(tmp_path) -> None:
         leg=GpuLeg.CORPUS_PASS,
         kind=FindingKind.FIT,
         evidence="measured: Boltz-2 fit > 32 GiB @ batch 1 on the live session",
-        measured_at=datetime(2026, 12, 24, tzinfo=timezone.utc),
+        measured_at=datetime(2026, 12, 24, tzinfo=UTC),
     )
     # The guard's tool is absent under tmp_path, so check() refuses -> the run halts.
     runner = VertexRunner(finding, SpendGuard(tmp_path))
@@ -62,7 +62,7 @@ def test_a_finding_for_one_leg_does_not_authorise_another(tmp_path) -> None:
         leg=GpuLeg.CORPUS_PASS,
         kind=FindingKind.FINISH,
         evidence="measured: projected finish > 12 h on the live session",
-        measured_at=datetime(2026, 12, 24, tzinfo=timezone.utc),
+        measured_at=datetime(2026, 12, 24, tzinfo=UTC),
     )
     runner = VertexRunner(finding, SpendGuard(tmp_path))
     # A different leg is refused before any spend check (escalation is per-leg).

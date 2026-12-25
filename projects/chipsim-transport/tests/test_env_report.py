@@ -41,7 +41,9 @@ def _prediction() -> EnsemblePrediction:
     )
 
 
-def _outcome(*, limitation: str = _LIMITATION, anchor_delta: Delta | None = None) -> TransportOutcome:
+def _outcome(
+    *, limitation: str = _LIMITATION, anchor_delta: Delta | None = None
+) -> TransportOutcome:
     return TransportOutcome(
         prediction=_prediction(),
         equilibrium_fraction=0.37,

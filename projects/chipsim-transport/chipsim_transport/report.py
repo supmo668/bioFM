@@ -212,15 +212,12 @@ def render_env_outcome(
 def _env_anchor(delta: Delta | None) -> str:
     """The LBM-vs-fallback anchor block, or an honest non-result when absent."""
     if delta is None:
-        return "\n".join(
-            [
-                "## Anchor (LBM vs fallback)",
-                "",
-                "The LBM-vs-baseline anchor comparison is **not available** in this "
-                "run: the LBM arm is UNAVAILABLE (no live molab session). No delta is "
-                "substituted — an absent arm is a non-result, not a small effect.",
-                "",
-            ]
+        return (
+            "## Anchor (LBM vs fallback)\n"
+            "\n"
+            "The LBM-vs-baseline anchor comparison is **not available** in this "
+            "run: the LBM arm is UNAVAILABLE (no live molab session). No delta is "
+            "substituted — an absent arm is a non-result, not a small effect.\n"
         )
 
     bar = delta.null_bar.threshold(delta.spread)

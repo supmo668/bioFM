@@ -52,9 +52,7 @@ class EpisodeState:
         if self.fold_status not in FOLD_STATUSES:
             from chipsim_transport.env.outcome import EnvError
 
-            raise EnvError(
-                f"fold_status must be one of {FOLD_STATUSES}, got {self.fold_status!r}"
-            )
+            raise EnvError(f"fold_status must be one of {FOLD_STATUSES}, got {self.fold_status!r}")
         if not self.limitation or not self.limitation.strip():
             from chipsim_transport.env.outcome import EnvError
 

@@ -21,9 +21,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from chipsim_transport.env.outcome import EnvError
+from chipsim_transport.features.panel import load_panel
 from chipsim_transport.provenance import Kind, Provenance, ProvenanceError
 from chipsim_transport.sandbox.barrier import load_barrier
-from chipsim_transport.features.panel import load_panel
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -210,7 +210,9 @@ class EnvConfig:
         return cls(
             barrier=barrier,
             panel=panel,
-            surrogate_model=str(overrides.get("surrogate_model", raw.get("surrogate_model", "gbt"))),
+            surrogate_model=str(
+                overrides.get("surrogate_model", raw.get("surrogate_model", "gbt"))
+            ),
             seed=int(values["seed"]),  # type: ignore[call-overload]
             ensemble_size=int(values["ensemble_size"]),  # type: ignore[call-overload]
             subsample=float(values["subsample"]),  # type: ignore[arg-type]

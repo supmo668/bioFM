@@ -34,7 +34,9 @@ class _FakeRunner:
         self.host = "sandbox.sb.molab.run"
 
     def probe(self) -> RunnerHealth:
-        return RunnerHealth(state=self._state, detail=f"simulated {self._state.value} at {self.host}")
+        return RunnerHealth(
+            state=self._state, detail=f"simulated {self._state.value} at {self.host}"
+        )
 
 
 @pytest.mark.parametrize("state", [RunnerState.TERMINATED, RunnerState.UNAUTHORISED])
