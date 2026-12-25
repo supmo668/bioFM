@@ -43,6 +43,32 @@ def test_equal_inputs_give_equal_digest() -> None:
     assert _build().config_digest == _build().config_digest
 
 
+def test_envconfig_constructs_from_the_section_2_2_fields_only() -> None:
+    # A&D §2.2 is the normative interface contract the sealed suite is authored
+    # from, with no access to the implementation: EnvConfig's constructor is the
+    # listed fields. `max_features` (a §2.4 fit-time parameter) and the
+    # provenance map are NOT in that list, so a direct construction that supplies
+    # only the §2.2 fields must succeed and must digest.
+    built = _build()
+    cfg = EnvConfig(
+        barrier=built.barrier,
+        panel=built.panel,
+        surrogate_model="gbt",
+        seed=0,
+        ensemble_size=5,
+        subsample=0.7,
+        anchor_seeds=(11, 23, 42, 101, 2024),
+        dose_uM=10.0,
+        duration_s=600.0,
+        dt_s=1.0,
+        limitation="intestinal Caco-2 surrogate; not a lung model.",
+        weave_project="organ-chip-sim",
+    )
+    assert cfg.config_digest
+    assert cfg.max_features is None  # fit-time default preserves single-model behaviour
+    assert dict(cfg.provenance) == {}  # provenance is carried by build(), not required here
+
+
 @pytest.mark.parametrize(
     "overrides",
     [
