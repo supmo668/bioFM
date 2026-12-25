@@ -41,7 +41,7 @@ from chipsim_transport.corpus.ingest import TASK_EFFLUX
 from chipsim_transport.corpus.split import Split
 from chipsim_transport.env.outcome import EnsemblePrediction
 from chipsim_transport.eval.harness import SyntheticDataError
-from chipsim_transport.surrogate.model import SurrogateError, TransportSurrogate
+from chipsim_transport.surrogate.model import Head, SurrogateError, TransportSurrogate
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -173,15 +173,37 @@ class SurrogateEnsemble:
         # [k x n] for each head, in the order `compound_ids` was given.
         log_papp = np.empty((self.n_members, len(ids)), dtype=float)
         efflux = np.empty((self.n_members, len(ids)), dtype=float)
+        has_efflux = np.empty(self.n_members, dtype=bool)
         for m, member in enumerate(self._members):
             preds = member.predict(block, ids)
             log_papp[m] = [p.log_papp for p in preds]
             efflux[m] = [p.efflux_propensity for p in preds]
+            has_efflux[m] = member.has(Head.EFFLUX)
 
         log_mean = log_papp.mean(axis=0)
         log_sd = log_papp.std(axis=0, ddof=_SD_DDOF)
-        eff_mean = efflux.mean(axis=0)
-        eff_sd = efflux.std(axis=0, ddof=_SD_DDOF)
+
+        # U1 — aggregate efflux only over members that actually trained an efflux
+        # head. An abstaining member (single-class bootstrap fold; see `fit`)
+        # carries no efflux head and `TrainedSurrogate.predict` returns a sentinel
+        # `0.0` for it (model.py). Averaging that sentinel into the reader-facing
+        # within-ensemble efflux spread would bias `eff_mean` toward zero and turn
+        # `eff_sd` into a measure of abstention rather than model disagreement, so
+        # it is masked out. With fewer than two contributing members there is no
+        # between-member spread to report (SD 0.0); with none, the ensemble reports
+        # zero propensity -- the same "report zero rather than guess" semantics a
+        # single efflux-less member already applies. The permeability head (which
+        # every member carries) is unaffected, as is `n_members`, the bagged size.
+        eff_contrib = efflux[has_efflux]  # [k_eff x n]
+        if eff_contrib.shape[0] == 0:
+            eff_mean = np.zeros(len(ids), dtype=float)
+            eff_sd = np.zeros(len(ids), dtype=float)
+        elif eff_contrib.shape[0] == 1:
+            eff_mean = eff_contrib[0]
+            eff_sd = np.zeros(len(ids), dtype=float)
+        else:
+            eff_mean = eff_contrib.mean(axis=0)
+            eff_sd = eff_contrib.std(axis=0, ddof=_SD_DDOF)
 
         return [
             EnsemblePrediction(
