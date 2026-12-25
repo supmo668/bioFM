@@ -34,6 +34,7 @@ def _prediction() -> EnsemblePrediction:
     return EnsemblePrediction(
         log_papp_mean=-5.2,
         log_papp_sd=0.3,
+        papp_cm_s_mean=10.0**-5.2,
         efflux_propensity_mean=0.4,
         efflux_propensity_sd=0.1,
         n_members=5,

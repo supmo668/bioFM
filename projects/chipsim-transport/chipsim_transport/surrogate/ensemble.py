@@ -173,6 +173,7 @@ class SurrogateEnsemble:
             EnsemblePrediction(
                 log_papp_mean=float(log_mean[j]),
                 log_papp_sd=float(log_sd[j]),
+                papp_cm_s_mean=float(10.0 ** log_mean[j]),
                 efflux_propensity_mean=float(eff_mean[j]),
                 efflux_propensity_sd=float(eff_sd[j]),
                 n_members=self.n_members,

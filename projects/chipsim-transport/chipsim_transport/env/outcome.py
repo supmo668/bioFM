@@ -46,12 +46,14 @@ class EnsemblePrediction:
     The mean and the between-member SD over the ``n_members`` bagged surrogates
     (A&D §5.1). The SD is U1: *how much do equally-valid models of this corpus
     disagree about this compound?* -- not the pipeline's across-seed delta spread
-    (U2). `papp_cm_s_mean` is the linear-scale mean, derived from
-    `log_papp_mean` here so there is exactly one place the conversion happens.
+    (U2). `papp_cm_s_mean` is the linear-scale mean (`10**log_papp_mean`, A&D
+    §2.1), a frozen field supplied at construction; the one place the conversion
+    happens is the ensemble's `predict`.
     """
 
     log_papp_mean: float
     log_papp_sd: float
+    papp_cm_s_mean: float
     efflux_propensity_mean: float
     efflux_propensity_sd: float
     n_members: int
@@ -74,11 +76,6 @@ class EnsemblePrediction:
                 f"within-ensemble structural variance, never 'the epistemic "
                 f"uncertainty', A&D §A2), got {self.uncertainty_kind!r}"
             )
-
-    @property
-    def papp_cm_s_mean(self) -> float:
-        """Mean Papp on the linear scale, in cm/s (``10**log_papp_mean``)."""
-        return float(10.0**self.log_papp_mean)
 
 
 @dataclass(frozen=True)

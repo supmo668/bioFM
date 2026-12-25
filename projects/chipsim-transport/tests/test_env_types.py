@@ -26,6 +26,7 @@ def _prediction() -> EnsemblePrediction:
     return EnsemblePrediction(
         log_papp_mean=-5.0,
         log_papp_sd=0.3,
+        papp_cm_s_mean=10.0**-5.0,
         efflux_propensity_mean=0.2,
         efflux_propensity_sd=0.05,
         n_members=5,
@@ -63,6 +64,7 @@ def test_ensemble_prediction_rejects_relabelled_uncertainty() -> None:
         EnsemblePrediction(
             log_papp_mean=-5.0,
             log_papp_sd=0.3,
+            papp_cm_s_mean=10.0**-5.0,
             efflux_propensity_mean=0.2,
             efflux_propensity_sd=0.05,
             n_members=5,
@@ -75,6 +77,7 @@ def test_ensemble_prediction_rejects_negative_sd() -> None:
         EnsemblePrediction(
             log_papp_mean=-5.0,
             log_papp_sd=-0.1,
+            papp_cm_s_mean=10.0**-5.0,
             efflux_propensity_mean=0.2,
             efflux_propensity_sd=0.05,
             n_members=5,
@@ -86,6 +89,7 @@ def test_ensemble_prediction_rejects_single_member() -> None:
         EnsemblePrediction(
             log_papp_mean=-5.0,
             log_papp_sd=0.0,
+            papp_cm_s_mean=10.0**-5.0,
             efflux_propensity_mean=0.2,
             efflux_propensity_sd=0.0,
             n_members=1,
