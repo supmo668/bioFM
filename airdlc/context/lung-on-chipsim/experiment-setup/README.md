@@ -25,9 +25,9 @@ ratified.** Three things keep the amendment honest:
 2. **The files live here, outside `configs/`.** S6's absence guard is untouched and still passes.
    The act of copying a file into `configs/` is the human's ratification, exactly as the scaffold
    flow intended; the validators then accept or refuse it on the same terms as a hand-written one.
-3. **The validators are the same ones.** `chipsim theta-check`, `transport-prior-check` and
-   `reference-compounds-check` were run on every proposed file before it was committed; the
-   output is recorded in `experimental-design.md`.
+3. **The validators are the same ones.** `chipsim theta-check` validates
+   `theta_priors.proposed.yaml` before ratification; `transport-prior-check` and
+   `reference-compounds-check` run on the T28 and T21 files once they are written.
 
 ## Files
 
