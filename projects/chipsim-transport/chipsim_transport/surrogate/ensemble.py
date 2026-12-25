@@ -18,9 +18,10 @@ Two integrity rules hold by construction:
   member ever fits on them. There is no `select_on`: selection stays
   single-model on the validation fold (`TransportSurrogate.select_on`), so the
   ensemble cannot smuggle a held-out fit.
-* **§A3 — no synthetic block.** Delegated to `TransportSurrogate.fit`, which
-  refuses an unavailable arm; a synthetic block is refused upstream at `reset`
-  and at the eval harness.
+* **§A3 — no synthetic block.** `fit` refuses a synthetic feature block up front
+  (`SyntheticDataError`), exactly as the landed `score()`/`EvalHarness` does, so
+  no agent-invented feature can be fit into a prediction -- the same refusal also
+  guards `reset` and the eval harness.
 
 The bootstrap is applied at the **records** level, not by duplicating ids in the
 split: `TransportSurrogate._xy` deduplicates ids via a set, so repeating an id in
@@ -39,6 +40,7 @@ import numpy as np
 from chipsim_transport.corpus.ingest import TASK_EFFLUX
 from chipsim_transport.corpus.split import Split
 from chipsim_transport.env.outcome import EnsemblePrediction
+from chipsim_transport.eval.harness import SyntheticDataError
 from chipsim_transport.surrogate.model import SurrogateError, TransportSurrogate
 
 if TYPE_CHECKING:
@@ -101,6 +103,18 @@ class SurrogateEnsemble:
         if k < 2:
             raise SurrogateError(
                 f"ensemble_size must be >= 2 to carry a between-member SD, got k={k}"
+            )
+
+        # §A3 — no synthetic block. The fit `reset` runs refuses a synthetic
+        # block exactly as the landed `score()`/`EvalHarness` does, so no
+        # agent-invented feature can be fit into a prediction (the integrity
+        # spine, A&D §A3). Checked here, before any member is built, so the
+        # refusal does not depend on a member estimator incidentally rejecting it.
+        if block.synthetic:
+            raise SyntheticDataError(
+                f"arm {block.arm!r} carries synthetic features. Synthetic data may "
+                "reach a test and may never reach a result: fitting it would put an "
+                "agent-invented biological number into a prediction (§A3)"
             )
 
         present = set(block.compound_ids)
