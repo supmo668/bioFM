@@ -196,6 +196,7 @@ State lives only in these files and the approvals log. The deposit state is the 
 **Contract readings** (CTO rulings: CR1 to CR5 on CONA-169, 2026-12-17; the others on the task and the date each names). CR1
 to CR10 and CR12 to CR21 clarify the schema above and add no requirement. CR11 adds two: `citations.yaml` tracks
 exactly one paper, and a `manuscript` block that gives both a DOI and a title must match on both.
+CR22 adds the `abstract.txt` checks of `check.py package`. CR23 lets the lock check accept one named change.
 
 - CR1. A capture's `file` (a venue's `proof` in C3, an item in `evidence/<slug>/index.yaml` in C5) and a source's
   `capture_file` (C8) are paths relative to `PR/`, for example `evidence/<slug>/<name>`. The resolved path stays
