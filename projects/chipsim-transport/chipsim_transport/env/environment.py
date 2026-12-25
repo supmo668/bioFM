@@ -2,9 +2,13 @@
 
 `TransportEnv` is a verb-shaped view of the landed DAG for one compound at a
 time: `configure` (pure) holds the config; `reset`/`step`/`score` do real work
-and are each a `@stage` (D-4), so every run that computes anything is traced and
-checkpointed, fail-closed (§8); `observe` is a pure read. No physics or
-surrogate is re-implemented here -- every verb delegates to the reused engine
+and are each a `@stage` (D-4) — the observability seam the live run loop
+activates by threading a `StageContext` (Weave trace + checkpoint store). That
+wiring is the Phase-5 run leg; in the Phase-A paths here no context is threaded,
+so the engine seam's `ctx=None` branch runs each verb plainly (untraced,
+uncheckpointed) on CPU. R7 fail-closed is enforced where tracing is *requested*:
+`init_tracing()` raises with no backend (§8). `observe` is a pure read. No
+physics or surrogate is re-implemented here -- every verb delegates to the reused engine
 (`corpus`, `features`, `surrogate.ensemble`, `sandbox.simulate`, `eval`),
 keeping the five verbs from drifting from the pipeline's guarantees (S7, K-5).
 
@@ -137,8 +141,9 @@ class TransportEnv:
         """Build an env from a config. Pure: no compute, no trace (A&D §2.3).
 
         Sets `CHIPSIM_WANDB_PROJECT` from `config.weave_project` **before any
-        `@stage` runs**, so every trace targets `wildcard-ml/organ-chip-sim`
-        without touching the inherited `obs/` seam (§8). The corpus and arms are
+        `@stage` runs**, so any trace (when the Phase-5 run leg threads a
+        context) targets `wildcard-ml/organ-chip-sim` without touching the
+        inherited `obs/` seam (§8). The corpus and arms are
         injectable so a build runs offline (the fallback arm needs no network;
         the frozen anchor corpus is loaded lazily at `reset` otherwise).
         `module_root` locates `configs/nullbar.yaml` for the anchor delta
