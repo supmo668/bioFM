@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -51,20 +51,27 @@ MIN_ANCHOR_SEEDS = 5
 class EnvConfig:
     """The full environment configuration; frozen so a run cannot edit it mid-flight."""
 
+    # The A&D §2.2 field list, in order — the normative interface contract the
+    # sealed suite is authored against. The constructor is exactly these fields.
     barrier: BarrierParams
     panel: Panel
     surrogate_model: str
     seed: int
     ensemble_size: int
     subsample: float
-    max_features: float | str | None
     anchor_seeds: tuple[int, ...]
     dose_uM: float
     duration_s: float
     dt_s: float
     limitation: str
     weave_project: str
-    provenance: Mapping[str, Provenance]
+    # Non-§2.2 extras, both optional so a construction from the §2.2 fields alone
+    # succeeds. `max_features` is a §2.4 *fit-time* parameter (not a config/§2.6
+    # field); its default (None) preserves the predecessor's single-model
+    # behaviour. `provenance` is populated by `build()` from the YAML (S8); a
+    # directly-constructed config (e.g. a test fixture) carries none.
+    max_features: float | str | None = None
+    provenance: Mapping[str, Provenance] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if self.ensemble_size < 2:
@@ -95,14 +102,20 @@ class EnvConfig:
             raise EnvError(
                 f"surrogate_model must be 'gbt' or 'linear', got {self.surrogate_model!r}"
             )
-        # Every numeric field keeps its provenance (S8); a bare numeric raises.
-        missing = [f for f in _NUMERIC_FIELDS if f not in self.provenance]
-        if missing:
-            raise ProvenanceError(
-                f"env config numeric field(s) {missing} have no provenance. Every "
-                "number a reader uses to interpret a result declares where it came "
-                "from -- assumed with a stated width"
-            )
+        # S8 — every numeric field keeps its provenance. A config loaded from the
+        # YAML carries a full provenance map (populated by `build()`); the "bare
+        # numeric is refused" gate lives in `build()` at ingestion. A
+        # directly-constructed config (a test fixture, A&D §2.2) carries no
+        # provenance and is allowed; but a partial map -- some fields attributed,
+        # some not -- is a bug, so a non-empty map must cover every numeric field.
+        if self.provenance:
+            missing = [f for f in _NUMERIC_FIELDS if f not in self.provenance]
+            if missing:
+                raise ProvenanceError(
+                    f"env config numeric field(s) {missing} have no provenance. Every "
+                    "number a reader uses to interpret a result declares where it came "
+                    "from -- assumed with a stated width"
+                )
 
     def key(self) -> dict:
         """The content-addressed config view the `@stage` seam checkpoints on (S1).
