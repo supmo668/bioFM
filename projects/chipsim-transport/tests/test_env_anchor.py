@@ -92,6 +92,38 @@ def test_anchor_delta_present_when_both_arms_score(corpus) -> None:
     assert outcome.anchor_delta.verdict == VERDICT_NULL
 
 
+class _SyntheticLbmArm:
+    """A fake LBM arm whose features are marked `synthetic=True`.
+
+    The integrity spine (§A3) must refuse synthetic data on every path that
+    produces a result -- including the anchor-evaluation leg that
+    `score(include_anchor=True)` opens, not only `reset`/`fit`. reset still fits
+    on the (non-synthetic) fallback arm and succeeds; the synthetic LBM block is
+    reached only when the harness scores both arms for the delta.
+    """
+
+    name = ARM_LBM
+
+    def featurize(self, records):
+        block = FallbackArm().featurize(records)
+        return FeatureBlock(
+            arm=ARM_LBM,
+            compound_ids=block.compound_ids,
+            matrix=block.matrix,
+            feature_names=block.feature_names,
+            synthetic=True,
+        )
+
+
+def test_anchor_refuses_a_synthetic_lbm_arm(corpus) -> None:
+    from chipsim_transport.eval.harness import SyntheticDataError
+
+    env = TransportEnv.configure(_config(), corpus=corpus, lbm_arm=_SyntheticLbmArm())
+    env.reset(smiles=NOVEL_SMILES)  # fits on the non-synthetic fallback arm, ok
+    with pytest.raises(SyntheticDataError):
+        env.score(include_anchor=True)  # the harness leg must refuse the synthetic arm
+
+
 def test_fallback_arm_is_scored_over_the_pinned_anchor_seeds(corpus) -> None:
     cfg = _config()
     harness = EvalHarness(load_null_bar(MODULE_ROOT / "configs" / "nullbar.yaml"))
