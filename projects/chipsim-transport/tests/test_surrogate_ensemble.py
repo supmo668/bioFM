@@ -74,6 +74,25 @@ def test_ensemble_is_deterministic_in_seed(corpus) -> None:
         assert pa.log_papp_sd == pb.log_papp_sd
 
 
+def test_fit_refuses_a_synthetic_block(corpus) -> None:
+    """§A3: no agent-invented number reaches a prediction.
+
+    The ensemble fit that `reset` runs must refuse a synthetic feature block
+    exactly as the landed `score()`/`EvalHarness` does, so synthetic data can
+    never be fit into a reported outcome.
+    """
+    import dataclasses
+
+    from chipsim_transport.eval.harness import SyntheticDataError
+
+    records, block, split = corpus
+    synthetic_block = dataclasses.replace(block, synthetic=True)
+    with pytest.raises(SyntheticDataError):
+        SurrogateEnsemble.fit(
+            synthetic_block, records, split, model="gbt", seed=0, k=K, subsample=SUBSAMPLE
+        )
+
+
 def test_fit_refuses_fewer_than_two_members(corpus) -> None:
     records, block, split = corpus
     with pytest.raises(SurrogateError):
