@@ -55,6 +55,17 @@ def test_predict_returns_finite_mean_and_sd(corpus) -> None:
     assert pred.n_members == K
 
 
+def test_predict_papp_is_linear_of_log_mean(corpus) -> None:
+    """A&D §2.1: `papp_cm_s_mean == 10**log_papp_mean` on the ACTUAL predict
+    output, not a hand-built fixture. This pins the one conversion site
+    (ensemble.predict) that the settable-field change made load-bearing."""
+    _records, block, _split = corpus
+    preds = _fit(corpus).predict(block, list(block.compound_ids))
+    assert preds  # the fixture has compounds
+    for p in preds:
+        assert p.papp_cm_s_mean == pytest.approx(10.0**p.log_papp_mean)
+
+
 def test_bagged_sd_is_strictly_positive(corpus) -> None:
     """K-3b: the between-member SD must be a real, non-zero spread."""
     _records, block, _split = corpus
