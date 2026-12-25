@@ -67,6 +67,14 @@ def test_reset_returns_state_with_finite_mean_and_within_ensemble_sd(corpus) -> 
     assert state.c_apical[0] == pytest.approx(state.dose_uM)
 
 
+def test_reset_bagged_sd_is_strictly_positive_on_the_production_path(corpus) -> None:
+    """K-3b on the real reset path: driven by env.yaml knobs (not a hand-wired
+    fixture), the within-ensemble SD must be a genuine non-zero spread, so a
+    vacuous zero-spread uncertainty cannot slip through the production config."""
+    state = _env(corpus).reset(smiles=NOVEL_SMILES)
+    assert state.prediction.log_papp_sd > 0.0
+
+
 def test_reset_is_a_stage() -> None:
     assert getattr(TransportEnv.reset, "stage_name", None) == "env.reset"
 
