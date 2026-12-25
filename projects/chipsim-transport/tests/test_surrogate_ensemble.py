@@ -19,7 +19,7 @@ from chipsim_transport.corpus.scaffold import assign_scaffolds
 from chipsim_transport.corpus.split import scaffold_split
 from chipsim_transport.features.fallback import FallbackArm
 from chipsim_transport.surrogate.ensemble import SurrogateEnsemble
-from chipsim_transport.surrogate.model import SurrogateError
+from chipsim_transport.surrogate.model import Head, SurrogateError, TransportSurrogate
 
 K = 5
 SUBSAMPLE = 0.7
@@ -117,3 +117,49 @@ def test_ensemble_predicts_on_held_out_without_fitting_on_it(corpus) -> None:
     held = split.held_out[0]
     [pred] = _fit(corpus).predict(block, [held])
     assert np.isfinite(pred.log_papp_mean)
+
+
+@pytest.fixture
+def both_task_corpus(permeability_records, efflux_records):
+    """A corpus carrying both heads, so a member can train an efflux head."""
+    records = assign_scaffolds([*permeability_records, *efflux_records])
+    block = FallbackArm().featurize(records)
+    split = scaffold_split(records, seed=0)
+    return records, block, split
+
+
+def test_efflux_abstaining_member_does_not_perturb_efflux_stats(both_task_corpus) -> None:
+    """F-U1: an efflux-abstaining member must be excluded from the efflux stats.
+
+    A bootstrap member that drew a single efflux class trains no efflux head and
+    `predict` returns a sentinel ``efflux_propensity == 0.0`` for it (model.py).
+    That sentinel must NOT be averaged into the reader-facing within-ensemble
+    efflux spread (U1): doing so biases ``efflux_propensity_mean`` toward zero and
+    turns ``efflux_propensity_sd`` into a measure of abstention rather than model
+    disagreement. The invariant: adding an abstaining member leaves the efflux
+    mean and SD identical to the ensemble of only the members that modelled efflux.
+    """
+    records, block, split = both_task_corpus
+    perm_only = [r for r in records if r.task != "efflux"]
+
+    # Two members that DID train an efflux head (different seeds -> genuine
+    # between-member efflux disagreement, so the SD is non-zero and the test is
+    # discriminating), plus one that trained the permeability head only.
+    with_a = TransportSurrogate(model="gbt", seed=1, subsample=SUBSAMPLE).fit(block, records, split)
+    with_b = TransportSurrogate(model="gbt", seed=3, subsample=SUBSAMPLE).fit(block, records, split)
+    without = TransportSurrogate(model="gbt", seed=5, subsample=SUBSAMPLE).fit(
+        block, perm_only, split
+    )
+    assert with_a.has(Head.EFFLUX) and with_b.has(Head.EFFLUX)
+    assert not without.has(Head.EFFLUX)
+
+    ids = list(block.compound_ids)
+    heads_only = SurrogateEnsemble([with_a, with_b], seed=0).predict(block, ids)
+    with_abstainer = SurrogateEnsemble([with_a, with_b, without], seed=0).predict(block, ids)
+
+    # The two head-bearing members genuinely disagree somewhere, so there is a
+    # real spread for the abstainer to have distorted.
+    assert max(p.efflux_propensity_sd for p in heads_only) > 0.0
+    for only, plus in zip(heads_only, with_abstainer, strict=True):
+        assert plus.efflux_propensity_mean == pytest.approx(only.efflux_propensity_mean)
+        assert plus.efflux_propensity_sd == pytest.approx(only.efflux_propensity_sd)
