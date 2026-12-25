@@ -163,3 +163,19 @@ def test_efflux_abstaining_member_does_not_perturb_efflux_stats(both_task_corpus
     for only, plus in zip(heads_only, with_abstainer, strict=True):
         assert plus.efflux_propensity_mean == pytest.approx(only.efflux_propensity_mean)
         assert plus.efflux_propensity_sd == pytest.approx(only.efflux_propensity_sd)
+
+
+def test_linear_ensemble_has_strictly_positive_sd(corpus) -> None:
+    """F-COV-LINEAR: the `linear` members' spread comes from the record bootstrap.
+
+    Ridge/LogReg ignore `subsample`/`max_features`, so unlike GBT the linear
+    members differ ONLY because each fits an independent bootstrap resample of the
+    train rows. The strict-SD seal (K-3b) must therefore be asserted on the linear
+    path too, where a regression that dropped record resampling would go silently
+    zero-spread.
+    """
+    records, block, split = corpus
+    ensemble = SurrogateEnsemble.fit(block, records, split, model="linear", seed=0, k=K)
+    preds = ensemble.predict(block, list(block.compound_ids))
+    assert max(p.log_papp_sd for p in preds) > 0.0
+    assert all(p.log_papp_sd >= 0.0 for p in preds)

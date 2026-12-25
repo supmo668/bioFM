@@ -7,17 +7,20 @@ Grouped by verb as the plan's P2.1-P2.5 tasks land.
 
 from __future__ import annotations
 
+import dataclasses
 import os
 from pathlib import Path
 
 import numpy as np
 import pytest
 
+from chipsim_transport.corpus.ingest import canonical_id
 from chipsim_transport.corpus.scaffold import assign_scaffolds
+from chipsim_transport.corpus.split import scaffold_split
 from chipsim_transport.env.config import EnvConfig
 from chipsim_transport.env.environment import TransportEnv
 from chipsim_transport.env.outcome import EnvError, MalformedCompoundError
-from chipsim_transport.env.state import FOLD_NOVEL
+from chipsim_transport.env.state import FOLD_HELD_OUT, FOLD_NOVEL, FOLD_TRAIN, FOLD_VAL
 from chipsim_transport.features.base import ARM_FALLBACK, FeatureBlock
 from chipsim_transport.features.fallback import FallbackArm
 from chipsim_transport.sandbox.transport import TransportTrace
@@ -261,3 +264,103 @@ def test_unreachable_weave_backend_fails_closed(monkeypatch) -> None:
             init_tracing()
     finally:
         reset_tracing_for_tests()
+
+
+# ------------------------------------------------------------------ QG coverage adds
+
+
+def _linear_config() -> EnvConfig:
+    return EnvConfig.build(
+        module_root=MODULE_ROOT,
+        overrides={"ensemble_size": 4, "subsample": 0.7, "surrogate_model": "linear"},
+        fetch=lambda a: "MELEEACDEFGHIK",
+    )
+
+
+def test_reset_bagged_sd_is_strictly_positive_on_the_linear_path(corpus) -> None:
+    """F-COV-LINEAR: the `linear` surrogate members get real between-member spread.
+
+    Ridge/LogReg ignore `subsample`/`max_features`, so the spread on the linear
+    path comes solely from the record-level bootstrap (A&D §5.1, D-2). The
+    strict-SD seal must hold on `linear` too, not just the shipped `gbt` default.
+    """
+    state = TransportEnv.configure(_linear_config(), corpus=corpus).reset(smiles=NOVEL_SMILES)
+    assert state.prediction.log_papp_sd > 0.0
+
+
+def test_fold_status_reports_non_novel_branches_via_reset(permeability_records) -> None:
+    """F-COV-FOLD: an in-sample compound is reported train/val/held_out, not novel.
+
+    The A&D §2.3 step-3 guarantee (an in-sample read is never silently presented
+    as out-of-sample) rests on the non-novel `_fold_status` branches, which the
+    name-keyed fixture corpus never reaches. Here the corpus ids ARE the canonical
+    SMILES, so a reset on a corpus compound's SMILES lands in its frozen fold.
+    """
+    canon = [
+        dataclasses.replace(r, compound_id=canonical_id(r.smiles)) for r in permeability_records
+    ]
+    corpus = assign_scaffolds(canon)
+    config = _config()
+    split = scaffold_split(corpus, seed=config.seed)
+    env = TransportEnv.configure(config, corpus=corpus)
+    smiles_by_id = {r.compound_id: r.smiles for r in canon}
+
+    checked = []
+    for fold_ids, expected in (
+        (split.train, FOLD_TRAIN),
+        (split.val, FOLD_VAL),
+        (split.held_out, FOLD_HELD_OUT),
+    ):
+        if not fold_ids:
+            continue
+        cid = fold_ids[0]
+        state = env.reset(smiles=smiles_by_id[cid])
+        assert state.fold_status == expected
+        checked.append(expected)
+    # train is always populated; assert we actually exercised a non-novel branch.
+    assert FOLD_TRAIN in checked
+
+
+def test_score_before_any_step_is_a_valid_zero_step_outcome(corpus) -> None:
+    """F-COV-ZEROSTEP: scoring right after reset (no step) is a legal call.
+
+    The single-point trajectory must give a finite exposure (0.0) and a finite
+    equilibrium fraction without a divide-by-zero, and the outcome still carries
+    U1 and the mandatory limitation.
+    """
+    env = _env(corpus)
+    env.reset(smiles=NOVEL_SMILES)
+    outcome = env.score()
+    assert outcome.basolateral_exposure == pytest.approx(0.0)
+    assert np.isfinite(outcome.equilibrium_fraction)
+    assert outcome.prediction.uncertainty_kind == "within_ensemble"
+    assert outcome.limitation.strip()
+    assert outcome.anchor_delta is None
+
+
+def test_observe_and_score_before_reset_raise(corpus) -> None:
+    """F-COV-NOEP: observe() and score() share the no-episode guard with step()."""
+    env = _env(corpus)
+    with pytest.raises(EnvError):
+        env.observe()
+    with pytest.raises(EnvError):
+        env.score()
+
+
+def test_step_explicit_dt_matches_simulate_and_varying_dt_rescales(corpus) -> None:
+    """F-COV-DT: pin the documented dt contract (A&D §3).
+
+    `step` recomputes `simulate(..., duration=n_steps*dt)` with the CURRENT call's
+    dt. A single explicit dt lands the endpoint at that dt; a SECOND step at a
+    different dt rescales the whole timeline to `n_steps * dt_last` (40 s, not the
+    30 s a mixed-resolution accumulation would give) — the documented behaviour,
+    pinned so a silent change to it is caught.
+    """
+    env = _env(corpus)
+    env.reset(smiles=NOVEL_SMILES)
+    s1 = env.step(dt_s=10.0)
+    assert s1.n_steps == 1
+    assert s1.times_s[-1] == pytest.approx(10.0)
+    s2 = env.step(dt_s=20.0)
+    assert s2.n_steps == 2
+    assert s2.times_s[-1] == pytest.approx(40.0)

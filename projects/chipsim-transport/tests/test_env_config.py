@@ -166,3 +166,32 @@ def test_missing_env_yaml_field_raises(tmp_path) -> None:
     (configs / "env.yaml").write_text(yaml.safe_dump(raw), encoding="utf-8")
     with pytest.raises(EnvError):
         EnvConfig.build(module_root=tmp_path, fetch=_fake_fetch)
+
+
+def test_partial_provenance_map_is_refused() -> None:
+    """F-COV-PROV: a non-empty but incomplete provenance map is a bug, not allowed.
+
+    An empty map (a direct test fixture) is fine and a full map (from build()) is
+    fine, but a map that attributes SOME numeric fields and not others is the
+    __post_init__ guard at config.py:111-118 — distinct from build()'s
+    bare-numeric gate, which the suite already covers.
+    """
+    from chipsim_transport.provenance import assumed
+
+    built = _build()
+    with pytest.raises(ProvenanceError):
+        EnvConfig(
+            barrier=built.barrier,
+            panel=built.panel,
+            surrogate_model="gbt",
+            seed=0,
+            ensemble_size=5,
+            subsample=0.7,
+            anchor_seeds=(11, 23, 42, 101, 2024),
+            dose_uM=10.0,
+            duration_s=600.0,
+            dt_s=1.0,
+            limitation="intestinal Caco-2 surrogate; not a lung model.",
+            weave_project="organ-chip-sim",
+            provenance={"seed": assumed(source="partial fixture", width="±0")},
+        )
