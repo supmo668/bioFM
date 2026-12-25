@@ -25,35 +25,36 @@ ratified.** Three things keep the amendment honest:
 2. **The files live here, outside `configs/`.** S6's absence guard is untouched and still passes.
    The act of copying a file into `configs/` is the human's ratification, exactly as the scaffold
    flow intended; the validators then accept or refuse it on the same terms as a hand-written one.
-3. **The validators are the same ones.** `chipsim theta-check`, `transport-prior-check` and
-   `reference-compounds-check` were run on every proposed file before it was committed; the
-   output is recorded in `experimental-design.md`.
+3. **The validators are the same ones.** `chipsim theta-check` validates
+   `theta_priors.proposed.yaml` before ratification; `transport-prior-check` and
+   `reference-compounds-check` run on the T28 and T21 files once they are written.
 
 ## Files
+
+The T28 and T21 files are not written yet. Only `theta_priors.proposed.yaml` can be ratified today.
 
 | File | Plan task | Validator | Ratify by |
 |---|---|---|---|
 | `theta_priors.proposed.yaml` | T20 | `chipsim theta-check --theta <path>` | `cp` to `configs/theta_priors.yaml` |
-| `transport_prior.proposed.yaml` | T28 | `chipsim transport-prior-check --prior <path>` | `cp` to `configs/transport_prior.yaml` |
-| `m1_reference_compounds.proposed.yaml` | T21 | `chipsim reference-compounds-check --reference <path>` | `cp` to `configs/m1_reference_compounds.yaml` |
+| `transport_prior.proposed.yaml` (not written yet) | T28 | `chipsim transport-prior-check --prior <path>` | `cp` to `configs/transport_prior.yaml` |
+| `m1_reference_compounds.proposed.yaml` (not written yet) | T21 | `chipsim reference-compounds-check --reference <path>` | `cp` to `configs/m1_reference_compounds.yaml` |
 | `experimental-design.md` | — | — | the document every number above cites into |
 
 ## Ratify
 
 ```bash
 cd projects/lung-on-chipsim
-S=../../workstreams/lung-on-chipsim/experiment-setup
+S=../../airdlc/context/lung-on-chipsim/experiment-setup
 
 # Read the design first. Each value's citation and class is there.
-# Then, for each file you accept as written (edit it first if you do not):
-cp $S/theta_priors.proposed.yaml            configs/theta_priors.yaml
-cp $S/transport_prior.proposed.yaml         configs/transport_prior.yaml
-cp $S/m1_reference_compounds.proposed.yaml  configs/m1_reference_compounds.yaml
+# Then, if you accept the file as written (edit it first if you do not):
+cp $S/theta_priors.proposed.yaml  configs/theta_priors.yaml
 
-uv run python -m chipsim.pipeline theta-check               --theta     configs/theta_priors.yaml
-uv run python -m chipsim.pipeline transport-prior-check     --prior     configs/transport_prior.yaml
-uv run python -m chipsim.pipeline reference-compounds-check --reference configs/m1_reference_compounds.yaml
+uv run python -m chipsim.pipeline theta-check --theta configs/theta_priors.yaml
 ```
+
+The T28 and T21 files are ratified the same way once they are written: copy each one to the path in
+the table, then run its validator.
 
 After the copy, `test_s6_human_owned_configs_are_absent` will fail by design: it asserts the
 file does not exist. That failure is the signal that T20 is delivered, and the test is to be
