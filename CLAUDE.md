@@ -165,6 +165,19 @@ each one.
 - **A proxy 403 or egress block is reported, never retried or routed around.** See
   `/root/.ccr/README.md`. Do not write a value out of a search snippet; read the primary source.
 
+## Credentials: molab is per session, never in Infisical
+
+Repo-wide principal ruling (2026-12-26, `airdlc/context/organ-chip-sim/approvals.md` row 19, extending
+row 3). It holds for every module and workstream in this repository.
+
+- A molab session (sandbox URL, notebook id, token) is a session credential. Never save it to Infisical
+  or any vault, never bind it from one, and never write a value to a tracked file, a log line, a
+  report, a comment or a commit.
+- The owner supplies the session per session, on the task. Pass it to the process as `MOLAB_M8_URL`
+  and `MOLAB_M8_TOKEN` at run time only.
+- Probe first (`runners/molab.py`). A stale session (401, 403 or 410) pauses the GPU leg: ask the
+  owner for a new session on the task. It is never a reason to escalate to a billed runner.
+
 ## Housekeeping
 
 Each module under `projects/` owns its `pyproject.toml` and `uv.lock`; there is no root project.
