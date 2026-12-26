@@ -86,10 +86,23 @@ def stage(
 
             ctx.ensure_tracing()
 
+            # Resolve the config that keys the checkpoint. An explicit `config=`
+            # kwarg wins (a free-function stage). Otherwise, for a BOUND METHOD
+            # stage — the five verbs — the config lives on the instance
+            # (`self.config`, A&D §2.2/§2.3): take it from there, and drop the
+            # instance itself from the input fingerprint. Its default repr embeds
+            # a memory address, which would make every run's key unique (defeating
+            # resumption) and leave the config out of the key entirely (F-STAGE).
+            config = kwargs.get("config")
+            fingerprint_args = args
+            if config is None and args and hasattr(args[0], "config"):
+                config = args[0].config
+                fingerprint_args = args[1:]
+
             key = CheckpointKey.build(
                 name,
-                config=_reduce(kwargs.get("config")),
-                inputs=_fingerprint(args, kwargs),
+                config=_reduce(config),
+                inputs=_fingerprint(fingerprint_args, kwargs),
             )
 
             if ctx.store.has(key):
@@ -126,7 +139,14 @@ def _reduce(obj: Any) -> Any:
         return {str(k): _reduce(v) for k, v in sorted(obj.items(), key=lambda kv: str(kv[0]))}
     for attr in ("key", "compound_id", "value"):
         if hasattr(obj, attr):
-            return _reduce(getattr(obj, attr))
+            view = getattr(obj, attr)
+            # `EnvConfig.key()` is the declared checkpoint config view (A&D §2.2):
+            # a zero-arg method, so call it. (`compound_id`/`value` are plain
+            # attributes.) Without this the bound method would fall through to
+            # `repr`, embedding a memory address and hiding the config.
+            if attr == "key" and callable(view):
+                view = view()
+            return _reduce(view)
     return repr(obj)
 
 
