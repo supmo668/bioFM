@@ -401,10 +401,15 @@ operator-facing probe/docstring strings in `molab.py` that still name "Infisical
 (predecessor framing) are scrubbed to the owner-renewal framing** (approval row 3), so a
 410/unauthorised message never points the owner at a vault the design does not use.
 
-**2.6 `configs/env.yaml`:** `ensemble_size: 5`, `subsample` (< 1.0), `anchor_seeds` (a pinned
-list of ≥ 5 ints), `dose_uM`, `duration_s`, `dt_s`, `limitation` (the intestinal→lung statement),
-`weave_project: "organ-chip-sim"`. All numeric fields carry `provenance` (assumed with a width,
-S8), like `configs/barrier.yaml`.
+**2.6 `configs/env.yaml`:** `ensemble_size: 5`, `subsample` (< 1.0), `max_features`, `anchor_seeds`
+(a pinned list of ≥ 5 ints), `dose_uM`, `duration_s`, `dt_s`, `limitation` (the intestinal→lung
+statement), `weave_project: "organ-chip-sim"`. All numeric fields carry `provenance` (assumed with
+a width, S8), like `configs/barrier.yaml`. `max_features` is a §2.4 **fit-time** parameter of
+`SurrogateEnsemble.fit`, **not** an `EnvConfig` constructor field — `EnvConfig` constructs without
+it (default `None`, ruling c89dbb52) — but `build()` reads it from `env.yaml` under the same S8
+rule as every other number a result depends on, so the run that produced a result records the
+`max_features` it used (via `config_digest`). `_NUMERIC_FIELDS` and `config_digest` therefore carry
+it unchanged.
 
 ### §3 · The five verbs over the pipeline (R1, R5)
 
