@@ -1,4 +1,4 @@
-"""R9 — the molab 32 GB GPU runner. The default for every leg.
+"""R6 — the molab 32 GB GPU runner. The default for every leg.
 
 The session URL and token are **owner-supplied at runtime** as `MOLAB_M8_URL`
 and `MOLAB_M8_TOKEN` (approval row 3): a molab session is a session-like
@@ -80,10 +80,16 @@ class MolabRunner:
 
     @property
     def host(self) -> str:
-        """The sandbox host, safe to log. Never includes the token."""
+        """The sandbox host, safe to log. Never includes the token.
+
+        Uses `urlparse().hostname`, not `.netloc`: `netloc` keeps any `user:pass@`
+        userinfo and the port, so a URL that embedded a credential could leak it
+        through an otherwise "host-only" log or error string. `hostname` is the
+        bare host (F-NETLOC).
+        """
         from urllib.parse import urlparse
 
-        return urlparse(self.url).netloc or "<unset>"
+        return urlparse(self.url).hostname or "<unset>"
 
     def probe(self) -> RunnerHealth:
         """Classify the runner's state. No side effects, no spend."""
@@ -94,6 +100,25 @@ class MolabRunner:
                     "MOLAB_M8_URL / MOLAB_M8_TOKEN are not both set; they are "
                     "owner-supplied at runtime (a session credential, not a vault "
                     "secret). A missing credential is not an availability finding"
+                ),
+            )
+
+        # F-SCHEME: refuse a non-https session URL BEFORE the bearer token is put
+        # on the wire. The owner supplies MOLAB_M8_URL per session; if it ever
+        # arrives as cleartext http, sending the token would expose it, so this
+        # returns before the request runs. It is a misconfiguration (UNAUTHORISED,
+        # never a DOWN availability finding) and the token never leaves.
+        from urllib.parse import urlparse
+
+        scheme = urlparse(self.url).scheme
+        if scheme != "https":
+            return RunnerHealth(
+                state=RunnerState.UNAUTHORISED,
+                detail=(
+                    f"refusing to send the session token: MOLAB_M8_URL scheme is "
+                    f"{scheme or '<none>'!r} at {self.host}, not https. The owner must "
+                    "supply an https session URL. A misconfiguration, not an "
+                    "availability finding"
                 ),
             )
 
