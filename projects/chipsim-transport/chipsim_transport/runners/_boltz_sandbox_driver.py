@@ -197,7 +197,9 @@ def _cofold(
         except (OSError, ValueError):
             cached = None
         if cached and cached.get("ok") and all(k in cached["features"] for k in features):
-            return {k: float(cached["features"][k]) for k in features}, int(cached.get("peak_mib", 0))
+            return {k: float(cached["features"][k]) for k in features}, int(
+                cached.get("peak_mib", 0)
+            )
 
     name = f"{h[:12]}__{gene}"
     ydir = os.path.join(work, "inputs", name)
@@ -215,13 +217,20 @@ def _cofold(
     sampler.start()
     t0 = time.time()
     cmd = [
-        boltz_bin, "predict", ypath,
+        boltz_bin,
+        "predict",
+        ypath,
         "--use_msa_server",
-        "--out_dir", odir,
-        "--cache", cache,
-        "--accelerator", "gpu",
-        "--devices", "1",
-        "--output_format", "pdb",
+        "--out_dir",
+        odir,
+        "--cache",
+        cache,
+        "--accelerator",
+        "gpu",
+        "--devices",
+        "1",
+        "--output_format",
+        "pdb",
         "--override",
         "--no_kernels",
     ]
@@ -231,8 +240,15 @@ def _cofold(
 
     if proc.returncode != 0:
         with open(raw_path, "w", encoding="utf-8") as fh:
-            json.dump({"ok": False, "rc": proc.returncode, "wall_s": wall,
-                       "stderr_tail": proc.stderr[-2000:]}, fh)
+            json.dump(
+                {
+                    "ok": False,
+                    "rc": proc.returncode,
+                    "wall_s": wall,
+                    "stderr_tail": proc.stderr[-2000:],
+                },
+                fh,
+            )
         raise RuntimeError(
             f"boltz predict exited {proc.returncode} for {cid} x {gene}: {proc.stderr[-400:]}"
         )
@@ -250,8 +266,8 @@ def main(job_path: str) -> None:
     boltz_bin = job["boltz_bin"]
     cache = job["cache_dir"]
     features = list(job["features"])
-    panel = job["panel"]       # [{"gene":..., "sequence":...}]
-    ligands = job["ligands"]   # {cid: smiles}
+    panel = job["panel"]  # [{"gene":..., "sequence":...}]
+    ligands = job["ligands"]  # {cid: smiles}
     status_path = job["status_path"]
     result_path = job["result_path"]
     os.environ.setdefault("HF_HOME", job.get("hf_home", os.path.join(work, "hf")))
@@ -278,8 +294,15 @@ def main(job_path: str) -> None:
             row: list[float] = []
             for member in panel:
                 feats, peak = _cofold(
-                    cid=cid, smiles=smiles, gene=member["gene"], seq=member["sequence"],
-                    features=features, boltz_bin=boltz_bin, work=work, cache=cache, raw_dir=raw_dir,
+                    cid=cid,
+                    smiles=smiles,
+                    gene=member["gene"],
+                    seq=member["sequence"],
+                    features=features,
+                    boltz_bin=boltz_bin,
+                    work=work,
+                    cache=cache,
+                    raw_dir=raw_dir,
                 )
                 peak_overall = max(peak_overall, peak)
                 row.extend(float(feats[k]) for k in features)

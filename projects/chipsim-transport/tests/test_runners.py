@@ -379,9 +379,7 @@ def test_molab_reports_zero_spend(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         runner, "probe", lambda: RunnerHealth(state=RunnerState.READY, detail="fake ready")
     )
-    monkeypatch.setattr(
-        runner, "_execute", lambda job: ({"a": (1.0, 2.0), "b": (3.0, 4.0)}, None)
-    )
+    monkeypatch.setattr(runner, "_execute", lambda job: ({"a": (1.0, 2.0), "b": (3.0, 4.0)}, None))
     result = runner.run(GpuJob(leg=GpuLeg.SANITY_PROBE, payload={}))
     assert result.usd == 0.0
     assert result.per_compound_seconds >= 0.0
@@ -420,7 +418,9 @@ def test_molab_run_surfaces_peak_vram_through_the_typed_contract(
     # arrive on the typed GpuResult.peak_vram_gb, not be dropped at the boundary.
     runner = _ready_runner(monkeypatch)
     monkeypatch.setattr(
-        runner, "_poll_boltz_driver", lambda job_dir: {"rows": {"CCO": [1.0]}, "peak_vram_mib": 30573}
+        runner,
+        "_poll_boltz_driver",
+        lambda job_dir: {"rows": {"CCO": [1.0]}, "peak_vram_mib": 30573},
     )
     result = runner.run(_job())
     assert result.peak_vram_gb is not None
@@ -556,7 +556,11 @@ def test_molab_execute_wraps_a_malformed_panel_member(monkeypatch: pytest.Monkey
     runner = _ready_runner(monkeypatch)
     job = GpuJob(
         leg=GpuLeg.SANITY_PROBE,
-        payload={"panel": [{"gene": "ABCB1"}], "ligands": {"CCO": "CCO"}, "features": ["affinity_pred"]},
+        payload={
+            "panel": [{"gene": "ABCB1"}],
+            "ligands": {"CCO": "CCO"},
+            "features": ["affinity_pred"],
+        },
         compound_ids=("CCO",),
     )
     with pytest.raises(RunnerError, match="malformed panel"):
@@ -599,7 +603,9 @@ def test_molab_launch_raises_without_the_launched_marker(monkeypatch: pytest.Mon
 
 def test_molab_launch_succeeds_on_the_launched_marker(monkeypatch: pytest.MonkeyPatch) -> None:
     runner = MolabRunner(url="https://sb-test.sb.molab.run", token="t")
-    monkeypatch.setattr(runner, "_sandbox_execute", lambda code, *, timeout: (True, "LAUNCHED 123", ""))
+    monkeypatch.setattr(
+        runner, "_sandbox_execute", lambda code, *, timeout: (True, "LAUNCHED 123", "")
+    )
     runner._launch_boltz_driver("/jobs/x", {"work_dir": "/w"})  # no raise
 
 
@@ -610,8 +616,13 @@ def test_molab_poll_raises_on_the_deadline(monkeypatch: pytest.MonkeyPatch) -> N
         url="https://sb-test.sb.molab.run", token="t", exec_timeout_s=0.0, poll_interval_s=0.0
     )
     monkeypatch.setattr(
-        runner, "_sandbox_execute",
-        lambda code, *, timeout: (True, json.dumps({"status": {"state": "running"}, "result": None}), ""),
+        runner,
+        "_sandbox_execute",
+        lambda code, *, timeout: (
+            True,
+            json.dumps({"status": {"state": "running"}, "result": None}),
+            "",
+        ),
     )
     with pytest.raises(RunnerError, match="did not finish"):
         runner._poll_boltz_driver("/jobs/x")
@@ -640,7 +651,8 @@ def test_molab_sandbox_execute_returns_on_a_done_event(monkeypatch: pytest.Monke
     runner = MolabRunner(url="https://sb-test.sb.molab.run", token="t")
     monkeypatch.setattr(runner, "_sandbox_session_id", lambda: "sess")
     monkeypatch.setattr(
-        requests, "post",
+        requests,
+        "post",
         lambda *a, **k: _stream_resp(
             200, ["event: stdout", 'data: {"data": "hi"}', "event: done", 'data: {"success": true}']
         ),
@@ -973,7 +985,9 @@ def test_molab_execute_returns_real_cofold_features_live() -> None:
         leg=GpuLeg.SANITY_PROBE,
         payload={
             "model": "boltz2",
-            "panel": [{"gene": abcb1.gene, "accession": abcb1.accession, "sequence": abcb1.sequence}],
+            "panel": [
+                {"gene": abcb1.gene, "accession": abcb1.accession, "sequence": abcb1.sequence}
+            ],
             "ligands": {smiles: smiles},
             "features": list(PER_MEMBER_FEATURES),
         },

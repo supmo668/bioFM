@@ -29,23 +29,27 @@ def _fake_boltz(tmp_path: Path, *, fail: bool = False, affinity: dict | None = N
     if fail:
         path.write_text("#!/bin/sh\necho 'boltz boom' >&2\nexit 1\n", encoding="utf-8")
     else:
-        aff = affinity if affinity is not None else {
-            "affinity_pred_value": 2.0,
-            "affinity_probability_binary": 0.3,
-        }
+        aff = (
+            affinity
+            if affinity is not None
+            else {
+                "affinity_pred_value": 2.0,
+                "affinity_probability_binary": 0.3,
+            }
+        )
         # Parse --out_dir, then write one affinity + one confidence json in a
         # nested dir (the driver globs `**/affinity_*.json` recursively).
         script = (
             "#!/bin/sh\n"
-            "out=\"\"\n"
-            "prev=\"\"\n"
+            'out=""\n'
+            'prev=""\n'
             'for a in "$@"; do\n'
             '  if [ "$prev" = "--out_dir" ]; then out="$a"; fi\n'
             '  prev="$a"\n'
             "done\n"
             'mkdir -p "$out/pred"\n'
             f"cat > \"$out/pred/affinity_x.json\" <<'EOF'\n{json.dumps(aff)}\nEOF\n"
-            'cat > "$out/pred/confidence_x.json" <<\'EOF\'\n'
+            "cat > \"$out/pred/confidence_x.json\" <<'EOF'\n"
             '{"iptm": 0.8, "complex_plddt": 0.79}\nEOF\n'
         )
         path.write_text(script, encoding="utf-8")
@@ -145,8 +149,14 @@ def test_cofold_raises_and_records_a_failed_fold(tmp_path: Path) -> None:
     boltz = _fake_boltz(tmp_path, fail=True)
     with pytest.raises(RuntimeError, match="boltz predict exited"):
         driver._cofold(
-            cid="CCO", smiles="CCO", gene="ABCB1", seq="MKV", features=FEATURES,
-            boltz_bin=boltz, work=str(tmp_path / "work"), cache=str(tmp_path / "cache"),
+            cid="CCO",
+            smiles="CCO",
+            gene="ABCB1",
+            seq="MKV",
+            features=FEATURES,
+            boltz_bin=boltz,
+            work=str(tmp_path / "work"),
+            cache=str(tmp_path / "cache"),
             raw_dir=str(raw),
         )
     # The failure is recorded (ok:false), never a fabricated number.
@@ -160,8 +170,14 @@ def test_cofold_succeeds_and_caches(tmp_path: Path) -> None:
     raw.mkdir()
     boltz = _fake_boltz(tmp_path)
     feats, peak = driver._cofold(
-        cid="CCO", smiles="CCO", gene="ABCB1", seq="MKV", features=FEATURES,
-        boltz_bin=boltz, work=str(tmp_path / "work"), cache=str(tmp_path / "cache"),
+        cid="CCO",
+        smiles="CCO",
+        gene="ABCB1",
+        seq="MKV",
+        features=FEATURES,
+        boltz_bin=boltz,
+        work=str(tmp_path / "work"),
+        cache=str(tmp_path / "cache"),
         raw_dir=str(raw),
     )
     assert feats == {"affinity_pred": 2.0}
@@ -179,12 +195,20 @@ def test_cache_key_is_content_addressed_over_the_fold_inputs(tmp_path: Path) -> 
     raw.mkdir()
     boltz = _fake_boltz(tmp_path)
     common = {
-        "cid": "CCO", "smiles": "CCO", "gene": "ABCB1", "features": FEATURES, "boltz_bin": boltz,
-        "work": str(tmp_path / "work"), "cache": str(tmp_path / "cache"), "raw_dir": str(raw),
+        "cid": "CCO",
+        "smiles": "CCO",
+        "gene": "ABCB1",
+        "features": FEATURES,
+        "boltz_bin": boltz,
+        "work": str(tmp_path / "work"),
+        "cache": str(tmp_path / "cache"),
+        "raw_dir": str(raw),
     }
     driver._cofold(seq="MKVAAA", **common)
     driver._cofold(seq="DIFFERENTSEQ", **common)
-    assert len(glob.glob(str(raw / "*.json"))) == 2, "different inputs must key to different entries"
+    assert len(glob.glob(str(raw / "*.json"))) == 2, (
+        "different inputs must key to different entries"
+    )
 
 
 def test_cofold_serves_a_cache_hit_without_re_running_boltz(tmp_path: Path) -> None:
@@ -194,8 +218,14 @@ def test_cofold_serves_a_cache_hit_without_re_running_boltz(tmp_path: Path) -> N
     raw = tmp_path / "raw"
     raw.mkdir()
     common = {
-        "cid": "CCO", "smiles": "CCO", "gene": "ABCB1", "seq": "MKV", "features": FEATURES,
-        "work": str(tmp_path / "work"), "cache": str(tmp_path / "cache"), "raw_dir": str(raw),
+        "cid": "CCO",
+        "smiles": "CCO",
+        "gene": "ABCB1",
+        "seq": "MKV",
+        "features": FEATURES,
+        "work": str(tmp_path / "work"),
+        "cache": str(tmp_path / "cache"),
+        "raw_dir": str(raw),
     }
     feats1, _ = driver._cofold(boltz_bin=_fake_boltz(tmp_path), **common)
     # Now a boltz that would exit 1 if invoked; the cache hit must not reach it.
@@ -209,8 +239,14 @@ def test_cofold_refolds_on_a_corrupt_cache_entry(tmp_path: Path) -> None:
     raw = tmp_path / "raw"
     raw.mkdir()
     common = {
-        "cid": "CCO", "smiles": "CCO", "gene": "ABCB1", "seq": "MKV", "features": FEATURES,
-        "work": str(tmp_path / "work"), "cache": str(tmp_path / "cache"), "raw_dir": str(raw),
+        "cid": "CCO",
+        "smiles": "CCO",
+        "gene": "ABCB1",
+        "seq": "MKV",
+        "features": FEATURES,
+        "work": str(tmp_path / "work"),
+        "cache": str(tmp_path / "cache"),
+        "raw_dir": str(raw),
     }
     driver._cofold(boltz_bin=_fake_boltz(tmp_path), **common)
     # Corrupt the single cache entry, then re-fold with a healthy boltz.
@@ -227,9 +263,15 @@ def test_cache_key_includes_the_model_version(tmp_path: Path, monkeypatch) -> No
     raw = tmp_path / "raw"
     raw.mkdir()
     common = {
-        "cid": "CCO", "smiles": "CCO", "gene": "ABCB1", "seq": "MKV", "features": FEATURES,
-        "boltz_bin": _fake_boltz(tmp_path), "work": str(tmp_path / "work"),
-        "cache": str(tmp_path / "cache"), "raw_dir": str(raw),
+        "cid": "CCO",
+        "smiles": "CCO",
+        "gene": "ABCB1",
+        "seq": "MKV",
+        "features": FEATURES,
+        "boltz_bin": _fake_boltz(tmp_path),
+        "work": str(tmp_path / "work"),
+        "cache": str(tmp_path / "cache"),
+        "raw_dir": str(raw),
     }
     monkeypatch.setattr(driver, "FEATURE_MODEL_VERSION", "boltz-A")
     driver._cofold(**common)

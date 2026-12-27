@@ -384,8 +384,7 @@ class MolabRunner:
             # only, never the raw requests message (which can embed the full URL,
             # bypassing the F-NETLOC host-only redaction).
             raise RunnerError(
-                f"transport error listing marimo sessions at {self.host}: "
-                f"{type(exc).__name__}"
+                f"transport error listing marimo sessions at {self.host}: {type(exc).__name__}"
             ) from exc
         if resp.status_code != 200:
             raise RunnerError(
@@ -431,7 +430,9 @@ class MolabRunner:
                     if raw is None:
                         continue
                     # decode_unicode=True yields str, but the stub is str | bytes.
-                    line = (raw if isinstance(raw, str) else raw.decode("utf-8", "replace")).rstrip("\r")
+                    line = (raw if isinstance(raw, str) else raw.decode("utf-8", "replace")).rstrip(
+                        "\r"
+                    )
                     if line.startswith("event:"):
                         event = line[len("event:") :].strip()
                     elif line.startswith("data:"):
