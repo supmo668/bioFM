@@ -656,12 +656,58 @@ def test_arm_block_is_never_synthetic(tmp_path: Path, panel: Panel, ledger: Path
 
 def test_molab_run_raises_rather_than_fabricating(monkeypatch: pytest.MonkeyPatch) -> None:
     runner = MolabRunner(url="https://sb-test.sb.molab.run", token="t")
-    # A READY probe, so run() passes the usability check and reaches _execute.
+    # A READY probe, so run() passes the usability check and reaches the real
+    # _execute (NOT monkeypatched). A malformed job carries no panel/ligands, so
+    # there is nothing to fold: _execute must refuse it rather than return rows.
+    # The point of reaching the real method is that a future change which answered
+    # an empty job with fabricated numbers would turn this test red.
     monkeypatch.setattr(
         runner, "probe", lambda: RunnerHealth(state=RunnerState.READY, detail="fake ready")
     )
-    with pytest.raises(RunnerError, match="not implemented"):
+    with pytest.raises(RunnerError, match="needs a non-empty 'panel'"):
         runner.run(GpuJob(leg=GpuLeg.SANITY_PROBE, payload={}))
+
+
+@pytest.mark.network
+def test_molab_execute_returns_real_cofold_features_live() -> None:
+    """T22, developed against the live sandbox (CTO ruling 1e7e28a3).
+
+    Opt-in (`-m network`) and self-skipping: it runs only when an owner-supplied
+    molab session is configured AND probes READY, so CI (which has no session)
+    skips it. It drives one REAL Boltz-2 co-fold on the sandbox and asserts the
+    four model scalars come back finite. This is the test that goes red if
+    `_execute` ever regresses to a stub that raises or fabricates: a real session
+    is present, so a stub would fail the assertion rather than skip.
+
+    Only ABCB1 is folded (not the full 3-member panel) so the one co-fold reuses
+    the cached MSA and the opt-in test stays to a single fold.
+    """
+    runner = MolabRunner()
+    if not runner.configured:
+        pytest.skip("no MOLAB_M8_URL / MOLAB_M8_TOKEN in the environment")
+    health = runner.probe()
+    if not health.usable:
+        pytest.skip(f"molab session not READY: [{health.state.value}] {health.detail}")
+
+    panel = load_panel(CONFIGS / "panel.yaml")
+    abcb1 = next(m for m in panel.members if m.gene == "ABCB1")
+    smiles = "Oc1cc(O)c2c(c1)OC(c1ccc(O)c(O)c1)C(O)C2"  # a real small molecule; the compound id IS its SMILES
+    job = GpuJob(
+        leg=GpuLeg.SANITY_PROBE,
+        payload={
+            "model": "boltz2",
+            "panel": [{"gene": abcb1.gene, "accession": abcb1.accession, "sequence": abcb1.sequence}],
+            "ligands": {smiles: smiles},
+            "features": list(PER_MEMBER_FEATURES),
+        },
+        compound_ids=(smiles,),
+    )
+    result = runner.run(job)
+    assert result.usd == 0.0  # molab is the no-spend path
+    assert result.seconds > 0.0
+    row = result.rows[smiles]
+    assert len(row) == len(PER_MEMBER_FEATURES)  # one panel member × four scalars
+    assert all(np.isfinite(row))
 
 
 def test_vertex_run_raises_rather_than_fabricating(tmp_path: Path) -> None:
