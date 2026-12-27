@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 486.07699999999994 650.1969999999999" width="486.07699999999994" height="650.1969999999999" style="background:#FFFFFF">
+<style>
+text { font-family: Inter, Helvetica, Arial, Liberation Sans, DejaVu Sans, Noto Sans, sans-serif; }
+</style>
+<defs>
+  <marker id="arrowhead" markerWidth="8" markerHeight="5" refX="7" refY="2.5" orient="auto">
+    <polygon points="0 0, 8 2.5, 0 5" fill="#3F3F46" stroke="#3F3F46" stroke-width="0.75" stroke-linejoin="round" />
+  </marker>
+  <marker id="arrowhead-start" markerWidth="8" markerHeight="5" refX="1" refY="2.5" orient="auto-start-reverse">
+    <polygon points="8 0, 0 2.5, 8 5" fill="#3F3F46" stroke="#3F3F46" stroke-width="0.75" stroke-linejoin="round" />
+  </marker>
+</defs>
+<polyline class="edge" data-from="m" data-to="q" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="leads to" points="233.59074999999996,76.9 233.59074999999996,193.2" fill="none" stroke="#71717A" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="q" data-to="r" data-style="thick" data-arrow-start="false" data-arrow-end="true" data-label="recommended" points="189.6245833333333,413.03083333333325 189.6245833333333,492.9969999999999 125.0715,492.9969999999999 125.07149999999999,573.2969999999999" fill="none" stroke="#71717A" stroke-width="2" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="q" data-to="b" data-style="dotted" data-arrow-start="false" data-arrow-end="true" data-label="proposed" points="277.5569166666666,413.03083333333325 277.5569166666666,492.9969999999999 342.10999999999996,492.9969999999999 342.10999999999996,573.2969999999999" fill="none" stroke="#71717A" stroke-width="1" stroke-dasharray="4 4" marker-end="url(#arrowhead)" />
+<g class="edge-label" data-from="m" data-to="q" data-label="leads to">
+  <rect x="206.59074999999996" y="119.9" width="53.88400000000001" height="30.3" rx="2" ry="2" fill="#FFFFFF" stroke="#E5E5E5" stroke-width="1" />
+  <text x="233.53274999999996" y="135.05" text-anchor="middle" font-size="11" font-weight="400" fill="#52525B" dy="3.8499999999999996">leads to</text>
+</g>
+<g class="edge-label" data-from="q" data-to="r" data-label="recommended">
+  <rect x="82.5715" y="499.99699999999996" width="84.178" height="30.3" rx="2" ry="2" fill="#FFFFFF" stroke="#E5E5E5" stroke-width="1" />
+  <text x="124.6605" y="515.1469999999999" text-anchor="middle" font-size="11" font-weight="400" fill="#52525B" dy="3.8499999999999996">recommended</text>
+</g>
+<g class="edge-label" data-from="q" data-to="b" data-label="proposed">
+  <rect x="310.10999999999996" y="499.99699999999996" width="63.982" height="30.3" rx="2" ry="2" fill="#FFFFFF" stroke="#E5E5E5" stroke-width="1" />
+  <text x="342.10099999999994" y="515.1469999999999" text-anchor="middle" font-size="11" font-weight="400" fill="#52525B" dy="3.8499999999999996">proposed</text>
+</g>
+<g class="node" data-id="m" data-label="decided: criteria 1,3,4,5,8 met" data-shape="rectangle">
+  <rect x="130.73524999999995" y="40" width="205.71099999999998" height="36.900000000000006" rx="0" ry="0" fill="#dcfce7" stroke="#16a34a" stroke-width="0.75" />
+  <text x="233.59074999999996" y="58.45" text-anchor="middle" font-size="13" font-weight="500" fill="#14532d" dy="4.55">decided: criteria 1,3,4,5,8 met</text>
+</g>
+<g class="node" data-id="q" data-label="open: accept or reject the delivery" data-shape="diamond">
+  <polygon points="233.59074999999996,193.2 365.4892499999999,325.09849999999994 233.59074999999996,456.9969999999999 101.69225,325.09849999999994" fill="#fef3c7" stroke="#d97706" stroke-width="0.75" />
+  <text x="233.59074999999996" y="325.09849999999994" text-anchor="middle" font-size="13" font-weight="500" fill="#78350f" dy="4.55">open: accept or reject the delivery</text>
+</g>
+<g class="node" data-id="r" data-label="recommended: accept" data-shape="rectangle">
+  <rect x="40" y="573.2969999999999" width="170.14299999999997" height="36.900000000000006" rx="0" ry="0" fill="#dbeafe" stroke="#2563eb" stroke-width="3px" />
+  <text x="125.07149999999999" y="591.747" text-anchor="middle" font-size="13" font-weight="500" fill="#1e3a8a" dy="4.55">recommended: accept</text>
+</g>
+<g class="node" data-id="b" data-label="blocked: bounded LBM delta" data-shape="rectangle">
+  <rect x="238.14299999999997" y="573.2969999999999" width="207.93399999999997" height="36.900000000000006" rx="0" ry="0" fill="#fee2e2" stroke="#dc2626" stroke-width="0.75" />
+  <text x="342.10999999999996" y="591.747" text-anchor="middle" font-size="13" font-weight="500" fill="#7f1d1d" dy="4.55">blocked: bounded LBM delta</text>
+</g>
+<g class="node" data-id="click" data-label="click" data-shape="rectangle">
+  <rect x="364.44624999999996" y="108.3" width="70.108" height="36.900000000000006" rx="0" ry="0" fill="#F4F4F5" stroke="#A1A1AA" stroke-width="0.75" />
+  <text x="399.50024999999994" y="126.75" text-anchor="middle" font-size="13" font-weight="500" fill="#27272A" dy="4.55">click</text>
+</g>
+</svg>
