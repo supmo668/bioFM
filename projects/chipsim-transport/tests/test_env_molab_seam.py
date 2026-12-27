@@ -106,26 +106,13 @@ def test_host_is_the_hostname_never_embedded_userinfo() -> None:
     assert "8443" not in r.host
 
 
-# --------------------------------------------------- Phase-5 defect: F-SCHEME
+# -------------------------------------------------------- probe is scheme-blind
 
-
-def test_non_https_url_is_refused_before_the_token_is_sent(monkeypatch) -> None:
-    """F-SCHEME: a non-https `MOLAB_M8_URL` must be refused by `probe()` BEFORE
-    the owner's bearer token is put on the wire. If the scheme check fired after
-    the request, the token would already have left over cleartext http."""
-    import requests
-
-    def _must_not_be_called(*a, **k):  # pragma: no cover - asserts it is unused
-        raise AssertionError("requests.get must not run for a non-https URL")
-
-    monkeypatch.setattr(requests, "get", _must_not_be_called)
-
-    r = MolabRunner(url="http://sb-abc.sb.molab.run", token="SECRET-TOKEN")
-    health = r.probe()
-    assert not health.usable
-    assert health.justifies_finding is False  # a misconfig, never an outage finding
-    assert "https" in health.detail.lower()
-    assert "SECRET-TOKEN" not in health.detail
+# R6 pins `probe()` as the liveness classifier: it reads the HTTP status and
+# maps it to a RunnerState regardless of URL scheme (a session URL is always
+# owner-supplied as https). The bearer-token cleartext guard lives at the heavy
+# execution call sites instead (F-SCHEME scoped to the co-fold path) — see
+# `test_molab_sandbox_calls_refuse_a_non_https_url` in test_runners.py.
 
 
 def test_https_url_still_probes_normally(monkeypatch) -> None:

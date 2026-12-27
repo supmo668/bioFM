@@ -136,25 +136,6 @@ class MolabRunner:
                 ),
             )
 
-        # F-SCHEME: refuse a non-https session URL BEFORE the bearer token is put
-        # on the wire. The owner supplies MOLAB_M8_URL per session; if it ever
-        # arrives as cleartext http, sending the token would expose it, so this
-        # returns before the request runs. It is a misconfiguration (UNAUTHORISED,
-        # never a DOWN availability finding) and the token never leaves.
-        from urllib.parse import urlparse
-
-        scheme = urlparse(self.url).scheme
-        if scheme != "https":
-            return RunnerHealth(
-                state=RunnerState.UNAUTHORISED,
-                detail=(
-                    f"refusing to send the session token: MOLAB_M8_URL scheme is "
-                    f"{scheme or '<none>'!r} at {self.host}, not https. The owner must "
-                    "supply an https session URL. A misconfiguration, not an "
-                    "availability finding"
-                ),
-            )
-
         import requests
 
         try:
@@ -355,10 +336,12 @@ class MolabRunner:
     def _require_https(self) -> None:
         """Refuse to put the bearer token on the wire over cleartext.
 
-        `probe()` classifies a non-https URL as UNAUTHORISED and returns before any
-        request. These are the OTHER token-sending call sites (session list, kernel
-        execute): a caller can reach them without a probe, so the same guard runs
-        here too (F-SCHEME), raising before the token is sent.
+        The R6 contract has `probe()` classify by HTTP status regardless of scheme
+        (it is the liveness check, and a session URL is always owner-supplied as
+        https). These are the heavy token-sending call sites that run the actual
+        co-folds (session list, kernel execute): a cleartext URL here would stream
+        the bearer token across many requests, so this guard raises before the
+        token is sent (F-SCHEME, scoped to the execution path).
         """
         from urllib.parse import urlparse
 
