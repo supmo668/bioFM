@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 736.9800000000002 407.634" width="736.9800000000002" height="407.634" style="background:#FFFFFF">
+<style>
+text { font-family: Inter, Helvetica, Arial, Liberation Sans, DejaVu Sans, Noto Sans, sans-serif; }
+</style>
+<defs>
+  <marker id="arrowhead" markerWidth="8" markerHeight="5" refX="7" refY="2.5" orient="auto">
+    <polygon points="0 0, 8 2.5, 0 5" fill="#3F3F46" stroke="#3F3F46" stroke-width="0.75" stroke-linejoin="round" />
+  </marker>
+  <marker id="arrowhead-start" markerWidth="8" markerHeight="5" refX="1" refY="2.5" orient="auto-start-reverse">
+    <polygon points="8 0, 0 2.5, 8 5" fill="#3F3F46" stroke="#3F3F46" stroke-width="0.75" stroke-linejoin="round" />
+  </marker>
+</defs>
+<polyline class="edge" data-from="before" data-to="after" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="368.4900000000001,76.9 368.4900000000001,124.9" fill="none" stroke="#71717A" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="after" data-to="call" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="368.4900000000001,161.8 368.4900000000001,209.8" fill="none" stroke="#71717A" stroke-width="1" marker-end="url(#arrowhead)" />
+<g class="node" data-id="before" data-label="Before: landed chipsim-transport surrogate pipeline" data-shape="rectangle">
+  <rect x="197.46250000000018" y="40" width="342.0549999999999" height="36.900000000000006" rx="0" ry="0" fill="#f1f5f9" stroke="#94a3b8" stroke-width="0.75" />
+  <text x="368.4900000000001" y="58.45" text-anchor="middle" font-size="13" font-weight="500" fill="#334155" dy="4.55">Before: landed chipsim-transport surrogate pipeline</text>
+</g>
+<g class="node" data-id="after" data-label="After: five-verb transport Environment + within-ensemble U1; LBM arm UNAVAILABLE, an honest non-result" data-shape="rectangle">
+  <rect x="40" y="124.9" width="656.9800000000002" height="36.900000000000006" rx="0" ry="0" fill="#dcfce7" stroke="#16a34a" stroke-width="0.75" />
+  <text x="368.4900000000001" y="143.35000000000002" text-anchor="middle" font-size="13" font-weight="500" fill="#14532d" dy="4.55">After: five-verb transport Environment + within-ensemble U1; LBM arm UNAVAILABLE, an honest non-result</text>
+</g>
+<g class="node" data-id="call" data-label="accept or reject" data-shape="diamond">
+  <polygon points="368.4900000000001,209.79999999999998 447.40700000000015,288.717 368.4900000000001,367.634 289.5730000000001,288.717" fill="#e0f2fe" stroke="#0284c7" stroke-width="0.75" />
+  <text x="368.4900000000001" y="288.717" text-anchor="middle" font-size="13" font-weight="500" fill="#0c4a6e" dy="4.55">accept or reject</text>
+</g>
+</svg>

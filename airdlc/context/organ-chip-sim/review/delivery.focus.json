@@ -1,0 +1,201 @@
+{
+  "admitted": {
+    "criteria": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "decisions": [
+      "Q1",
+      "Q2",
+      "A4"
+    ],
+    "requirements": [
+      "R1",
+      "R2",
+      "R3",
+      "R4",
+      "R5",
+      "R6",
+      "R7",
+      "R8",
+      "R9",
+      "R10",
+      "R11",
+      "R12"
+    ]
+  },
+  "bottleneck": "Q1",
+  "criteria": [
+    {
+      "evidence": "https://github.com/supmo668/bioFM/actions/runs/52083124310",
+      "n": 1,
+      "requirements": [
+        "R1",
+        "R2"
+      ],
+      "status": "met",
+      "text": "**Phase A — a runnable environment exists.** The environment emits a transport outcome end-to-end through all five verbs on a held-out compound, with a finite prediction and a finite uncertainty"
+    },
+    {
+      "evidence": "https://github.com/supmo668/bioFM/blob/main/airdlc/context/organ-chip-sim/ledger.md",
+      "n": 2,
+      "requirements": [
+        "R3",
+        "R4"
+      ],
+      "status": "not-met",
+      "text": "**Phase A — the biological-model arm is measured honestly.** The LBM-vs-baseline delta on the frozen anchor's scaffold split is reported with its uncertainty; a positive, null, or negative result is each an accepted, recorded outcome"
+    },
+    {
+      "evidence": "https://github.com/supmo668/bioFM/actions/runs/52083124310",
+      "n": 3,
+      "requirements": [
+        "R4",
+        "R5"
+      ],
+      "status": "met",
+      "text": "**Phase A — the anchor stays honest.** The frozen held-out set is never trained on, and a leakage check proves it"
+    },
+    {
+      "evidence": "https://github.com/supmo668/bioFM/blob/main/airdlc/context/organ-chip-sim/ledger.md",
+      "n": 4,
+      "requirements": [
+        "R6"
+      ],
+      "status": "met",
+      "text": "**Phase A — compute stays within the free-tier envelope.** The measured run executes on the molab-first path at $0 irreversible spend, Vertex reached only on a ledger-recorded insufficiency finding under the $300 cap, molab treated as a session token"
+    },
+    {
+      "evidence": "https://github.com/supmo668/bioFM/blob/main/projects/chipsim-transport/notebooks/organ_chip_sim_env.py",
+      "n": 5,
+      "requirements": [
+        "R2",
+        "R7"
+      ],
+      "status": "met",
+      "text": "**Phase A — no overclaim.** Uncertainty is within-ensemble only and the intestinal→lung gap is stated wherever a result is reported"
+    },
+    {
+      "evidence": "https://github.com/supmo668/bioFM/blob/main/airdlc/context/organ-chip-sim/PVR.md",
+      "n": 6,
+      "requirements": [
+        "R8",
+        "R9"
+      ],
+      "status": "not-met",
+      "text": "**Phase B — the generator is feasibility-proven before it is built.** A spike shows (or falsifies) that a BLM-driven generator produces a runnable environment matching a held-out reference better than a fixed baseline; only on a passing spike does Phase B earn a build ticket"
+    },
+    {
+      "evidence": "https://github.com/supmo668/bioFM/blob/main/airdlc/context/organ-chip-sim/PVR.md",
+      "n": 7,
+      "requirements": [
+        "R10",
+        "R11"
+      ],
+      "status": "not-met",
+      "text": "**Phase C — the self-improvement loop is feasibility-proven before it is built.** A spike shows (or falsifies) that the loop improves the held-out frozen-anchor metric across rounds without collapse under minimal anchoring; only on a passing spike does Phase C earn a build ticket"
+    },
+    {
+      "evidence": "https://github.com/supmo668/bioFM/blob/main/projects/chipsim-transport/notebooks/organ_chip_sim_env.py",
+      "n": 8,
+      "requirements": [
+        "R12"
+      ],
+      "status": "met",
+      "text": "**The developer surface shows the work.** Each phase's inputs, outputs, parameters and the anchor metric are inspectable on a local presentative surface as the phase emits numbers"
+    }
+  ],
+  "decisions": [
+    {
+      "blocks": {
+        "decisions": [],
+        "requirements": [],
+        "units": []
+      },
+      "due": "2026-12-24",
+      "id": "Q1",
+      "options": [
+        "new façade over the pipeline",
+        "resurrect & rewire the aviary stub"
+      ],
+      "owner": null,
+      "question": "Realize the first Environment as a new five-verb façade over the landed `chipsim-transport` pipeline (D-1), rather than resurrecting the aviary `LungMembraneEnv` prewired stub — the re-approved PVR A4 states the five-verb-over-surrogate realization, and the measured state (N-1) shows that prewired file is not a five-verb contract, has no `score`, and does not wire the surrogate",
+      "recommended": "new façade (D-1)",
+      "score": 0
+    },
+    {
+      "blocks": {
+        "decisions": [],
+        "requirements": [],
+        "units": []
+      },
+      "due": "2026-12-24",
+      "id": "Q2",
+      "options": [
+        "bagged ensemble (K=5)",
+        "seed-only ensemble",
+        "single-model quantile or conformal"
+      ],
+      "owner": null,
+      "question": "Confirm the within-ensemble uncertainty mechanism (D-2, refined after review): a **bagged** K=5 ensemble (bootstrap-resampled train fold + GBT `subsample<1.0`), because a seed-only ensemble over the inherited estimators yields identically-zero spread (confirmed empirically)",
+      "recommended": "bagged ensemble K=5 (the minimal change that makes U1 a real, non-zero within-ensemble spread while leaving the frozen anchor untouched)",
+      "score": 0
+    }
+  ],
+  "inputsSha": "747424abdce6c10cf103dc968fb617ccfa83e3d4c45d7ed354e53f28ee93de9b",
+  "linked": {
+    "decisions": [],
+    "requirements": []
+  },
+  "needs": [],
+  "render": "delivery",
+  "sections": {
+    "Ask": [],
+    "Bottleneck decision": [
+      "Q1",
+      "A4"
+    ],
+    "Evidence": [],
+    "Limits": [],
+    "Links": [],
+    "Open questions": [
+      "Q1",
+      "A4",
+      "Q2"
+    ],
+    "Structure visual": [
+      "Q1"
+    ],
+    "Success criteria and evidence": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      "R1",
+      "R2",
+      "R3",
+      "R4",
+      "R5",
+      "R6",
+      "R7",
+      "R8",
+      "R9",
+      "R10",
+      "R11",
+      "R12"
+    ],
+    "Try it": []
+  },
+  "version": 1,
+  "ws": "organ-chip-sim"
+}

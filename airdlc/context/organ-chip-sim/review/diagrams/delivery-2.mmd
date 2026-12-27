@@ -1,0 +1,9 @@
+flowchart TD
+  classDef df-decided fill:#dcfce7,stroke:#16a34a,color:#14532d
+  classDef df-open fill:#fef3c7,stroke:#d97706,color:#78350f
+  classDef df-recommended fill:#dbeafe,stroke:#2563eb,stroke-width:3px,color:#1e3a8a
+  classDef df-blocked fill:#fee2e2,stroke:#dc2626,stroke-dasharray:5 3,color:#7f1d1d
+  m["decided: criteria 1,3,4,5,8 met"]:::df-decided -->|leads to| q{"open: accept or reject the delivery"}:::df-open
+  q ==>|recommended| r["recommended: accept"]:::df-recommended
+  q -.->|proposed| b["blocked: bounded LBM delta"]:::df-blocked
+  click m href "https://github.com/supmo668/bioFM/actions/runs/52083124310"

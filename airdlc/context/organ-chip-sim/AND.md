@@ -599,18 +599,8 @@ secret.
 
 ## Open questions
 
-- Q1. Realize the first Environment as a new five-verb façade over the landed `chipsim-transport`
-  pipeline (D-1), rather than resurrecting the aviary `LungMembraneEnv` prewired stub — the
-  re-approved PVR A4 states the five-verb-over-surrogate realization, and the measured state (N-1)
-  shows that prewired file is not a five-verb contract, has no `score`, and does not wire the
-  surrogate · Options: new façade over the pipeline / resurrect & rewire the aviary stub ·
-  Recommended: new façade (D-1) · Blocks: build start · Due: 2026-12-24
-- Q2. Confirm the within-ensemble uncertainty mechanism (D-2, refined after review): a **bagged**
-  K=5 ensemble (bootstrap-resampled train fold + GBT `subsample<1.0`), because a seed-only ensemble
-  over the inherited estimators yields identically-zero spread (confirmed empirically) · Options:
-  bagged ensemble (K=5) / seed-only ensemble / single-model quantile or conformal · Recommended:
-  bagged ensemble K=5 (the minimal change that makes U1 a real, non-zero within-ensemble spread
-  while leaving the frozen anchor untouched) · Blocks: Phase 1 · Due: 2026-12-24
+- Q1. Realize the first Environment as a new five-verb façade over the landed `chipsim-transport` pipeline (D-1), rather than resurrecting the aviary `LungMembraneEnv` prewired stub — the re-approved PVR A4 states the five-verb-over-surrogate realization, and the measured state (N-1) shows that prewired file is not a five-verb contract, has no `score`, and does not wire the surrogate · Options: new façade over the pipeline / resurrect & rewire the aviary stub · Recommended: new façade (D-1) · Blocks: build start · Due: 2026-12-24
+- Q2. Confirm the within-ensemble uncertainty mechanism (D-2, refined after review): a **bagged** K=5 ensemble (bootstrap-resampled train fold + GBT `subsample<1.0`), because a seed-only ensemble over the inherited estimators yields identically-zero spread (confirmed empirically) · Options: bagged ensemble (K=5) / seed-only ensemble / single-model quantile or conformal · Recommended: bagged ensemble K=5 (the minimal change that makes U1 a real, non-zero within-ensemble spread while leaving the frozen anchor untouched) · Blocks: Phase 1 · Due: 2026-12-24
 
 Both are **assumed agent decisions** recorded in the approval log (route assumed) and carried to
 the blueprint review; neither blocks plan-validity — each has a specified, testable behaviour.
