@@ -279,13 +279,23 @@ class MolabRunner:
         run_id = uuid.uuid4().hex[:12]
         work = self.sandbox_workdir
         job_dir = f"{work}/jobs/{run_id}"
+        try:
+            panel_spec = [{"gene": m["gene"], "sequence": m["sequence"]} for m in panel]
+        except (KeyError, TypeError) as exc:
+            # A panel member missing 'gene'/'sequence' (or not a mapping) is a
+            # malformed job: surface the runner's typed error, not a bare
+            # KeyError, matching this method's documented contract.
+            raise RunnerError(
+                f"molab job for leg {job.leg.value!r} has a malformed panel member "
+                f"({type(exc).__name__}: {exc}); each member needs 'gene' and 'sequence'"
+            ) from exc
         job_spec = {
             "work_dir": work,
             "boltz_bin": f"{self.sandbox_python.rsplit('/', 1)[0]}/boltz",
             "cache_dir": f"{work}/boltz_cache",
             "hf_home": f"{work}/hf",
             "features": features,
-            "panel": [{"gene": m["gene"], "sequence": m["sequence"]} for m in panel],
+            "panel": panel_spec,
             "ligands": dict(ligands),
             "status_path": f"{job_dir}/status.json",
             "result_path": f"{job_dir}/result.json",
@@ -363,11 +373,20 @@ class MolabRunner:
         import requests
 
         self._require_https()
-        resp = requests.get(
-            f"{self.url}/api/sessions",
-            headers={"Authorization": f"Bearer {self._token}"},
-            timeout=self.timeout_s,
-        )
+        try:
+            resp = requests.get(
+                f"{self.url}/api/sessions",
+                headers={"Authorization": f"Bearer {self._token}"},
+                timeout=self.timeout_s,
+            )
+        except requests.RequestException as exc:
+            # Wrap the transport error the way probe() does: host + exception type
+            # only, never the raw requests message (which can embed the full URL,
+            # bypassing the F-NETLOC host-only redaction).
+            raise RunnerError(
+                f"transport error listing marimo sessions at {self.host}: "
+                f"{type(exc).__name__}"
+            ) from exc
         if resp.status_code != 200:
             raise RunnerError(
                 f"could not list marimo sessions at {self.host}: HTTP {resp.status_code}"
@@ -391,43 +410,51 @@ class MolabRunner:
         stderr: list[str] = []
         success: bool | None = None
         done = False
-        with requests.post(
-            f"{self.url}/api/kernel/execute",
-            headers={
-                "Authorization": f"Bearer {self._token}",
-                "Content-Type": "application/json",
-                "Marimo-Session-Id": session_id,
-            },
-            json={"code": code},
-            stream=True,
-            timeout=timeout,
-        ) as resp:
-            if resp.status_code != 200:
-                raise RunnerError(
-                    f"sandbox kernel execute refused at {self.host}: HTTP {resp.status_code}"
-                )
-            event: str | None = None
-            for raw in resp.iter_lines(decode_unicode=True):
-                if raw is None:
-                    continue
-                # decode_unicode=True yields str, but the stub is str | bytes.
-                line = (raw if isinstance(raw, str) else raw.decode("utf-8", "replace")).rstrip("\r")
-                if line.startswith("event:"):
-                    event = line[len("event:") :].strip()
-                elif line.startswith("data:"):
-                    payload = line[len("data:") :].strip()
-                    try:
-                        obj = json.loads(payload)
-                    except ValueError:
-                        obj = {"data": payload}
-                    if event == "stdout":
-                        stdout.append(str(obj.get("data", "")))
-                    elif event == "stderr":
-                        stderr.append(str(obj.get("data", "")))
-                    elif event == "done":
-                        success = bool(obj.get("success", True))
-                        done = True
-                        break
+        try:
+            with requests.post(
+                f"{self.url}/api/kernel/execute",
+                headers={
+                    "Authorization": f"Bearer {self._token}",
+                    "Content-Type": "application/json",
+                    "Marimo-Session-Id": session_id,
+                },
+                json={"code": code},
+                stream=True,
+                timeout=timeout,
+            ) as resp:
+                if resp.status_code != 200:
+                    raise RunnerError(
+                        f"sandbox kernel execute refused at {self.host}: HTTP {resp.status_code}"
+                    )
+                event: str | None = None
+                for raw in resp.iter_lines(decode_unicode=True):
+                    if raw is None:
+                        continue
+                    # decode_unicode=True yields str, but the stub is str | bytes.
+                    line = (raw if isinstance(raw, str) else raw.decode("utf-8", "replace")).rstrip("\r")
+                    if line.startswith("event:"):
+                        event = line[len("event:") :].strip()
+                    elif line.startswith("data:"):
+                        payload = line[len("data:") :].strip()
+                        try:
+                            obj = json.loads(payload)
+                        except ValueError:
+                            obj = {"data": payload}
+                        if event == "stdout":
+                            stdout.append(str(obj.get("data", "")))
+                        elif event == "stderr":
+                            stderr.append(str(obj.get("data", "")))
+                        elif event == "done":
+                            success = bool(obj.get("success", True))
+                            done = True
+                            break
+        except requests.RequestException as exc:
+            # Same redaction as probe()/_sandbox_session_id: host + exception type
+            # only, never the raw requests message (F-NETLOC). RunnerError raised
+            # inside is a RuntimeError, not a RequestException, so it propagates.
+            raise RunnerError(
+                f"transport error on the sandbox kernel at {self.host}: {type(exc).__name__}"
+            ) from exc
         if not done:
             raise RunnerError(
                 f"sandbox kernel at {self.host} ended the stream with no result; "

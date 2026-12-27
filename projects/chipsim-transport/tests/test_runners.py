@@ -550,6 +550,117 @@ def test_molab_sandbox_calls_refuse_a_non_https_url() -> None:
         runner._sandbox_session_id()
 
 
+def test_molab_execute_wraps_a_malformed_panel_member(monkeypatch: pytest.MonkeyPatch) -> None:
+    # C3: a panel member missing 'sequence' must raise RunnerError (the method's
+    # documented contract), not a bare KeyError.
+    runner = _ready_runner(monkeypatch)
+    job = GpuJob(
+        leg=GpuLeg.SANITY_PROBE,
+        payload={"panel": [{"gene": "ABCB1"}], "ligands": {"CCO": "CCO"}, "features": ["affinity_pred"]},
+        compound_ids=("CCO",),
+    )
+    with pytest.raises(RunnerError, match="malformed panel"):
+        runner.run(job)
+
+
+def test_molab_session_id_wraps_a_transport_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    # S2: a requests transport error on the session-list call must surface as a
+    # RunnerError quoting host + exception type only, never the raw requests
+    # message (which can embed the URL), matching probe()'s F-NETLOC redaction.
+    import requests
+
+    runner = MolabRunner(url="https://sb-test.sb.molab.run", token="super-secret")
+
+    def boom(*a, **k):
+        raise requests.ConnectionError("connect failed to https://user:pw@sb-test.sb.molab.run")
+
+    monkeypatch.setattr(requests, "get", boom)
+    with pytest.raises(RunnerError, match="transport error") as ei:
+        runner._sandbox_session_id()
+    assert "super-secret" not in str(ei.value)
+    assert "user:pw" not in str(ei.value)
+
+
+def test_molab_launch_raises_without_the_launched_marker(monkeypatch: pytest.MonkeyPatch) -> None:
+    # T5: the launcher must treat a reply lacking "LAUNCHED" as a failure, and the
+    # code it sends must embed the real driver source.
+    runner = MolabRunner(url="https://sb-test.sb.molab.run", token="t")
+    sent: dict[str, str] = {}
+
+    def fake_exec(code, *, timeout):
+        sent["code"] = code
+        return True, "no marker here", ""
+
+    monkeypatch.setattr(runner, "_sandbox_execute", fake_exec)
+    with pytest.raises(RunnerError, match="could not launch"):
+        runner._launch_boltz_driver("/jobs/x", {"work_dir": "/w"})
+    assert "FEATURE_MODEL_VERSION" in sent["code"]  # the driver source was embedded
+
+
+def test_molab_launch_succeeds_on_the_launched_marker(monkeypatch: pytest.MonkeyPatch) -> None:
+    runner = MolabRunner(url="https://sb-test.sb.molab.run", token="t")
+    monkeypatch.setattr(runner, "_sandbox_execute", lambda code, *, timeout: (True, "LAUNCHED 123", ""))
+    runner._launch_boltz_driver("/jobs/x", {"work_dir": "/w"})  # no raise
+
+
+def test_molab_poll_raises_on_the_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
+    # T6: a job that never finishes must raise a timeout RunnerError (and must NOT
+    # be escalated as an availability finding -- A&D §A2.4).
+    runner = MolabRunner(
+        url="https://sb-test.sb.molab.run", token="t", exec_timeout_s=0.0, poll_interval_s=0.0
+    )
+    monkeypatch.setattr(
+        runner, "_sandbox_execute",
+        lambda code, *, timeout: (True, json.dumps({"status": {"state": "running"}, "result": None}), ""),
+    )
+    with pytest.raises(RunnerError, match="did not finish"):
+        runner._poll_boltz_driver("/jobs/x")
+
+
+def _stream_resp(status: int, lines: list[str]):
+    class _Resp:
+        status_code = status
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def iter_lines(self, decode_unicode=False):
+            yield from lines
+
+    return _Resp()
+
+
+def test_molab_sandbox_execute_returns_on_a_done_event(monkeypatch: pytest.MonkeyPatch) -> None:
+    # T6: the happy path -- a 'done' event returns (success, stdout, stderr).
+    import requests
+
+    runner = MolabRunner(url="https://sb-test.sb.molab.run", token="t")
+    monkeypatch.setattr(runner, "_sandbox_session_id", lambda: "sess")
+    monkeypatch.setattr(
+        requests, "post",
+        lambda *a, **k: _stream_resp(
+            200, ["event: stdout", 'data: {"data": "hi"}', "event: done", 'data: {"success": true}']
+        ),
+    )
+    ok, out, _err = runner._sandbox_execute("print(1)", timeout=1.0)
+    assert ok is True
+    assert out == "hi"
+
+
+def test_molab_sandbox_execute_refuses_a_non_200(monkeypatch: pytest.MonkeyPatch) -> None:
+    # T6: a non-200 kernel response is refused, never read as success.
+    import requests
+
+    runner = MolabRunner(url="https://sb-test.sb.molab.run", token="t")
+    monkeypatch.setattr(runner, "_sandbox_session_id", lambda: "sess")
+    monkeypatch.setattr(requests, "post", lambda *a, **k: _stream_resp(500, []))
+    with pytest.raises(RunnerError, match="refused"):
+        runner._sandbox_execute("print(1)", timeout=1.0)
+
+
 # -------------------------------------------------------------- T16 vertex
 
 
