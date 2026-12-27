@@ -175,10 +175,13 @@ score()              -> transport-outcome summary (+ U1) and, when asked for the
 ```
 
 `configure` and `observe` are pure (no trace, no spend). `reset`, `step` and `score` do real
-work and are each a `@stage` (D-4), so every run that computes anything is traced and
-checkpointed, fail-closed (§8). The DAG's content-addressed keys (S1) make R7's "resume reuses
-only genuinely-unchanged work, and a paid call is never re-issued" true by construction; the
-environment inherits that unchanged.
+work and are each a `@stage` (D-4), so every run that computes anything is **traced**,
+fail-closed (§8); they are **not checkpointed** (`checkpoint=False`), because each is a stateful
+view of the mutable per-episode state and `reset` sets that state, so a cache hit would serve a
+stale snapshot. The DAG's content-addressed keys (S1) make R7/R8's "resume reuses only
+genuinely-unchanged work, and a paid call is never re-issued" true by construction — carried by
+the pure pipeline stages and the Boltz-2 per-pair cache (keyed by compound/sequence/model), not by
+the stateful verbs; the environment inherits that unchanged.
 
 ### §A2 · Two uncertainties, never conflated
 
@@ -509,10 +512,15 @@ reads the project from `CHIPSIM_WANDB_PROJECT` (else the `chipsim-transport-poc`
 `configure()` sets `CHIPSIM_WANDB_PROJECT=config.weave_project` before any `@stage` runs (§2.3) —
 without that step a run would trace to the predecessor's project. The sealed suite asserts the
 resolved target is `organ-chip-sim`. Every work-doing verb (`reset`, `step`, `score`) is a
-`@stage`, so every run traces and checkpoints; no backend / no `WANDB_API_KEY` ⇒ raise at startup
-(fail-closed, N-4). Checkpoints are content-addressed over `(stage, code version, config, input
-digest)` (S1); a resumed run reuses them and the Boltz-2 cache (keyed by compound) re-issues no
-paid call (R7). No credential value or biological number is ever written to a tracked file.
+`@stage`, so every run **traces** (R7); no backend / no `WANDB_API_KEY` ⇒ raise at startup
+(fail-closed, N-4). **The verbs trace but are not checkpointed** (`@stage(..., checkpoint=False)`):
+each is a stateful view of the mutable per-episode state (`self._episode`), which a
+content-addressed key cannot see — and `reset` additionally *sets* that state, which a cache hit
+would skip — so checkpointing a verb would serve a stale snapshot. Checkpointing (R8) therefore
+lives on the pure, content-addressed pipeline stages (`ingest`/`split`/`features`, keyed over
+`(stage, code version, config, input digest)`, S1) and on the Boltz-2 per-pair cache (keyed by
+compound/sequence/model); a resumed run reuses those and re-issues no paid call. No credential
+value or biological number is ever written to a tracked file.
 
 ### §9 · The owner-followable surface (marimo) — R12 Phase A slice
 
