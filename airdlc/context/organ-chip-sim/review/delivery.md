@@ -7,7 +7,7 @@
 ## Ask
 
 > Accept or reject the delivery of **organ-chip-sim Phase A** (the first runnable transport Environment); **3 criteria not met** (criteria 2, 6, 7).
-> Criterion 2 is an honest, recorded non-result the blueprint anticipated; criteria 6 and 7 are Phase B/C, out of scope for this delivery by design.
+> Criterion 2 is **not met**: a positive, null, or negative verdict would each have met it, but the delta is `UNAVAILABLE` — no verdict was produced, because the corpus pass is budget-infeasible (A&D §K-2 anticipated this as a legitimate recorded finding, F1). `UNAVAILABLE` is not an accepted null. Criteria 6 and 7 are Phase B/C, out of scope for this delivery by design.
 
 ## Bottleneck decision
 
@@ -20,6 +20,7 @@
 Backend/engine delivery — no hosted UI. Proof of work:
 
 - **Developer surface (P4.1):** the marimo notebook [`organ_chip_sim_env.py`](https://github.com/supmo668/bioFM/blob/main/projects/chipsim-transport/notebooks/organ_chip_sim_env.py) renders the environment's inputs, the prediction with its within-ensemble uncertainty (U1), and the anchor-delta surface with the LBM arm shown honestly `UNAVAILABLE`.
+- **Report renderer (P4.2):** [`report.py`](https://github.com/supmo668/bioFM/blob/main/projects/chipsim-transport/chipsim_transport/report.py) renders a `TransportOutcome` with its within-ensemble uncertainty (U1) and the mandatory intestinal→lung limitation; the null / `UNAVAILABLE` path renders as a method-validation contribution with no lung or clinical claim (covered by `tests/test_env_report.py`).
 - **Measurement ledger + evidence:** [`ledger.md`](https://github.com/supmo668/bioFM/blob/main/airdlc/context/organ-chip-sim/ledger.md) (experiments E1/E2, finding F1) and [`evidence/p5_1_boltz_measurement.md`](https://github.com/supmo668/bioFM/blob/main/airdlc/context/organ-chip-sim/evidence/p5_1_boltz_measurement.md).
 - **Landed:** [PR #130](https://github.com/supmo668/bioFM/pull/130) (Phases 1–4) and [PR #134](https://github.com/supmo668/bioFM/pull/134) (Phase 5 P5.1/P5.2 + sealed-R6 re-gate); sealed suite 61/61 green.
 
@@ -80,6 +81,7 @@ Switch this block to Preview to see the diagram.
 ## Limits
 
 - **The LBM-vs-baseline corpus-scale delta is `UNAVAILABLE` (criterion 2).** The corpus pass is budget-infeasible on molab (F1, A&D §K-2: 254 GPU-h) and the frozen-anchor TDC corpus is unreachable (rr-4: Harvard Dataverse returns HTTP 403 to the container and the molab sandbox alike). The environment runs fully on the RDKit fallback arm; no number is fabricated.
+- **What ran, and what did not.** P5.1 (the live two-arm measurement, E1) and P5.2 (the full-corpus projection and the fit/finish decision, E2) ran on the live session. **P5.3** (the full-corpus Boltz-2 feature pass) and **P5.4** (≤20 scored trials and the verdict) **did not run** — both are blocked by finding F1 (the corpus pass is finish-infeasible at ≈254 GPU-h), so no scored corpus-scale verdict exists. 0 / 20 trials consumed ($0).
 - **Intestinal→lung transfer gap.** The frozen anchor's source domain is intestinal, not lung; this limitation is stated wherever a result is reported.
 - **Phase B and Phase C are not built** (criteria 6–7); each earns a build ticket only on a passing spike (separate tickets).
 - The two design decisions behind Phase A — the five-verb façade (D-1) and the bagged K=5 ensemble (D-2) — were taken as assumed agent decisions at blueprint review and are recorded in the [approval log](../approvals.md); the build shipped on them.
