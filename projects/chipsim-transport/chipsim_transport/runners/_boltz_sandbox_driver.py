@@ -130,7 +130,10 @@ def _extract(odir: str, features: list[str]) -> dict[str, float]:
 def _yaml_for(seq: str, smiles: str) -> str:
     # Boltz's own input schema (version 1): one protein chain, one ligand, an
     # affinity property on the ligand. The SMILES is single-quoted so characters
-    # like '#', '/' and '\\' survive the YAML scalar.
+    # like '#', '/' and '\\' survive the YAML scalar; an embedded single quote is
+    # escaped by doubling it (YAML single-quoted-scalar rule), so a SMILES that
+    # contains `'` cannot break out of the scalar.
+    smiles_escaped = smiles.replace("'", "''")
     return (
         "version: 1\n"
         "sequences:\n"
@@ -139,7 +142,7 @@ def _yaml_for(seq: str, smiles: str) -> str:
         f"      sequence: {seq}\n"
         "  - ligand:\n"
         "      id: B\n"
-        f"      smiles: '{smiles}'\n"
+        f"      smiles: '{smiles_escaped}'\n"
         "properties:\n"
         "  - affinity:\n"
         "      binder: B\n"
@@ -159,7 +162,14 @@ def _cofold(
     raw_dir: str,
 ) -> tuple[dict[str, float], int]:
     """Run one real co-fold (or reuse its cached scalars). Returns (features, peak_mib)."""
-    h = hashlib.sha256(cid.encode("utf-8")).hexdigest()
+    # Content-addressed, not id-addressed: the key is over the actual fold inputs
+    # (compound id, ligand SMILES and protein sequence), not the compound id
+    # alone. Changing any input -- a corrected SMILES, a different panel sequence
+    # for the same gene -- changes the key, so a stale cached scalar is
+    # unreachable rather than served for the wrong fold. (The gene is already in
+    # the filename.) The NUL separators keep the three fields unambiguous.
+    key_material = "\x00".join((cid, smiles, seq))
+    h = hashlib.sha256(key_material.encode("utf-8")).hexdigest()
     raw_path = os.path.join(raw_dir, f"{h}__{gene}.json")
     if os.path.exists(raw_path):
         try:
