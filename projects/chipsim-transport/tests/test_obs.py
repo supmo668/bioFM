@@ -202,6 +202,102 @@ def test_serialise_without_deserialise_is_refused() -> None:
             return []
 
 
+def test_stage_takes_config_from_the_bound_instance(store: CheckpointStore) -> None:
+    """F-STAGE: a `@stage` method's checkpoint key must be a function of the
+    instance's config (via `.config.key()`), not of the instance's identity.
+
+    Before the fix, a verb method ran with `config=None` (no `config` kwarg) and
+    `self` entered the input fingerprint via its default repr (a memory address),
+    so (a) the config never reached the key — two different configs collided —
+    and (b) a fresh instance with an EQUAL config never resumed from the
+    checkpoint, re-paying every GPU leg. Both are fatal to P5.3's resumable,
+    traced corpus pass.
+    """
+    calls: list[tuple[int, int]] = []
+
+    class _Cfg:
+        def __init__(self, seed: int) -> None:
+            self.seed = seed
+
+        def key(self) -> dict:
+            return {"seed": self.seed}
+
+    class _Env:
+        def __init__(self, seed: int) -> None:
+            self.config = _Cfg(seed)
+
+        @stage("env.like")
+        def work(self, *, x: int) -> int:
+            calls.append((id(self), x))
+            return x * 10
+
+    ctx = StageContext(store, trace=False)
+
+    e1 = _Env(seed=1)
+    assert e1.work(x=5, ctx=ctx) == 50
+    # A DIFFERENT instance with an EQUAL config resumes from the checkpoint —
+    # the key must not depend on the instance's identity.
+    e1_again = _Env(seed=1)
+    assert e1_again.work(x=5, ctx=ctx) == 50
+    assert len(calls) == 1, "equal config must resume, not re-run"
+
+    # A different config must re-run (the config is in the key).
+    e2 = _Env(seed=2)
+    assert e2.work(x=5, ctx=ctx) == 50
+    assert len(calls) == 2, "a config change must make the stale hit unreachable"
+
+
+def test_stage_checkpoint_false_traces_but_never_checkpoints(store: CheckpointStore) -> None:
+    """F-STAGE: a stateful verb (`reset`/`step`/`score`) must trace (R7) but
+    never checkpoint (R8).
+
+    The content key is a function of (config, declared inputs) only; it cannot
+    see the mutable per-episode state those verbs read, so a checkpoint would
+    serve a STALE snapshot for a different episode that happens to share the
+    config and declared inputs. `checkpoint=False` keeps the trace and drops the
+    checkpoint, so the verb recomputes every call.
+    """
+    calls: list[int] = []
+
+    @stage("env.like", checkpoint=False)
+    def work(x: int, *, config: dict | None = None) -> int:
+        calls.append(x)
+        return x * 2
+
+    ctx = StageContext(store, trace=False)
+    assert work(3, config={"a": 1}, ctx=ctx) == 6
+    assert work(3, config={"a": 1}, ctx=ctx) == 6
+    # Same config + inputs, yet it RAN TWICE: no stale checkpoint hit.
+    assert calls == [3, 3]
+    # And nothing was written to the store.
+    assert not list(store.root.rglob("*.json"))
+    # The flag is introspectable, so a test can assert which stages are exempt.
+    assert work.checkpoints is False  # ty: ignore[missing-attribute]
+
+
+def test_stage_checkpoint_false_still_traces(monkeypatch, store: CheckpointStore) -> None:
+    """F-STAGE, the R7 half: a `checkpoint=False` stage must still initialise
+    tracing when a context asks for it.
+
+    `ensure_tracing()` runs before the `checkpoint=False` short-circuit, so the
+    stateful verbs still trace (R7). If a refactor moved it after the short-
+    circuit, the verbs would silently stop tracing — this test goes red then.
+    """
+    import chipsim_transport.obs.stage as stage_mod
+
+    calls: list[int] = []
+    monkeypatch.setattr(stage_mod, "init_tracing", lambda *a, **k: calls.append(1))
+
+    @stage("env.like", checkpoint=False)
+    def work(x: int, *, config: dict | None = None) -> int:
+        return x * 2
+
+    ctx = StageContext(store, trace=True)
+    assert work(3, config={"a": 1}, ctx=ctx) == 6
+    assert calls == [1], "a checkpoint=False stage must still initialise tracing (R7)"
+    assert not list(store.root.rglob("*.json")), "but it must not checkpoint"
+
+
 def test_stage_roundtrips_a_custom_type(store: CheckpointStore) -> None:
     class Box:
         def __init__(self, n: int) -> None:

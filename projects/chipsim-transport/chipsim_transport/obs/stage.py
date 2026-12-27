@@ -57,6 +57,7 @@ def stage(
     *,
     serialise: Callable[[Any], Any] | None = None,
     deserialise: Callable[[Any], Any] | None = None,
+    checkpoint: bool = True,
 ) -> Callable[[Callable[..., T]], Callable[..., T]]:
     """Make a function a traced, checkpointed pipeline stage.
 
@@ -71,11 +72,24 @@ def stage(
             whenever `serialise` is given: a checkpoint that cannot be rebuilt
             into the real type would hand the next stage a dict where it
             expected an object, which fails far from the cause.
+        checkpoint: when False, the stage is TRACED (R7) but never checkpointed
+            (R8). This is for a STATEFUL stage -- the five-verb env's
+            `reset`/`step`/`score` -- whose result depends on mutable per-episode
+            state the content key cannot see. Checkpointing such a stage would
+            serve a stale snapshot for a different episode that shares the config
+            and declared inputs (and `reset` additionally sets instance state a
+            cache hit would skip), so those verbs trace but recompute every call
+            (F-STAGE).
     """
     if (serialise is None) != (deserialise is None):
         raise ValueError(
             f"stage {name!r}: serialise and deserialise must be given together, "
             "or a cache hit returns a different type than a cache miss"
+        )
+    if not checkpoint and serialise is not None:
+        raise ValueError(
+            f"stage {name!r}: serialise/deserialise are meaningless with "
+            "checkpoint=False -- an uncheckpointed stage has nothing to (de)serialise"
         )
 
     def decorate(fn: Callable[..., T]) -> Callable[..., T]:
@@ -86,10 +100,31 @@ def stage(
 
             ctx.ensure_tracing()
 
+            # A stateful stage traces but never checkpoints: recompute every call
+            # so a stale snapshot can never be served (F-STAGE).
+            if not checkpoint:
+                return fn(*args, **kwargs)
+
+            # Resolve the config that keys the checkpoint. An explicit `config=`
+            # kwarg wins (a free-function stage, e.g. the pipeline ingest/split/
+            # features stages). Otherwise, for a CHECKPOINTED BOUND METHOD stage,
+            # the config lives on the instance (`self.config`, A&D §2.2/§2.3): take
+            # it from there, and drop the instance itself from the input
+            # fingerprint. Its default repr embeds a memory address, which would
+            # make every run's key unique (defeating resumption) and leave the
+            # config out of the key entirely (F-STAGE). (The env verbs reset/step/
+            # score are `checkpoint=False` and returned above, so they never reach
+            # here — they are stateful and must not checkpoint.)
+            config = kwargs.get("config")
+            fingerprint_args = args
+            if config is None and args and hasattr(args[0], "config"):
+                config = args[0].config
+                fingerprint_args = args[1:]
+
             key = CheckpointKey.build(
                 name,
-                config=_reduce(kwargs.get("config")),
-                inputs=_fingerprint(args, kwargs),
+                config=_reduce(config),
+                inputs=_fingerprint(fingerprint_args, kwargs),
             )
 
             if ctx.store.has(key):
@@ -105,6 +140,9 @@ def stage(
         # test can assert which functions are stages -- `evaluate` must NOT be
         # one, because a cached verdict is a stale scientific conclusion.
         wrapper.stage_name = name  # ty: ignore[missing-attribute]
+        # Introspectable so a test can assert which stages are exempt from
+        # checkpointing (the stateful verbs), not only which are stages.
+        wrapper.checkpoints = checkpoint  # ty: ignore[missing-attribute]
         return wrapper
 
     return decorate
@@ -126,7 +164,14 @@ def _reduce(obj: Any) -> Any:
         return {str(k): _reduce(v) for k, v in sorted(obj.items(), key=lambda kv: str(kv[0]))}
     for attr in ("key", "compound_id", "value"):
         if hasattr(obj, attr):
-            return _reduce(getattr(obj, attr))
+            view = getattr(obj, attr)
+            # `EnvConfig.key()` is the declared checkpoint config view (A&D §2.2):
+            # a zero-arg method, so call it. (`compound_id`/`value` are plain
+            # attributes.) Without this the bound method would fall through to
+            # `repr`, embedding a memory address and hiding the config.
+            if attr == "key" and callable(view):
+                view = view()
+            return _reduce(view)
     return repr(obj)
 
 

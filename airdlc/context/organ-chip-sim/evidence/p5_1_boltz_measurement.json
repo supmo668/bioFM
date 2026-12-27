@@ -1,0 +1,178 @@
+{
+  "panel": [
+    "ABCB1",
+    "ABCG2",
+    "SLC15A1"
+  ],
+  "rows": [
+    {
+      "hash12": "08cc65bddab5",
+      "gene": "ABCB1",
+      "ok": true,
+      "wall_s": 229.6617467403412,
+      "peak_mib": 30463,
+      "rc": null,
+      "ligand": "?"
+    },
+    {
+      "hash12": "08d1623c441b",
+      "gene": "ABCB1",
+      "ok": true,
+      "wall_s": 231.27705025672913,
+      "peak_mib": 30573,
+      "rc": null,
+      "ligand": "C4"
+    },
+    {
+      "hash12": "08d1623c441b",
+      "gene": "ABCG2",
+      "ok": true,
+      "wall_s": 103.14995980262756,
+      "peak_mib": 15747,
+      "rc": null,
+      "ligand": "C4"
+    },
+    {
+      "hash12": "08d1623c441b",
+      "gene": "SLC15A1",
+      "ok": true,
+      "wall_s": 110.35916996002197,
+      "peak_mib": 17005,
+      "rc": null,
+      "ligand": "C4"
+    },
+    {
+      "hash12": "8a214cef6d47",
+      "gene": "ABCB1",
+      "ok": true,
+      "wall_s": 220.6218650341034,
+      "peak_mib": 30131,
+      "rc": null,
+      "ligand": "C3"
+    },
+    {
+      "hash12": "8a214cef6d47",
+      "gene": "ABCG2",
+      "ok": true,
+      "wall_s": 102.08893823623657,
+      "peak_mib": 15359,
+      "rc": null,
+      "ligand": "C3"
+    },
+    {
+      "hash12": "8a214cef6d47",
+      "gene": "SLC15A1",
+      "ok": true,
+      "wall_s": 106.36589860916138,
+      "peak_mib": 16597,
+      "rc": null,
+      "ligand": "C3"
+    },
+    {
+      "hash12": "9685eb765661",
+      "gene": "ABCB1",
+      "ok": true,
+      "wall_s": 233.30028557777405,
+      "peak_mib": 30479,
+      "rc": null,
+      "ligand": "C2"
+    },
+    {
+      "hash12": "9685eb765661",
+      "gene": "ABCG2",
+      "ok": true,
+      "wall_s": 103.09086465835571,
+      "peak_mib": 15677,
+      "rc": null,
+      "ligand": "C2"
+    },
+    {
+      "hash12": "9685eb765661",
+      "gene": "SLC15A1",
+      "ok": true,
+      "wall_s": 106.67913603782654,
+      "peak_mib": 16939,
+      "rc": null,
+      "ligand": "C2"
+    },
+    {
+      "hash12": "ab861dc170dc",
+      "gene": "ABCB1",
+      "ok": true,
+      "wall_s": 232.66640496253967,
+      "peak_mib": 30363,
+      "rc": null,
+      "ligand": "C1"
+    },
+    {
+      "hash12": "ab861dc170dc",
+      "gene": "ABCG2",
+      "ok": true,
+      "wall_s": 103.2435314655304,
+      "peak_mib": 15605,
+      "rc": null,
+      "ligand": "C1"
+    },
+    {
+      "hash12": "ab861dc170dc",
+      "gene": "SLC15A1",
+      "ok": true,
+      "wall_s": 108.34242153167725,
+      "peak_mib": 16837,
+      "rc": null,
+      "ligand": "C1"
+    },
+    {
+      "hash12": "c899b3d71c1f",
+      "gene": "ABCB1",
+      "ok": true,
+      "wall_s": 230.48872995376587,
+      "peak_mib": 30463,
+      "rc": null,
+      "ligand": "C0"
+    },
+    {
+      "hash12": "c899b3d71c1f",
+      "gene": "ABCG2",
+      "ok": true,
+      "wall_s": 103.04440331459045,
+      "peak_mib": 15659,
+      "rc": null,
+      "ligand": "C0"
+    },
+    {
+      "hash12": "c899b3d71c1f",
+      "gene": "SLC15A1",
+      "ok": true,
+      "wall_s": 109.40684390068054,
+      "peak_mib": 16903,
+      "rc": null,
+      "ligand": "C0"
+    }
+  ],
+  "by_gene": {
+    "ABCB1": {
+      "n": 6,
+      "wall_mean": 229.6693470875422,
+      "wall_min": 220.6218650341034,
+      "wall_max": 233.30028557777405,
+      "peak_mib_max": 30573
+    },
+    "ABCG2": {
+      "n": 5,
+      "wall_mean": 102.92353949546813,
+      "wall_min": 102.08893823623657,
+      "wall_max": 103.2435314655304,
+      "peak_mib_max": 15747
+    },
+    "SLC15A1": {
+      "n": 5,
+      "wall_mean": 108.23069400787354,
+      "wall_min": 106.36589860916138,
+      "wall_max": 110.35916996002197,
+      "peak_mib_max": 17005
+    }
+  },
+  "per_compound_wall_s": 440.82358059088386,
+  "peak_vram_mib": 30573
+}

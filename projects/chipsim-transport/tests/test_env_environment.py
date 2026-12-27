@@ -80,6 +80,11 @@ def test_reset_bagged_sd_is_strictly_positive_on_the_production_path(corpus) -> 
 
 def test_reset_is_a_stage() -> None:
     assert getattr(TransportEnv.reset, "stage_name", None) == "env.reset"
+    # F-STAGE: traced (R7) but NOT checkpointed (R8) -- the verb's result depends
+    # on mutable per-episode state the content key cannot see, so a checkpoint
+    # would serve a stale snapshot. reset in particular also sets self._episode,
+    # which a cache hit would skip entirely.
+    assert getattr(TransportEnv.reset, "checkpoints", None) is False
 
 
 def test_malformed_smiles_raises_and_emits_no_prediction(corpus) -> None:
@@ -147,6 +152,7 @@ def test_step_refuses_non_positive_dt(corpus) -> None:
 
 def test_step_is_a_stage() -> None:
     assert getattr(TransportEnv.step, "stage_name", None) == "env.step"
+    assert getattr(TransportEnv.step, "checkpoints", None) is False  # F-STAGE
 
 
 def test_step_conserves_mass_and_stays_non_negative(corpus) -> None:
@@ -208,6 +214,7 @@ def test_score_returns_finite_outcome_with_u1_and_limitation(corpus) -> None:
 
 def test_score_is_a_stage() -> None:
     assert getattr(TransportEnv.score, "stage_name", None) == "env.score"
+    assert getattr(TransportEnv.score, "checkpoints", None) is False  # F-STAGE
 
 
 def test_score_is_exactly_reproducible_at_fixed_config_seed(corpus) -> None:
