@@ -542,6 +542,63 @@ def test_molab_poll_raises_when_done_without_rows(monkeypatch: pytest.MonkeyPatc
         runner._poll_boltz_driver("/jobs/x")
 
 
+def test_molab_poll_returns_the_result_on_done(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The happy path of the real _poll_boltz_driver: a 'done' status with a dict
+    # 'result' carrying 'rows' must return THAT result (not the whole payload or
+    # the status), with the rows and peak_vram_mib intact. Every other poll test
+    # is a failure path; a regression that returned payload/status would pass them.
+    runner = MolabRunner(url="https://sb-test.sb.molab.run", token="t")
+    result_json = {"rows": {"CCO": [1.0, 2.0]}, "peak_vram_mib": 17005}
+
+    def fake_exec(code, *, timeout):
+        return True, json.dumps({"status": {"state": "done"}, "result": result_json}), ""
+
+    monkeypatch.setattr(runner, "_sandbox_execute", fake_exec)
+    out = runner._poll_boltz_driver("/jobs/x")
+    assert out == result_json
+    assert out["rows"] == {"CCO": [1.0, 2.0]}
+    assert out["peak_vram_mib"] == 17005
+
+
+def test_molab_sandbox_execute_refuses_a_non_https_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The F-SCHEME guard at the SECOND token-sending call site (kernel execute),
+    # independent of the session-list guard. Every other _sandbox_execute test
+    # uses https and stubs _sandbox_session_id, so this guard was dead to the
+    # suite. Stub the session id so the session-list guard cannot be what fires,
+    # and make requests.post a sentinel so the assertion is non-vacuous.
+    import requests
+
+    runner = MolabRunner(url="http://sb-test.sb.molab.run", token="t")
+    monkeypatch.setattr(runner, "_sandbox_session_id", lambda: "sess")
+
+    def _must_not_post(*a, **k):  # pragma: no cover - asserts it is unused
+        raise AssertionError("requests.post must not run for a non-https URL")
+
+    monkeypatch.setattr(requests, "post", _must_not_post)
+    with pytest.raises(RunnerError, match="https"):
+        runner._sandbox_execute("print(1)", timeout=1.0)
+
+
+def test_molab_sandbox_execute_wraps_a_transport_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    # S2 at the kernel-execute site: a requests transport error must surface as a
+    # RunnerError quoting host + exception type only, never the token or the raw
+    # requests message (which can embed userinfo). Separate code site from
+    # _sandbox_session_id, so its own test is required.
+    import requests
+
+    runner = MolabRunner(url="https://sb-test.sb.molab.run", token="super-secret")
+    monkeypatch.setattr(runner, "_sandbox_session_id", lambda: "sess")
+
+    def boom(*a, **k):
+        raise requests.ConnectionError("connect failed to https://user:pw@sb-test.sb.molab.run")
+
+    monkeypatch.setattr(requests, "post", boom)
+    with pytest.raises(RunnerError, match="transport error") as ei:
+        runner._sandbox_execute("print(1)", timeout=1.0)
+    assert "super-secret" not in str(ei.value)
+    assert "user:pw" not in str(ei.value)
+
+
 def test_molab_sandbox_calls_refuse_a_non_https_url() -> None:
     # F-SCHEME at the token-sending call sites, not only probe(): a cleartext URL
     # must refuse before the bearer token goes on the wire.
