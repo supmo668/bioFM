@@ -247,6 +247,34 @@ def test_stage_takes_config_from_the_bound_instance(store: CheckpointStore) -> N
     assert len(calls) == 2, "a config change must make the stale hit unreachable"
 
 
+def test_stage_checkpoint_false_traces_but_never_checkpoints(store: CheckpointStore) -> None:
+    """F-STAGE: a stateful verb (`reset`/`step`/`score`) must trace (R7) but
+    never checkpoint (R8).
+
+    The content key is a function of (config, declared inputs) only; it cannot
+    see the mutable per-episode state those verbs read, so a checkpoint would
+    serve a STALE snapshot for a different episode that happens to share the
+    config and declared inputs. `checkpoint=False` keeps the trace and drops the
+    checkpoint, so the verb recomputes every call.
+    """
+    calls: list[int] = []
+
+    @stage("env.like", checkpoint=False)
+    def work(x: int, *, config: dict | None = None) -> int:
+        calls.append(x)
+        return x * 2
+
+    ctx = StageContext(store, trace=False)
+    assert work(3, config={"a": 1}, ctx=ctx) == 6
+    assert work(3, config={"a": 1}, ctx=ctx) == 6
+    # Same config + inputs, yet it RAN TWICE: no stale checkpoint hit.
+    assert calls == [3, 3]
+    # And nothing was written to the store.
+    assert not list(store.root.rglob("*.json"))
+    # The flag is introspectable, so a test can assert which stages are exempt.
+    assert work.checkpoints is False  # ty: ignore[missing-attribute]
+
+
 def test_stage_roundtrips_a_custom_type(store: CheckpointStore) -> None:
     class Box:
         def __init__(self, n: int) -> None:

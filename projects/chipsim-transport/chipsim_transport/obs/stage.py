@@ -57,6 +57,7 @@ def stage(
     *,
     serialise: Callable[[Any], Any] | None = None,
     deserialise: Callable[[Any], Any] | None = None,
+    checkpoint: bool = True,
 ) -> Callable[[Callable[..., T]], Callable[..., T]]:
     """Make a function a traced, checkpointed pipeline stage.
 
@@ -71,11 +72,24 @@ def stage(
             whenever `serialise` is given: a checkpoint that cannot be rebuilt
             into the real type would hand the next stage a dict where it
             expected an object, which fails far from the cause.
+        checkpoint: when False, the stage is TRACED (R7) but never checkpointed
+            (R8). This is for a STATEFUL stage -- the five-verb env's
+            `reset`/`step`/`score` -- whose result depends on mutable per-episode
+            state the content key cannot see. Checkpointing such a stage would
+            serve a stale snapshot for a different episode that shares the config
+            and declared inputs (and `reset` additionally sets instance state a
+            cache hit would skip), so those verbs trace but recompute every call
+            (F-STAGE).
     """
     if (serialise is None) != (deserialise is None):
         raise ValueError(
             f"stage {name!r}: serialise and deserialise must be given together, "
             "or a cache hit returns a different type than a cache miss"
+        )
+    if not checkpoint and serialise is not None:
+        raise ValueError(
+            f"stage {name!r}: serialise/deserialise are meaningless with "
+            "checkpoint=False -- an uncheckpointed stage has nothing to (de)serialise"
         )
 
     def decorate(fn: Callable[..., T]) -> Callable[..., T]:
@@ -85,6 +99,11 @@ def stage(
                 return fn(*args, **kwargs)
 
             ctx.ensure_tracing()
+
+            # A stateful stage traces but never checkpoints: recompute every call
+            # so a stale snapshot can never be served (F-STAGE).
+            if not checkpoint:
+                return fn(*args, **kwargs)
 
             # Resolve the config that keys the checkpoint. An explicit `config=`
             # kwarg wins (a free-function stage). Otherwise, for a BOUND METHOD
@@ -118,6 +137,9 @@ def stage(
         # test can assert which functions are stages -- `evaluate` must NOT be
         # one, because a cached verdict is a stale scientific conclusion.
         wrapper.stage_name = name  # ty: ignore[missing-attribute]
+        # Introspectable so a test can assert which stages are exempt from
+        # checkpointing (the stateful verbs), not only which are stages.
+        wrapper.checkpoints = checkpoint  # ty: ignore[missing-attribute]
         return wrapper
 
     return decorate

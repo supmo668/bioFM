@@ -2,11 +2,16 @@
 
 `TransportEnv` is a verb-shaped view of the landed DAG for one compound at a
 time: `configure` (pure) holds the config; `reset`/`step`/`score` do real work
-and are each a `@stage` (D-4) — the observability seam the live run loop
-activates by threading a `StageContext` (Weave trace + checkpoint store). That
-wiring is the Phase-5 run leg; in the Phase-A paths here no context is threaded,
-so the engine seam's `ctx=None` branch runs each verb plainly (untraced,
-uncheckpointed) on CPU. R7 fail-closed is enforced where tracing is *requested*:
+and are each a `@stage(..., checkpoint=False)` (D-4) — TRACED (R7) by the
+observability seam the live run loop activates by threading a `StageContext`, but
+**never checkpointed** (R8). These verbs are stateful: their result depends on
+the mutable per-episode state (`self._episode`) the content-addressed key cannot
+see, and `reset` also sets that state, which a cache hit would skip — so a
+checkpoint would serve a stale snapshot (F-STAGE). Resumption lives on the
+pipeline's pure, content-addressed stages and the Boltz per-pair cache, not on
+these verbs. That wiring is the Phase-5 run leg; in the Phase-A paths here no
+context is threaded, so the engine seam's `ctx=None` branch runs each verb
+plainly (untraced) on CPU. R7 fail-closed is enforced where tracing is *requested*:
 `init_tracing()` raises with no backend (§8). `observe` is a pure read. No
 physics or surrogate is re-implemented here -- every verb delegates to the reused engine
 (`corpus`, `features`, `surrogate.ensemble`, `sandbox.simulate`, `eval`),
@@ -170,7 +175,7 @@ class TransportEnv:
 
     # -------------------------------------------------------------------- reset
 
-    @stage("env.reset")
+    @stage("env.reset", checkpoint=False)
     def reset(self, *, smiles: str, dose_uM: float | None = None) -> EpisodeState:
         """Validate + featurize the compound, fit the K-ensemble, init the state.
 
@@ -246,7 +251,7 @@ class TransportEnv:
 
     # --------------------------------------------------------------------- step
 
-    @stage("env.step")
+    @stage("env.step", checkpoint=False)
     def step(self, *, dt_s: float | None = None) -> EpisodeState:
         """Advance the two-compartment ODE one dt over the frozen prediction.
 
@@ -284,7 +289,7 @@ class TransportEnv:
 
     # -------------------------------------------------------------------- score
 
-    @stage("env.score")
+    @stage("env.score", checkpoint=False)
     def score(self, *, include_anchor: bool = False) -> TransportOutcome:
         """Summarise the trajectory into a `TransportOutcome` (+ U1 + limitation).
 
