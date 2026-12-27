@@ -275,6 +275,29 @@ def test_stage_checkpoint_false_traces_but_never_checkpoints(store: CheckpointSt
     assert work.checkpoints is False  # ty: ignore[missing-attribute]
 
 
+def test_stage_checkpoint_false_still_traces(monkeypatch, store: CheckpointStore) -> None:
+    """F-STAGE, the R7 half: a `checkpoint=False` stage must still initialise
+    tracing when a context asks for it.
+
+    `ensure_tracing()` runs before the `checkpoint=False` short-circuit, so the
+    stateful verbs still trace (R7). If a refactor moved it after the short-
+    circuit, the verbs would silently stop tracing — this test goes red then.
+    """
+    import chipsim_transport.obs.stage as stage_mod
+
+    calls: list[int] = []
+    monkeypatch.setattr(stage_mod, "init_tracing", lambda *a, **k: calls.append(1))
+
+    @stage("env.like", checkpoint=False)
+    def work(x: int, *, config: dict | None = None) -> int:
+        return x * 2
+
+    ctx = StageContext(store, trace=True)
+    assert work(3, config={"a": 1}, ctx=ctx) == 6
+    assert calls == [1], "a checkpoint=False stage must still initialise tracing (R7)"
+    assert not list(store.root.rglob("*.json")), "but it must not checkpoint"
+
+
 def test_stage_roundtrips_a_custom_type(store: CheckpointStore) -> None:
     class Box:
         def __init__(self, n: int) -> None:

@@ -106,12 +106,15 @@ def stage(
                 return fn(*args, **kwargs)
 
             # Resolve the config that keys the checkpoint. An explicit `config=`
-            # kwarg wins (a free-function stage). Otherwise, for a BOUND METHOD
-            # stage — the five verbs — the config lives on the instance
-            # (`self.config`, A&D §2.2/§2.3): take it from there, and drop the
-            # instance itself from the input fingerprint. Its default repr embeds
-            # a memory address, which would make every run's key unique (defeating
-            # resumption) and leave the config out of the key entirely (F-STAGE).
+            # kwarg wins (a free-function stage, e.g. the pipeline ingest/split/
+            # features stages). Otherwise, for a CHECKPOINTED BOUND METHOD stage,
+            # the config lives on the instance (`self.config`, A&D §2.2/§2.3): take
+            # it from there, and drop the instance itself from the input
+            # fingerprint. Its default repr embeds a memory address, which would
+            # make every run's key unique (defeating resumption) and leave the
+            # config out of the key entirely (F-STAGE). (The env verbs reset/step/
+            # score are `checkpoint=False` and returned above, so they never reach
+            # here — they are stateful and must not checkpoint.)
             config = kwargs.get("config")
             fingerprint_args = args
             if config is None and args and hasattr(args[0], "config"):
