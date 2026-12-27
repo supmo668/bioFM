@@ -475,6 +475,17 @@ def test_molab_execute_wraps_a_malformed_row_as_runner_error(
         runner.run(_job())
 
 
+def test_molab_execute_wraps_a_non_dict_rows_as_runner_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # F-LOW: a non-dict 'rows' would raise AttributeError on .items(); it must
+    # surface as RunnerError, not a bare AttributeError.
+    runner = _ready_runner(monkeypatch)
+    monkeypatch.setattr(runner, "_poll_boltz_driver", lambda job_dir: {"rows": [1.0, 2.0]})
+    with pytest.raises(RunnerError, match="malformed result"):
+        runner.run(_job())
+
+
 def test_molab_sandbox_execute_refuses_a_silent_stream_end(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

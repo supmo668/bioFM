@@ -294,8 +294,16 @@ class MolabRunner:
         self._launch_boltz_driver(job_dir, job_spec)
         result = self._poll_boltz_driver(job_dir)
 
+        rows_obj = result.get("rows", {})
+        if not isinstance(rows_obj, dict):
+            # A non-dict `rows` would raise AttributeError on `.items()`; surface
+            # it as the runner's typed failure, not a bare coercion error.
+            raise RunnerError(
+                f"molab returned a malformed result for leg {job.leg.value!r}: "
+                f"'rows' is {type(rows_obj).__name__}, not an object of feature rows"
+            )
         rows: dict[str, tuple[float, ...]] = {}
-        for cid, row in result.get("rows", {}).items():
+        for cid, row in rows_obj.items():
             try:
                 values = tuple(float(x) for x in row)
             except (TypeError, ValueError) as exc:
