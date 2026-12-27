@@ -17,13 +17,13 @@ is how the resumed pass re-paid for nothing.
 Per panel member, in order: `affinity_pred` (`affinity_*.json:affinity_pred_value`),
 `affinity_probability` (`affinity_*.json:affinity_probability_binary`),
 `iptm` (`confidence_*.json:iptm`), `complex_plddt` (`confidence_*.json:complex_plddt`).
-Row width = 4 × 3 panel members = 12. All 16 successful folds returned all four finite scalars.
+Row width = 4 × 3 panel members = 12. All 16 folds returned all four finite scalars.
 
 ## Measured per-compound GPU time + peak VRAM
 
-16 successful co-folds (5 sanity compounds × 3 panel members, + a standalone T22-test fold;
-one pair, `C4 × SLC15A1`, reproducibly failed — see below). Raw record:
-[`p5_1_boltz_measurement.json`](p5_1_boltz_measurement.json).
+16 co-folds, **all successful** (5 sanity compounds × 3 panel members + a standalone
+T22-test fold); the raw record holds 16 rows, every one `ok: true`, and no fold failed.
+Raw record: [`p5_1_boltz_measurement.json`](p5_1_boltz_measurement.json).
 
 | Panel member | UniProt | n folds | wall mean (s) | wall min/max (s) | peak VRAM (MiB / GiB) |
 |---|---|---|---|---|---|
@@ -40,18 +40,28 @@ time is dominated by the structure/affinity prediction of the complex, which is 
 ligand, so MSA caching does not shrink the per-compound cost. The per-pair feature cache (S3)
 shrinks **re-runs** (trials) to zero GPU, not the one-shot corpus pass.
 
-### The one reproducible failure (recorded, not worked around)
+### The never-fabricate boundary (proven by the code path + hermetic tests)
 
-`C4 × SLC15A1` failed **twice**, identically and within ~25 s (before the GPU stage), with a
-Boltz/pytorch-lightning output-writing error:
-`RuntimeError: Missing folder: .../lightning_logs/version_0` during `save_hparams_to_yaml`.
-`C4 × ABCB1`, `C4 × ABCG2` and the other four compounds × SLC15A1 all succeeded, so it is a
-specific ligand×protein interaction inside Boltz's own output writer, not an MSA, network or
-driver fault. The driver did the right thing: it raised and recorded the failure rather than
-emitting a plausible-looking number. **Implication for P5.3/P5.4:** a single such per-compound
-failure makes `BoltzArm.featurize` return an UNAVAILABLE block for the whole corpus (it refuses to
-impute the gap), so a corpus pass needs either a per-compound skip-and-record policy or these
-inputs pre-screened — a design point for the corpus pass, flagged to the CTO.
+No fold failed in the recorded run — 16/16 rows are `ok: true`. The guarantee that a real
+failure is never silently replaced by a plausible-looking number is therefore established not
+by an observed failure in this run but by the **code path and its hermetic tests**:
+
+- the driver's `_extract` raises on a missing output scalar or an unrequested feature (it has no
+  mapping for a feature it was not asked for, so a typo fails loudly rather than dropping a column);
+- `_cofold` raises on a non-zero `boltz predict` exit, recording the failure to the pair's raw
+  record (`ok: false`, return code, stderr tail) — never a number;
+- `MolabRunner._execute` raises on a non-finite value, a malformed row or an empty result rather
+  than passing it to the LBM arm.
+
+These paths are covered by hermetic unit tests (`tests/test_runners.py`, the never-fabricate
+boundary) that go red the moment a raise is replaced by a fabricated return — so the invariant is
+enforced by construction, not by having happened to see it fire.
+
+**Forward design for P5.3/P5.4 (a property of the code, not a measured result).** If any
+per-compound fold does fail at corpus scale, `BoltzArm.featurize` returns an UNAVAILABLE block for
+the whole corpus — it refuses to impute the gap — so a corpus pass needs either a per-compound
+skip-and-record policy or those inputs pre-screened. A design point for the corpus pass, grounded
+in what the code does.
 
 ## P5.2 — projection of the full-corpus pass (no GPU)
 
@@ -59,8 +69,13 @@ Corpus = union of TDC `Caco2_Wang` (906 distinct molecules) + `pgp_broccatelli` 
 shared ⇒ **2077 distinct compounds** (ingest.py M-1 counts; the local load could not be re-run —
 see rr-4 blocker below — so the documented counts are used).
 
-- **FIT (≤ 32 GiB @ batch 1): PASSES.** Measured peak 29.9 GiB < 32 GiB nominal, ~2.1 GiB
-  headroom (93 % of nominal). The largest panel member (ABCB1, 1280 aa) is the binding case.
+- **FIT (≤ 32 GiB @ batch 1): PASSES — inferred, not measured on 32 GiB hardware.** The
+  29.9 GiB peak was measured on the RTX PRO 6000 Blackwell actually behind the session
+  (~96 GiB visible), then read against the **nominal 32 GiB contract** (`MOLAB_VRAM_GB`); it was
+  not measured on a 32 GiB card. On that reading it fits with ~2.1 GiB headroom (≈7 % of the
+  32 GiB nominal). The largest panel member (ABCB1, 1280 aa) is the binding case. A 32 GiB card
+  could fragment or reserve differently, so this is a fit *inference* against the nominal cap,
+  not a fit *measurement*.
 - **FINISH (≤ 12 h per molab session): FAILS for the full corpus.**
   2077 × 440.8 s ≈ **915,500 s ≈ 254.3 GPU-hours**. A 12 h session carries ≈ 98 compounds ⇒
   the full pass needs **≈ 22 consecutive 12 h sessions**.
@@ -87,5 +102,6 @@ Vertex escalation; it is carried, if at all, by checkpoint-resume across many se
 2. **K-2 finish-infeasibility** (above) — independent of (1), the full-corpus pass does not fit a
    session budget.
 
-The LBM arm itself is **proven functional on live GPU** (16 real co-folds, correct schema, honest
-failure handling). What is blocked is the *corpus-scale* pass and the two-arm delta, by (1) and (2).
+The LBM arm itself is **proven functional on live GPU** (16 real co-folds, correct schema, and a
+never-fabricate boundary enforced by the code path and its hermetic tests). What is blocked is the
+*corpus-scale* pass and the two-arm delta, by (1) and (2).
