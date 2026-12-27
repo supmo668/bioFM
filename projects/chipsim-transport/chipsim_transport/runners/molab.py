@@ -236,16 +236,16 @@ class MolabRunner:
             )
 
         started = time.monotonic()
-        rows = self._execute(job)
+        rows, peak_vram_gb = self._execute(job)
         return GpuResult(
             leg=job.leg,
             rows=rows,
             seconds=time.monotonic() - started,
             usd=0.0,  # molab is the no-spend path; that is why it is the default
-            peak_vram_gb=None,
+            peak_vram_gb=peak_vram_gb,
         )
 
-    def _execute(self, job: GpuJob) -> dict[str, tuple[float, ...]]:
+    def _execute(self, job: GpuJob) -> tuple[dict[str, tuple[float, ...]], float | None]:
         """Run the job's co-folds on the live sandbox and return real feature rows.
 
         Developed against the live sandbox (A&D M-4, build-plan T22). For each
@@ -256,6 +256,10 @@ class MolabRunner:
         the LBM arm reports an honest failure rather than an invented number
         (features/lbm.py). Per-pair results are cached on the sandbox, so a
         resumed pass re-issues no GPU work for a compound/member already folded.
+
+        Returns a `(rows, peak_vram_gb)` pair: the feature rows and the measured
+        peak VRAM in GiB (the FIT number), or `None` when the sandbox could not
+        measure it (an unmeasured peak is unknown, never a fabricated 0).
 
         Raises:
             RunnerError: the sandbox refused the work, a co-fold failed, the job
@@ -292,7 +296,16 @@ class MolabRunner:
 
         rows: dict[str, tuple[float, ...]] = {}
         for cid, row in result.get("rows", {}).items():
-            values = tuple(float(x) for x in row)
+            try:
+                values = tuple(float(x) for x in row)
+            except (TypeError, ValueError) as exc:
+                # A malformed cell (non-numeric, or a row that is not iterable)
+                # is the runner's own typed failure, not a bare coercion error
+                # leaking out: wrap it so the caller sees a RunnerError.
+                raise RunnerError(
+                    f"molab returned a malformed feature row for {cid!r} "
+                    f"({type(exc).__name__}: {exc}); refusing to coerce it into a number"
+                ) from exc
             if not all(math.isfinite(x) for x in values):
                 raise RunnerError(
                     f"molab returned a non-finite feature in the row for {cid!r}; "
@@ -304,7 +317,16 @@ class MolabRunner:
                 f"molab produced no feature rows for leg {job.leg.value!r} "
                 f"(expected {len(ligands)} compound(s))"
             )
-        return rows
+
+        # F-PEAKVRAM: the driver measures peak VRAM in MiB (the FIT number). Carry
+        # it through the typed contract as GiB. An absent or non-positive value
+        # (nvidia-smi unavailable, -1) is unknown, not zero -- never a fabricated
+        # 0 GiB fit -- so it maps to None.
+        peak_mib = result.get("peak_vram_mib")
+        peak_vram_gb: float | None = None
+        if isinstance(peak_mib, (int, float)) and peak_mib > 0:
+            peak_vram_gb = float(peak_mib) / 1024.0
+        return rows, peak_vram_gb
 
     # -- the marimo-kernel execution route (build-plan T22) -------------------
     #
@@ -312,9 +334,27 @@ class MolabRunner:
     # namespace through POST /api/kernel/execute (SSE), which does NOT touch the
     # owner's open notebook. The session id comes from GET /api/sessions.
 
+    def _require_https(self) -> None:
+        """Refuse to put the bearer token on the wire over cleartext.
+
+        `probe()` classifies a non-https URL as UNAUTHORISED and returns before any
+        request. These are the OTHER token-sending call sites (session list, kernel
+        execute): a caller can reach them without a probe, so the same guard runs
+        here too (F-SCHEME), raising before the token is sent.
+        """
+        from urllib.parse import urlparse
+
+        scheme = urlparse(self.url).scheme
+        if scheme != "https":
+            raise RunnerError(
+                f"refusing to send the session token to {self.host}: URL scheme is "
+                f"{scheme or '<none>'!r}, not https"
+            )
+
     def _sandbox_session_id(self) -> str:
         import requests
 
+        self._require_https()
         resp = requests.get(
             f"{self.url}/api/sessions",
             headers={"Authorization": f"Bearer {self._token}"},
@@ -337,6 +377,7 @@ class MolabRunner:
         """
         import requests
 
+        self._require_https()
         session_id = self._sandbox_session_id()
         stdout: list[str] = []
         stderr: list[str] = []

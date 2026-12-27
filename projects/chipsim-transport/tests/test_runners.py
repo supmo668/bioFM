@@ -8,6 +8,7 @@ authorise -- without anything looking wrong.
 from __future__ import annotations
 
 import datetime as dt
+import json
 from pathlib import Path
 
 import numpy as np
@@ -378,10 +379,164 @@ def test_molab_reports_zero_spend(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         runner, "probe", lambda: RunnerHealth(state=RunnerState.READY, detail="fake ready")
     )
-    monkeypatch.setattr(runner, "_execute", lambda job: {"a": (1.0, 2.0), "b": (3.0, 4.0)})
+    monkeypatch.setattr(
+        runner, "_execute", lambda job: ({"a": (1.0, 2.0), "b": (3.0, 4.0)}, None)
+    )
     result = runner.run(GpuJob(leg=GpuLeg.SANITY_PROBE, payload={}))
     assert result.usd == 0.0
     assert result.per_compound_seconds >= 0.0
+
+
+# --------------------------------------- T22 molab _execute boundary (hermetic)
+# These reach the real `_execute` / `_sandbox_execute` / `_poll_boltz_driver`
+# logic with the network fakes, so the never-fabricate boundary and the typed
+# contract are checked in CI (no live session). The opt-in `-m network` live
+# test is the complement; these are what guard the invariant on every run.
+
+
+def _ready_runner(monkeypatch: pytest.MonkeyPatch) -> MolabRunner:
+    runner = MolabRunner(url="https://sb-test.sb.molab.run", token="t")
+    monkeypatch.setattr(
+        runner, "probe", lambda: RunnerHealth(state=RunnerState.READY, detail="fake ready")
+    )
+    monkeypatch.setattr(runner, "_launch_boltz_driver", lambda job_dir, job_spec: None)
+    return runner
+
+
+def _job(**payload) -> GpuJob:
+    base = {
+        "panel": [{"gene": "ABCB1", "sequence": "MKV"}],
+        "ligands": {"CCO": "CCO"},
+        "features": ["affinity_pred"],
+    }
+    base.update(payload)
+    return GpuJob(leg=GpuLeg.SANITY_PROBE, payload=base, compound_ids=("CCO",))
+
+
+def test_molab_run_surfaces_peak_vram_through_the_typed_contract(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # F-PEAKVRAM: the driver measures peak_vram_mib (the FIT number). It must
+    # arrive on the typed GpuResult.peak_vram_gb, not be dropped at the boundary.
+    runner = _ready_runner(monkeypatch)
+    monkeypatch.setattr(
+        runner, "_poll_boltz_driver", lambda job_dir: {"rows": {"CCO": [1.0]}, "peak_vram_mib": 30573}
+    )
+    result = runner.run(_job())
+    assert result.peak_vram_gb is not None
+    # MiB -> GiB; 30573 / 1024 ~= 29.86
+    assert abs(result.peak_vram_gb - 30573 / 1024) < 1e-6
+
+
+def test_molab_run_leaves_peak_vram_none_when_unmeasured(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # An absent or non-positive peak (nvidia-smi unavailable, -1) is unknown, not
+    # zero: never fabricate a 0 GiB fit. peak_vram_gb stays None.
+    runner = _ready_runner(monkeypatch)
+    monkeypatch.setattr(
+        runner, "_poll_boltz_driver", lambda job_dir: {"rows": {"CCO": [1.0]}, "peak_vram_mib": -1}
+    )
+    assert runner.run(_job()).peak_vram_gb is None
+    monkeypatch.setattr(runner, "_poll_boltz_driver", lambda job_dir: {"rows": {"CCO": [1.0]}})
+    assert runner.run(_job()).peak_vram_gb is None
+
+
+def test_molab_execute_refuses_a_non_finite_value(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The never-fabricate boundary: a NaN/inf scalar from the sandbox must raise,
+    # never be passed to the LBM arm. Reaches the REAL _execute.
+    runner = _ready_runner(monkeypatch)
+    monkeypatch.setattr(
+        runner, "_poll_boltz_driver", lambda job_dir: {"rows": {"CCO": [float("nan")]}}
+    )
+    with pytest.raises(RunnerError, match="non-finite"):
+        runner.run(_job())
+
+
+def test_molab_execute_refuses_empty_rows(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A driver that reported done but produced no rows is a failure, not a
+    # successful empty run.
+    runner = _ready_runner(monkeypatch)
+    monkeypatch.setattr(runner, "_poll_boltz_driver", lambda job_dir: {"rows": {}})
+    with pytest.raises(RunnerError, match="no feature rows"):
+        runner.run(_job())
+
+
+def test_molab_execute_wraps_a_malformed_row_as_runner_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # F-LOW: a non-numeric cell raises ValueError/TypeError in coercion; it must
+    # surface as RunnerError (the runner's typed failure), not a bare ValueError.
+    runner = _ready_runner(monkeypatch)
+    monkeypatch.setattr(
+        runner, "_poll_boltz_driver", lambda job_dir: {"rows": {"CCO": ["not-a-number"]}}
+    )
+    with pytest.raises(RunnerError, match="malformed"):
+        runner.run(_job())
+
+
+def test_molab_sandbox_execute_refuses_a_silent_stream_end(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A kernel stream that ends with no 'done' event must raise, never read as a
+    # successful empty run.
+    runner = MolabRunner(url="https://sb-test.sb.molab.run", token="t")
+
+    class _Resp:
+        status_code = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def iter_lines(self, decode_unicode=False):
+            yield "event: stdout"
+            yield 'data: {"data": "hi"}'
+            # stream ends with no 'done'
+
+    import requests
+
+    monkeypatch.setattr(runner, "_sandbox_session_id", lambda: "sess")
+    monkeypatch.setattr(requests, "post", lambda *a, **k: _Resp())
+    with pytest.raises(RunnerError, match="ended the stream"):
+        runner._sandbox_execute("print(1)", timeout=1.0)
+
+
+def test_molab_poll_raises_on_a_failed_driver_state(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A driver that reports state=failed must raise, carrying the error -- never
+    # return a plausible-looking empty result.
+    runner = MolabRunner(url="https://sb-test.sb.molab.run", token="t")
+    calls = {"n": 0}
+
+    def fake_exec(code, *, timeout):
+        calls["n"] += 1
+        payload = {"status": {"state": "failed", "detail": "boom"}, "result": {"error": "boom"}}
+        return True, json.dumps(payload), ""
+
+    monkeypatch.setattr(runner, "_sandbox_execute", fake_exec)
+    with pytest.raises(RunnerError, match="boom"):
+        runner._poll_boltz_driver("/jobs/x")
+
+
+def test_molab_poll_raises_when_done_without_rows(monkeypatch: pytest.MonkeyPatch) -> None:
+    runner = MolabRunner(url="https://sb-test.sb.molab.run", token="t")
+
+    def fake_exec(code, *, timeout):
+        return True, json.dumps({"status": {"state": "done"}, "result": {}}), ""
+
+    monkeypatch.setattr(runner, "_sandbox_execute", fake_exec)
+    with pytest.raises(RunnerError, match="wrote no rows"):
+        runner._poll_boltz_driver("/jobs/x")
+
+
+def test_molab_sandbox_calls_refuse_a_non_https_url() -> None:
+    # F-SCHEME at the token-sending call sites, not only probe(): a cleartext URL
+    # must refuse before the bearer token goes on the wire.
+    runner = MolabRunner(url="http://sb-test.sb.molab.run", token="t")
+    with pytest.raises(RunnerError, match="https"):
+        runner._sandbox_session_id()
 
 
 # -------------------------------------------------------------- T16 vertex
