@@ -1,8 +1,8 @@
 ---
 name: markdown-in-a-yaml-scalar-silently-breaks-frontmatter
-confidence: 0.700
+confidence: 0.800
 created: 2026-11-02T12:09:33Z
-last_reinforced: 2026-11-02T12:09:33Z
+last_reinforced: 2026-12-27T07:37:37Z
 ttl_days: 30
 triggers: [handoff.md, cto-handoff, frontmatter, next-action, yaml.safe_load, handoff write]
 tags: []
