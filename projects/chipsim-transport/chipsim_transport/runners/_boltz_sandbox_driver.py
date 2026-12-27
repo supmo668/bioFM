@@ -16,11 +16,13 @@ runner reports an honest failure rather than a plausible-looking number. That is
 the invariant the whole LBM arm is built to protect (features/lbm.py).
 
 Resumability (A&D S1/S3, build-plan P5.3): every pair's extracted scalars are
-written to a per-pair cache file keyed by `sha256(compound_id)__{gene}`. A
-re-run skips any pair already cached, so a resumed corpus pass re-issues no GPU
-work for a compound/member already folded. The MSA is additionally cached by
-Boltz itself (`--cache`), keyed by the protein sequence, so each panel protein's
-MSA is generated at most once.
+written to a per-pair cache file content-addressed over
+`sha256(FEATURE_MODEL_VERSION‖compound_id‖smiles‖sequence)` with `__{gene}` in the
+filename. A re-run skips any pair whose key still matches, so a resumed corpus
+pass re-issues no GPU work for an unchanged compound/member -- but a changed
+SMILES, sequence or model version re-keys and re-folds rather than serving a stale
+scalar. The MSA is additionally cached by Boltz itself (`--cache`), keyed by the
+protein sequence, so each panel protein's MSA is generated at most once.
 
 Protocol with the runner:
   * input  : a job JSON file (path passed as argv[1]) -- see `MolabRunner._execute`.
@@ -80,6 +82,14 @@ class _VramSampler(threading.Thread):
         return self.peak
 
 
+#: The feature-producing model identity, folded into every per-pair cache key.
+#: Bump it by hand whenever anything that changes the scalars a fold produces
+#: changes -- the Boltz version or weights, or the MSA source -- so a resumed
+#: multi-session pass can never serve scalars from an old model beside fresh ones
+#: (M7). Mirrors `obs.checkpoint.CODE_VERSION`: the invalidation is by construction
+#: (a changed tag makes stale entries unreachable), not by remembering to purge.
+FEATURE_MODEL_VERSION = "boltz-2.2.1+use_msa_server"
+
 #: Boltz output JSON key for each requested feature name. The driver refuses any
 #: feature it has no mapping for, so a typo in the job spec fails loudly rather
 #: than silently dropping a column.
@@ -129,20 +139,25 @@ def _extract(odir: str, features: list[str]) -> dict[str, float]:
 
 def _yaml_for(seq: str, smiles: str) -> str:
     # Boltz's own input schema (version 1): one protein chain, one ligand, an
-    # affinity property on the ligand. The SMILES is single-quoted so characters
-    # like '#', '/' and '\\' survive the YAML scalar; an embedded single quote is
-    # escaped by doubling it (YAML single-quoted-scalar rule), so a SMILES that
-    # contains `'` cannot break out of the scalar.
-    smiles_escaped = smiles.replace("'", "''")
+    # affinity property on the ligand. BOTH scalars -- the SMILES and the protein
+    # sequence -- are single-quoted so characters like '#', '/' and '\\' survive
+    # the YAML scalar, and an embedded single quote is escaped by doubling it
+    # (YAML single-quoted-scalar rule), so neither can break out of its scalar and
+    # inject structure. The sequence comes from trusted panel config today; the
+    # symmetric escape is defence in depth, so the builder's safety does not
+    # depend on the panel source staying trusted.
+    def _scalar(s: str) -> str:
+        return "'" + s.replace("'", "''") + "'"
+
     return (
         "version: 1\n"
         "sequences:\n"
         "  - protein:\n"
         "      id: A\n"
-        f"      sequence: {seq}\n"
+        f"      sequence: {_scalar(seq)}\n"
         "  - ligand:\n"
         "      id: B\n"
-        f"      smiles: '{smiles_escaped}'\n"
+        f"      smiles: {_scalar(smiles)}\n"
         "properties:\n"
         "  - affinity:\n"
         "      binder: B\n"
@@ -163,12 +178,16 @@ def _cofold(
 ) -> tuple[dict[str, float], int]:
     """Run one real co-fold (or reuse its cached scalars). Returns (features, peak_mib)."""
     # Content-addressed, not id-addressed: the key is over the actual fold inputs
-    # (compound id, ligand SMILES and protein sequence), not the compound id
-    # alone. Changing any input -- a corrected SMILES, a different panel sequence
-    # for the same gene -- changes the key, so a stale cached scalar is
-    # unreachable rather than served for the wrong fold. (The gene is already in
-    # the filename.) The NUL separators keep the three fields unambiguous.
-    key_material = "\x00".join((cid, smiles, seq))
+    # (compound id, ligand SMILES and protein sequence) AND the model that
+    # produced the scalars (FEATURE_MODEL_VERSION), not the compound id alone.
+    # Changing any input -- a corrected SMILES, a different panel sequence for the
+    # same gene -- changes the key, so a stale cached scalar is unreachable rather
+    # than served for the wrong fold. Folding the model version in means a Boltz /
+    # weights / MSA-source change (a bumped version tag) also invalidates every
+    # cached scalar, so a resumed multi-session pass can never mix model versions
+    # within one feature matrix (M7). (The gene is already in the filename.) The
+    # NUL separators keep the fields unambiguous.
+    key_material = f"{FEATURE_MODEL_VERSION}\x00{cid}\x00{smiles}\x00{seq}"
     h = hashlib.sha256(key_material.encode("utf-8")).hexdigest()
     raw_path = os.path.join(raw_dir, f"{h}__{gene}.json")
     if os.path.exists(raw_path):
