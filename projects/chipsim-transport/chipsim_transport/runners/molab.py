@@ -136,12 +136,28 @@ class MolabRunner:
                 ),
             )
 
+        from urllib.parse import urlparse
+
         import requests
+
+        # Classification is scheme-blind (R6: read the HTTP status and map it,
+        # regardless of scheme — a liveness check must not short-circuit on a
+        # non-https URL). The *token* is not scheme-blind (N-3 / CWE-319):
+        # `run()` calls probe() before the execution-path `_require_https()`
+        # guard, so attaching the bearer header over cleartext would leak the
+        # owner's session token on this first request. Over a non-https URL we
+        # probe UNAUTHENTICATED and still classify by status; the 401/403/410
+        # "renew your session" signal comes from the server and needs no token.
+        headers = (
+            {"Authorization": f"Bearer {self._token}"}
+            if urlparse(self.url).scheme == "https"
+            else {}
+        )
 
         try:
             response = requests.get(
                 f"{self.url}/",
-                headers={"Authorization": f"Bearer {self._token}"},
+                headers=headers,
                 timeout=self.timeout_s,
             )
         except requests.Timeout:
@@ -338,10 +354,13 @@ class MolabRunner:
 
         The R6 contract has `probe()` classify by HTTP status regardless of scheme
         (it is the liveness check, and a session URL is always owner-supplied as
-        https). These are the heavy token-sending call sites that run the actual
-        co-folds (session list, kernel execute): a cleartext URL here would stream
-        the bearer token across many requests, so this guard raises before the
-        token is sent (F-SCHEME, scoped to the execution path).
+        https). `probe()` keeps the token off a cleartext wire by attaching the
+        bearer header only over https (N-3); these are the heavy token-sending
+        call sites that run the actual co-folds (session list, kernel execute),
+        where a cleartext URL would stream the bearer token across many requests.
+        Here the guard RAISES rather than silently dropping the header: the caller
+        asked to execute, and executing against a cleartext endpoint is a
+        misconfiguration to surface, not to proceed past (F-SCHEME).
         """
         from urllib.parse import urlparse
 
