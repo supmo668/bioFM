@@ -9,15 +9,28 @@ runner's nominal contract is `MOLAB_VRAM_GB = 32.0`, against which the fit test 
 Driven through the **real** `MolabRunner._execute` → `_boltz_sandbox_driver` code path (T22),
 not a bespoke script: one real Boltz-2 co-fold per (compound, panel member), four scalars
 extracted from Boltz's own output JSON. No value is fabricated, imputed or defaulted; a failed
-fold raises. Per-pair results are cached on the sandbox (`raw/<sha256(cid)>__<gene>.json`), which
-is how the resumed pass re-paid for nothing.
+fold raises. Per-pair results are cached on the sandbox, **content-addressed** over
+`sha256(model_version‖cid‖smiles‖sequence)` with `__<gene>` in the filename (a changed input or a
+bumped model version re-keys and re-folds, never serving a stale scalar), which is how the resumed
+pass re-paid for nothing. Each fold is a **single stochastic draw** from Boltz-2 (no seed pinned),
+which the cache then freezes as the compound's feature value for the pass; a re-fold would differ,
+so the per-compound scalars are single-draw, not variance-characterised.
 
 ## Boltz output schema parsed (the T22 feature contract)
 
 Per panel member, in order: `affinity_pred` (`affinity_*.json:affinity_pred_value`),
 `affinity_probability` (`affinity_*.json:affinity_probability_binary`),
 `iptm` (`confidence_*.json:iptm`), `complex_plddt` (`confidence_*.json:complex_plddt`).
-Row width = 4 × 3 panel members = 12. All 16 folds returned all four finite scalars.
+Row width = 4 × 3 panel members = 12. All 16 folds parsed all four scalars on the sandbox and the
+driver accepted each as finite (a missing or non-finite scalar raises; none did).
+
+**What the committed record supports.** The committed `p5_1_boltz_measurement.json` records, per
+fold, `gene/ok/wall_s/peak_mib/ligand` — the timing and VRAM claims below are therefore
+independently auditable from it; the extracted feature **values** live in the sandbox's per-pair
+cache files (not committed), so the "four finite scalars parsed" claim is auditable from the code
+path (`_extract` raises on a missing/non-finite scalar) and its hermetic tests, not from the
+committed JSON. One representative committed row vector appears in the T22 implementation commit
+(`0bfcdb15`): `[2.009, 0.284, 0.819, 0.790]`.
 
 ## Measured per-compound GPU time + peak VRAM
 
