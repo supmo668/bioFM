@@ -1,0 +1,229 @@
+"""B1.1 spike — run the bounded-anchor falsification (CONA-309).
+
+SPIKE evidence script, not a landed feature. It imports the Phase A
+``chipsim_transport`` engines **unchanged** and wires them for the pre-registered
+bounded anchor; it designs no generator, builds no loop, and adds nothing to the
+package the sealed suite refs (it only *reads* the package exactly as production
+does). Authority: approvals row 21; ``b1_1_preregistration.md``.
+
+What the falsification is (PVR goal 6, R8/R9):
+
+    From a target/NL specification, can a BLM-driven generator compose a
+    *runnable* environment -- of the Phase A five-verb, frozen-anchor-judged shape
+    -- that matches a held-out reference BETTER than a fixed baseline?
+
+Operationalisation (reuses the unchanged §6 ``EvalHarness``):
+
+* The **treatment** arm is the **LBM (Boltz-2) environment configuration** -- the
+  Boltz-featured env a generator would compose over the fixed transporter panel.
+* The **baseline** arm is the **fixed RDKit** env configuration (``FallbackArm``),
+  composed by no model.
+* Both arms are scored against the **bounded anchor** -- the pre-registered,
+  deterministic N=64 subset of the real TDC frozen anchor (digest ``9f9c40a2``) --
+  via the unchanged ``EvalHarness.score`` over exactly those 64 records. The
+  harness resamples a scaffold-disjoint split per seed (M7 re-asserted at score
+  time), so no held-out compound is ever in its own seed's train fold.
+* The verdict is the unchanged ``delta(lbm, fallback)`` against the hash-stamped
+  pre-registered null bar: a positive beat = the claim survives (opens the Phase B
+  build), an inside-band delta = the accepted recorded null.
+
+IMPORTANT reconciliation (flagged to the CTO / reviewer-ml, not resolved by
+guessing): the pre-registered cost model sizes N=64 as *64 Boltz co-folds total*
+(7.84 GPU-h). That is only consistent with scoring over the 64-compound anchor as
+a self-contained universe (Boltz features computed for exactly the 64, the §6
+scaffold split drawn *within* the 64 per seed) -- NOT with training the LBM
+surrogate on the ~2013-compound corpus complement (which would need Boltz features
+for the complement too: the 254 GPU-h K-2 infeasibility the bounded anchor exists
+to avoid). So this script scores over the 64, which is the only feasible reading
+that reuses the §6 engine unchanged and keeps held-out != train within each seed.
+
+Run from the chipsim-transport project root:
+    uv run python <this> <evidence-dir> [--mode cpu|full] [--out <json>]
+
+``--mode cpu``  scores the baseline (fallback) arm only; the LBM arm is recorded
+                UNAVAILABLE. No GPU, no network. De-risks the scoring path.
+``--mode full`` additionally builds the LBM arm from the local FeatureCache (the
+                Boltz co-fold pass must already have populated it) and reports the
+                paired delta.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+N = 64
+CORPUS_CACHE = Path("data/tdc")
+MODULE_ROOT = Path(".")
+CONFIGS = MODULE_ROOT / "configs"
+SOURCES = ["Caco2_Wang", "pgp_broccatelli"]
+
+
+def compound_key(compound_id: str) -> str:
+    return hashlib.sha256(compound_id.encode("utf-8")).hexdigest()
+
+
+def select_bounded(records, frozen_digest: str):
+    """Re-derive the pre-registered N=64 bounded anchor and verify its digest.
+
+    Returns (selected_ids:set, records_64:list, composition:dict). Raises on a
+    digest mismatch -- the frozen artifact and the corpus must agree exactly.
+    """
+    from chipsim_transport.corpus.ingest import TASK_EFFLUX, TASK_PERMEABILITY
+
+    tasks_by_id: dict[str, set[str]] = {}
+    for r in records:
+        tasks_by_id.setdefault(r.compound_id, set()).add(r.task)
+
+    distinct = sorted(tasks_by_id)
+    keyed = sorted(distinct, key=lambda cid: (compound_key(cid), cid))
+    selected = keyed[:N]
+    selected_keys = [compound_key(cid) for cid in selected]
+    digest = hashlib.sha256("\n".join(selected_keys).encode("utf-8")).hexdigest()
+    if digest != frozen_digest:
+        raise SystemExit(
+            f"bounded-anchor digest mismatch: re-derived {digest[:12]}... but the "
+            f"frozen artifact is {frozen_digest[:12]}.... The corpus and the frozen "
+            "anchor have drifted; refusing to score against a drifted anchor."
+        )
+    selected_set = set(selected)
+    records_64 = [r for r in records if r.compound_id in selected_set]
+    composition = {
+        "N": len(selected),
+        "permeability_compounds": sum(
+            1 for c in selected if TASK_PERMEABILITY in tasks_by_id[c]
+        ),
+        "efflux_compounds": sum(1 for c in selected if TASK_EFFLUX in tasks_by_id[c]),
+        "shared_both_tasks": sum(1 for c in selected if len(tasks_by_id[c]) == 2),
+        "anchor_records": len(records_64),
+    }
+    return selected_set, records_64, composition
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("evidence_dir", type=Path)
+    ap.add_argument("--mode", choices=("cpu", "full"), default="cpu")
+    ap.add_argument("--out", type=Path, default=None)
+    args = ap.parse_args()
+
+    from chipsim_transport.corpus.ingest import load_corpus
+    from chipsim_transport.corpus.scaffold import assign_scaffolds
+    from chipsim_transport.eval.harness import (
+        METRIC_ROC_AUC,
+        METRIC_RMSE,
+        METRIC_SPEARMAN,
+        ArmUnavailableError,
+        EvalHarness,
+        SeedError,
+    )
+    from chipsim_transport.eval.nullbar import load_null_bar
+    from chipsim_transport.env.config import EnvConfig
+    from chipsim_transport.features.base import ARM_FALLBACK, ARM_LBM, FeatureBlock
+    from chipsim_transport.features.fallback import FallbackArm
+
+    frozen = json.loads(
+        (args.evidence_dir / "b1_1_bounded_anchor.json").read_text(encoding="utf-8")
+    )["bounded_anchor"]["anchor_digest_sha256"]
+
+    records = assign_scaffolds(load_corpus(SOURCES, CORPUS_CACHE))
+    selected_set, records_64, comp = select_bounded(records, frozen)
+
+    # Pinned eval seeds come from the landed config, read unchanged.
+    cfg = EnvConfig.build(module_root=MODULE_ROOT, fetch=lambda _acc: "M")
+    seeds = list(cfg.anchor_seeds)
+
+    harness = EvalHarness(load_null_bar(CONFIGS / "nullbar.yaml"))
+
+    # Baseline (fixed RDKit) arm over the 64. CPU, deterministic, no spend.
+    fallback_block = FallbackArm().featurize(records_64)
+
+    # Treatment (LBM/Boltz) arm.
+    if args.mode == "full":
+        lbm_block = build_lbm_block(records_64)
+    else:
+        lbm_block = FeatureBlock.unavailable(
+            ARM_LBM, "cpu-diagnostic mode: LBM arm not run (no Boltz co-fold pass)"
+        )
+
+    # Score each metric independently so a metric that is non-finite over the
+    # small held-out fold is recorded as unavailable-for-that-metric rather than
+    # sinking the whole run. This is the honest "the bounded anchor is too small
+    # for metric X" finding, never a fabricated number.
+    blocks = {ARM_FALLBACK: fallback_block, ARM_LBM: lbm_block}
+    per_metric: dict[str, dict] = {}
+    for metric in (METRIC_RMSE, METRIC_SPEARMAN, METRIC_ROC_AUC):
+        entry: dict = {}
+        for arm_name, block in blocks.items():
+            if not block.available:
+                entry[arm_name] = {"unavailable": block.reason}
+                continue
+            try:
+                s = harness.score_arm(block, records_64, seeds=seeds, metric=metric)
+                entry[arm_name] = {
+                    "per_seed": [round(x, 6) for x in s.per_seed],
+                    "mean": round(s.mean, 6),
+                    "spread": round(s.spread, 6),
+                }
+            except (ArmUnavailableError, SeedError) as exc:
+                entry[arm_name] = {"unavailable": f"{type(exc).__name__}: {exc}"}
+        # Paired delta only when both arms produced a score for this metric.
+        if "mean" in entry.get(ARM_LBM, {}) and "mean" in entry.get(ARM_FALLBACK, {}):
+            from chipsim_transport.eval.harness import ArmScore
+
+            lbm_s = ArmScore(ARM_LBM, metric, tuple(entry[ARM_LBM]["per_seed"]))
+            fb_s = ArmScore(ARM_FALLBACK, metric, tuple(entry[ARM_FALLBACK]["per_seed"]))
+            d = harness.delta(lbm_s, fb_s)
+            entry["delta"] = {
+                "value_lbm_minus_fallback": round(d.value, 6),
+                "pooled_spread": round(d.spread, 6),
+                "null_band_halfwidth": round(d.null_bar.threshold(d.spread), 6),
+                "verdict": d.verdict,
+            }
+        per_metric[metric] = entry
+
+    result = {
+        "spike": "CONA-309 B1.1 bounded-anchor falsification",
+        "mode": args.mode,
+        "authority": "approvals row 21; b1_1_preregistration.md",
+        "anchor_digest_sha256": frozen,
+        "anchor_composition": comp,
+        "seeds": seeds,
+        "null_bar": {
+            "sd_multiple": harness.null_bar.sd_multiple,
+            "registered_sha256": harness.null_bar.registered_sha256,
+        },
+        "metrics": per_metric,
+    }
+    out = args.out or (args.evidence_dir / f"b1_1_falsification_{args.mode}.json")
+    out.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    print("WROTE", out)
+    print(json.dumps(result, indent=2))
+
+
+def build_lbm_block(records_64):
+    """Assemble the LBM FeatureBlock for the 64 from the local FeatureCache.
+
+    The Boltz co-fold pass (driven on the molab sandbox) must already have
+    populated the per-compound local cache. If any of the 64 is still missing,
+    the arm is reported UNAVAILABLE for the missing fraction -- never imputed.
+    """
+    import os
+
+    from chipsim_transport.features.base import ARM_LBM, FeatureBlock
+    from chipsim_transport.features.cache import FeatureCache
+    from chipsim_transport.features.lbm import BoltzArm
+    from chipsim_transport.features.panel import load_panel
+    from chipsim_transport.runners.policy import RunnerPolicy
+
+    cache = FeatureCache(Path(os.environ.get("CHIPSIM_LBM_CACHE", ".cache/lbm")))
+    panel = load_panel(CONFIGS / "panel.yaml")
+    arm = BoltzArm(policy=RunnerPolicy(), panel=panel, cache=cache)
+    return arm.featurize(records_64)
+
+
+if __name__ == "__main__":
+    main()
