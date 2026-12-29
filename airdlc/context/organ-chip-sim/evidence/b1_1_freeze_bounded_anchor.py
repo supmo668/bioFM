@@ -58,9 +58,8 @@ def main(out_dir: Path) -> None:
         tasks_by_id.setdefault(r.compound_id, set()).add(r.task)
 
     distinct = sorted(tasks_by_id)  # deterministic base order before hashing
-    keyed = sorted(distinct, key=compound_key)  # rank ascending by fixed hash
-    # tie-break by compound_id ascending is already the stable order of `sorted`
-    # over equal keys because `distinct` was pre-sorted; make it explicit:
+    # Rank ascending by the fixed hash, tie-break by compound_id ascending (a tie
+    # is vanishingly unlikely, but the order must be total and reproducible).
     keyed = sorted(distinct, key=lambda cid: (compound_key(cid), cid))
 
     selected = keyed[:N]
