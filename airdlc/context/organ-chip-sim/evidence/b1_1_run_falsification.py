@@ -53,6 +53,7 @@ import argparse
 import hashlib
 import json
 import sys
+import time
 from pathlib import Path
 
 N = 64
@@ -108,6 +109,16 @@ def main() -> None:
     ap.add_argument("evidence_dir", type=Path)
     ap.add_argument("--mode", choices=("cpu", "full"), default="cpu")
     ap.add_argument("--out", type=Path, default=None)
+    # --mode full only. A single transient transport drop (ConnectionError,
+    # timeout, 5xx) must not throw away a multi-hour fold: the Phase A BoltzArm
+    # caches every finished (ligand, panel-member) co-fold ON THE SANDBOX, so a
+    # re-issued pass against the still-live sandbox re-does no GPU work it has
+    # already banked (runners/molab.py _execute docstring). These knobs wrap the
+    # UNCHANGED arm in a bounded, backed-off resume loop; they never touch the
+    # Phase A engine and never turn a terminal signal (410 terminated / 401/403
+    # refused) into a retry -- that stays an honest UNAVAILABLE.
+    ap.add_argument("--lbm-retries", type=int, default=12)
+    ap.add_argument("--lbm-backoff-s", type=float, default=30.0)
     args = ap.parse_args()
 
     from chipsim_transport.corpus.ingest import load_corpus
@@ -143,7 +154,9 @@ def main() -> None:
 
     # Treatment (LBM/Boltz) arm.
     if args.mode == "full":
-        lbm_block = build_lbm_block(records_64)
+        lbm_block = resilient_lbm_block(
+            records_64, retries=args.lbm_retries, backoff_s=args.lbm_backoff_s
+        )
     else:
         lbm_block = FeatureBlock.unavailable(
             ARM_LBM, "cpu-diagnostic mode: LBM arm not run (no Boltz co-fold pass)"
@@ -202,6 +215,81 @@ def main() -> None:
     out.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print("WROTE", out)
     print(json.dumps(result, indent=2))
+
+
+# Markers in an UNAVAILABLE reason that mean "the session/sandbox is gone or the
+# token is refused" -- a human must mint a fresh molab session, so retrying is
+# pointless and would only burn the clock. Checked FIRST, so a terminal signal
+# never reads as transient.
+_TERMINAL_MARKERS = (
+    "410",
+    "sandbox terminated",
+    "token was refused",
+    "http 401",
+    "http 403",
+    "unauthor",  # UNAUTHORISED / unauthorized
+    "no active marimo session",
+)
+# Markers that mean "a transient blip that a resumed pass can get past": a dropped
+# connection, a read timeout, or a 5xx while the sandbox is briefly unhealthy.
+_TRANSIENT_MARKERS = (
+    "transport error",
+    "connectionerror",
+    "timeout",
+    "http 5",
+    "should be live and is",
+)
+
+
+def _unavailable_is_transient(reason: str) -> bool:
+    """True iff an UNAVAILABLE reason looks like a transient drop worth resuming.
+
+    Terminal first: a 410/terminated/refused session is never retried (that needs
+    a fresh owner-supplied session, not another request). Only an explicitly
+    transient transport/5xx signal retries. Anything unrecognised is treated as
+    terminal -- we never loop on a reason we cannot classify.
+    """
+    low = reason.lower()
+    if any(m in low for m in _TERMINAL_MARKERS):
+        return False
+    return any(m in low for m in _TRANSIENT_MARKERS)
+
+
+def resilient_lbm_block(records_64, *, retries: int, backoff_s: float):
+    """Build the LBM block, resuming past transient transport drops.
+
+    The Phase A ``BoltzArm`` is driven UNCHANGED. ``featurize`` never raises for a
+    runner problem -- it returns an UNAVAILABLE ``FeatureBlock`` whose ``reason``
+    carries the classification. We re-issue the (sandbox-cached, so resumable)
+    pass only while that reason is transient and retries remain; a terminal
+    session signal or an exhausted budget is returned as the honest UNAVAILABLE it
+    is. An arm that never folds is NEVER scored and NEVER recorded as a null.
+    """
+    block = build_lbm_block(records_64)
+    attempt = 0
+    while not block.available and attempt < retries:
+        if not _unavailable_is_transient(block.reason or ""):
+            print(
+                f"LBM arm UNAVAILABLE (terminal, not retrying): {block.reason}",
+                file=sys.stderr,
+            )
+            return block
+        attempt += 1
+        wait = backoff_s * attempt  # linear backoff; bounded by `retries`
+        print(
+            f"LBM arm transient drop (attempt {attempt}/{retries}); the sandbox "
+            f"keeps every banked co-fold, re-issuing the resumable pass in {wait:.0f}s. "
+            f"reason: {block.reason}",
+            file=sys.stderr,
+        )
+        time.sleep(wait)
+        block = build_lbm_block(records_64)
+    if not block.available:
+        print(
+            f"LBM arm UNAVAILABLE after {attempt} resume attempt(s): {block.reason}",
+            file=sys.stderr,
+        )
+    return block
 
 
 def build_lbm_block(records_64):
