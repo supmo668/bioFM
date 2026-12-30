@@ -205,23 +205,38 @@ def main() -> None:
 
 
 def build_lbm_block(records_64):
-    """Assemble the LBM FeatureBlock for the 64 from the local FeatureCache.
+    """Assemble the LBM FeatureBlock for the 64 via the unchanged Phase A arm.
 
-    The Boltz co-fold pass (driven on the molab sandbox) must already have
-    populated the per-compound local cache. If any of the 64 is still missing,
-    the arm is reported UNAVAILABLE for the missing fraction -- never imputed.
+    Wires ``BoltzArm`` exactly as the production pipeline does
+    (``pipeline.build_arms``): the molab-first ``RunnerPolicy`` over the real
+    ledger + ``SpendGuard``, the panel-fingerprinted ``FeatureCache``, and a
+    ``MolabRunner``. The only spike-local knob is the molab execution timeout
+    (``MOLAB_EXEC_TIMEOUT_S``), raised so a single N=64 co-fold pass can fit one
+    session rather than tripping the 6 h default mid-pass; the per-compound
+    cache keeps the pass resumable regardless. Nothing in the arm is modified --
+    if the Boltz co-fold is incomplete or a runner is unusable, the arm returns
+    an UNAVAILABLE block (features/lbm.py); a value is never imputed.
     """
     import os
 
-    from chipsim_transport.features.base import ARM_LBM, FeatureBlock
     from chipsim_transport.features.cache import FeatureCache
     from chipsim_transport.features.lbm import BoltzArm
     from chipsim_transport.features.panel import load_panel
+    from chipsim_transport.runners.molab import MolabRunner
     from chipsim_transport.runners.policy import RunnerPolicy
+    from chipsim_transport.runners.spend import SpendGuard
 
-    cache = FeatureCache(Path(os.environ.get("CHIPSIM_LBM_CACHE", ".cache/lbm")))
+    repo_root = MODULE_ROOT.resolve().parents[1]
+    ledger = repo_root / "airdlc" / "context" / "chipsim-transport-poc" / "ledger.md"
     panel = load_panel(CONFIGS / "panel.yaml")
-    arm = BoltzArm(policy=RunnerPolicy(), panel=panel, cache=cache)
+    cache_dir = Path(
+        os.environ.get("CHIPSIM_LBM_CACHE", str(MODULE_ROOT / ".checkpoints" / "lbm-features"))
+    )
+    cache = FeatureCache(cache_dir, panel=panel)
+    exec_timeout_s = float(os.environ.get("MOLAB_EXEC_TIMEOUT_S", 11 * 60 * 60))
+    molab = MolabRunner(exec_timeout_s=exec_timeout_s)
+    policy = RunnerPolicy(ledger, SpendGuard(repo_root), molab=molab)
+    arm = BoltzArm(policy, panel, cache)
     return arm.featurize(records_64)
 
 
