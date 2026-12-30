@@ -1,0 +1,74 @@
+{
+  "spike": "CONA-309 B1.1 bounded-anchor falsification",
+  "mode": "full",
+  "authority": "approvals row 21; b1_1_preregistration.md",
+  "anchor_digest_sha256": "9f9c40a23f144e72057c268c152ad213ec86fdf31270adb59763c6f638e0f3f8",
+  "anchor_composition": {
+    "N": 64,
+    "permeability_compounds": 28,
+    "efflux_compounds": 37,
+    "shared_both_tasks": 1,
+    "anchor_records": 65
+  },
+  "seeds": [
+    11,
+    23,
+    42,
+    101,
+    2024
+  ],
+  "null_bar": {
+    "sd_multiple": 2.0,
+    "registered_sha256": "2e0f59e33655061b54169e7fc35a4c1f0fe3ec6a9cf1e50429a841adac3414c2"
+  },
+  "metrics": {
+    "rmse": {
+      "fallback": {
+        "per_seed": [
+          0.833669,
+          0.53953,
+          0.699903,
+          0.273899,
+          0.609378
+        ],
+        "mean": 0.591276,
+        "spread": 0.208739
+      },
+      "lbm": {
+        "unavailable": "corpus_pass failed on runner 'molab': could not list marimo sessions at sb-3b59f26734097605.sb.molab.run: HTTP 410"
+      }
+    },
+    "spearman": {
+      "fallback": {
+        "per_seed": [
+          0.142857,
+          0.5,
+          0.4,
+          0.657143,
+          0.5
+        ],
+        "mean": 0.44,
+        "spread": 0.189898
+      },
+      "lbm": {
+        "unavailable": "corpus_pass failed on runner 'molab': could not list marimo sessions at sb-3b59f26734097605.sb.molab.run: HTTP 410"
+      }
+    },
+    "roc_auc": {
+      "fallback": {
+        "per_seed": [
+          1.0,
+          0.75,
+          1.0,
+          1.0,
+          0.833333
+        ],
+        "mean": 0.916667,
+        "spread": 0.117851
+      },
+      "lbm": {
+        "unavailable": "corpus_pass failed on runner 'molab': could not list marimo sessions at sb-3b59f26734097605.sb.molab.run: HTTP 410"
+      }
+    }
+  }
+}
