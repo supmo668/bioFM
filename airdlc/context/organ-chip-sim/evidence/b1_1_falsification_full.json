@@ -21,54 +21,13 @@
     "sd_multiple": 2.0,
     "registered_sha256": "2e0f59e33655061b54169e7fc35a4c1f0fe3ec6a9cf1e50429a841adac3414c2"
   },
-  "metrics": {
-    "rmse": {
-      "fallback": {
-        "per_seed": [
-          0.833669,
-          0.53953,
-          0.699903,
-          0.273899,
-          0.609378
-        ],
-        "mean": 0.591276,
-        "spread": 0.208739
-      },
-      "lbm": {
-        "unavailable": "corpus_pass failed on runner 'molab': could not list marimo sessions at sb-3b59f26734097605.sb.molab.run: HTTP 410"
-      }
-    },
-    "spearman": {
-      "fallback": {
-        "per_seed": [
-          0.142857,
-          0.5,
-          0.4,
-          0.657143,
-          0.5
-        ],
-        "mean": 0.44,
-        "spread": 0.189898
-      },
-      "lbm": {
-        "unavailable": "corpus_pass failed on runner 'molab': could not list marimo sessions at sb-3b59f26734097605.sb.molab.run: HTTP 410"
-      }
-    },
-    "roc_auc": {
-      "fallback": {
-        "per_seed": [
-          1.0,
-          0.75,
-          1.0,
-          1.0,
-          0.833333
-        ],
-        "mean": 0.916667,
-        "spread": 0.117851
-      },
-      "lbm": {
-        "unavailable": "corpus_pass failed on runner 'molab': could not list marimo sessions at sb-3b59f26734097605.sb.molab.run: HTTP 410"
-      }
-    }
-  }
+  "lbm_bank_progress": {
+    "banked": 16,
+    "N": 64,
+    "complete": false
+  },
+  "lbm_status": "UNAVAILABLE",
+  "lbm_unavailable_reason": "corpus_pass failed on runner 'molab': could not list marimo sessions at sb-c4e9919f00690ae0.sb.molab.run: HTTP 410",
+  "scored": false,
+  "note": "partial progress: 16 of 64 compounds banked locally. The LBM arm did not fold to completion, so NO delta was computed (never a null, never a partial delta). Supply a fresh molab session and re-run --mode full; the banked compounds are cache hits and only the missing ones re-fold."
 }
