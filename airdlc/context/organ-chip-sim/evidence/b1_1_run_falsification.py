@@ -42,9 +42,20 @@ Run from the chipsim-transport project root:
 
 ``--mode cpu``  scores the baseline (fallback) arm only; the LBM arm is recorded
                 UNAVAILABLE. No GPU, no network. De-risks the scoring path.
-``--mode full`` additionally builds the LBM arm from the local FeatureCache (the
-                Boltz co-fold pass must already have populated it) and reports the
-                paired delta.
+``--mode full`` drives the unchanged Phase A ``BoltzArm`` over the bounded anchor
+                in small fixed batches, in the pre-registered hash order, banking
+                each finished batch OFF the sandbox into the local
+                panel-fingerprinted ``FeatureCache`` under ``.checkpoints/`` before
+                the next starts. A session that ends mid-pass therefore loses only
+                the in-flight batch; a later session folds only what is missing
+                (the per-compound cache is a cache hit for everything already
+                banked). Scoring -- the paired LBM-vs-baseline delta -- runs ONLY
+                once all N compounds are banked. A terminal session signal
+                (410 / 401 / 403) mid-pass writes a partial progress record
+                (``k of N banked``, LBM UNAVAILABLE, never a null, never a partial
+                delta) and exits cleanly. Batching changes nothing that is scored:
+                the anchor digest, the seeds, the metric and the null bar are all
+                unchanged; it only changes WHEN finished work is persisted locally.
 """
 
 from __future__ import annotations
@@ -70,7 +81,10 @@ def compound_key(compound_id: str) -> str:
 def select_bounded(records, frozen_digest: str):
     """Re-derive the pre-registered N=64 bounded anchor and verify its digest.
 
-    Returns (selected_ids:set, records_64:list, composition:dict). Raises on a
+    Returns (selected_ids:set, selected_order:list, records_64:list,
+    composition:dict). ``selected_order`` is the compound ids in the
+    pre-registered hash order (ascending by ``sha256(compound_id)``, tie-broken
+    by id) -- the exact order the batched co-fold banks them in. Raises on a
     digest mismatch -- the frozen artifact and the corpus must agree exactly.
     """
     from chipsim_transport.corpus.ingest import TASK_EFFLUX, TASK_PERMEABILITY
@@ -94,14 +108,12 @@ def select_bounded(records, frozen_digest: str):
     records_64 = [r for r in records if r.compound_id in selected_set]
     composition = {
         "N": len(selected),
-        "permeability_compounds": sum(
-            1 for c in selected if TASK_PERMEABILITY in tasks_by_id[c]
-        ),
+        "permeability_compounds": sum(1 for c in selected if TASK_PERMEABILITY in tasks_by_id[c]),
         "efflux_compounds": sum(1 for c in selected if TASK_EFFLUX in tasks_by_id[c]),
         "shared_both_tasks": sum(1 for c in selected if len(tasks_by_id[c]) == 2),
         "anchor_records": len(records_64),
     }
-    return selected_set, records_64, composition
+    return selected_set, selected, records_64, composition
 
 
 def main() -> None:
@@ -119,20 +131,25 @@ def main() -> None:
     # refused) into a retry -- that stays an honest UNAVAILABLE.
     ap.add_argument("--lbm-retries", type=int, default=12)
     ap.add_argument("--lbm-backoff-s", type=float, default=30.0)
+    # --mode full only. Co-fold the bounded anchor in small fixed batches so each
+    # finished batch is banked off the sandbox into the local FeatureCache before
+    # the next starts (a session that ends loses only the in-flight batch). Small
+    # by default; it is a persistence-granularity knob and changes nothing scored.
+    ap.add_argument("--lbm-batch-size", type=int, default=8)
     args = ap.parse_args()
 
     from chipsim_transport.corpus.ingest import load_corpus
     from chipsim_transport.corpus.scaffold import assign_scaffolds
+    from chipsim_transport.env.config import EnvConfig
     from chipsim_transport.eval.harness import (
-        METRIC_ROC_AUC,
         METRIC_RMSE,
+        METRIC_ROC_AUC,
         METRIC_SPEARMAN,
         ArmUnavailableError,
         EvalHarness,
         SeedError,
     )
     from chipsim_transport.eval.nullbar import load_null_bar
-    from chipsim_transport.env.config import EnvConfig
     from chipsim_transport.features.base import ARM_FALLBACK, ARM_LBM, FeatureBlock
     from chipsim_transport.features.fallback import FallbackArm
 
@@ -141,7 +158,7 @@ def main() -> None:
     )["bounded_anchor"]["anchor_digest_sha256"]
 
     records = assign_scaffolds(load_corpus(SOURCES, CORPUS_CACHE))
-    selected_set, records_64, comp = select_bounded(records, frozen)
+    _selected_set, selected_order, records_64, comp = select_bounded(records, frozen)
 
     # Pinned eval seeds come from the landed config, read unchanged.
     cfg = EnvConfig.build(module_root=MODULE_ROOT, fetch=lambda _acc: "M")
@@ -149,18 +166,65 @@ def main() -> None:
 
     harness = EvalHarness(load_null_bar(CONFIGS / "nullbar.yaml"))
 
-    # Baseline (fixed RDKit) arm over the 64. CPU, deterministic, no spend.
-    fallback_block = FallbackArm().featurize(records_64)
+    base_result = {
+        "spike": "CONA-309 B1.1 bounded-anchor falsification",
+        "mode": args.mode,
+        "authority": "approvals row 21; b1_1_preregistration.md",
+        "anchor_digest_sha256": frozen,
+        "anchor_composition": comp,
+        "seeds": seeds,
+        "null_bar": {
+            "sd_multiple": harness.null_bar.sd_multiple,
+            "registered_sha256": harness.null_bar.registered_sha256,
+        },
+    }
+    out = args.out or (args.evidence_dir / f"b1_1_falsification_{args.mode}.json")
 
-    # Treatment (LBM/Boltz) arm.
+    # Treatment (LBM/Boltz) arm. In full mode, co-fold the anchor in small fixed
+    # batches, banking each finished batch off the sandbox into the local
+    # FeatureCache before the next starts. A terminal session signal mid-pass
+    # leaves whatever was already banked on disk and stops: we then write a
+    # PARTIAL PROGRESS record (k of N banked, UNAVAILABLE) and exit WITHOUT
+    # scoring. Scoring -- the paired delta -- runs only once all N are banked.
     if args.mode == "full":
-        lbm_block = resilient_lbm_block(
-            records_64, retries=args.lbm_retries, backoff_s=args.lbm_backoff_s
+        arm = build_lbm_arm()
+        lbm_block, banked = bank_lbm_block(
+            records_64,
+            selected_order,
+            arm,
+            batch_size=args.lbm_batch_size,
+            retries=args.lbm_retries,
+            backoff_s=args.lbm_backoff_s,
         )
+        n = len(selected_order)
+        progress = {"banked": banked, "N": n, "complete": banked >= n}
+        if banked < n:
+            result = {
+                **base_result,
+                "lbm_bank_progress": progress,
+                "lbm_status": "UNAVAILABLE",
+                "lbm_unavailable_reason": lbm_block.reason,
+                "scored": False,
+                "note": (
+                    f"partial progress: {banked} of {n} compounds banked locally. "
+                    "The LBM arm did not fold to completion, so NO delta was computed "
+                    "(never a null, never a partial delta). Supply a fresh molab "
+                    "session and re-run --mode full; the banked compounds are cache "
+                    "hits and only the missing ones re-fold."
+                ),
+            }
+            out.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+            print("WROTE", out, "(partial progress — not scored)")
+            print(json.dumps(result, indent=2))
+            return
     else:
         lbm_block = FeatureBlock.unavailable(
             ARM_LBM, "cpu-diagnostic mode: LBM arm not run (no Boltz co-fold pass)"
         )
+        progress = None
+
+    # Baseline (fixed RDKit) arm over the 64. CPU, deterministic, no spend.
+    fallback_block = FallbackArm().featurize(records_64)
 
     # Score each metric independently so a metric that is non-finite over the
     # small held-out fold is recorded as unavailable-for-that-metric rather than
@@ -198,20 +262,9 @@ def main() -> None:
             }
         per_metric[metric] = entry
 
-    result = {
-        "spike": "CONA-309 B1.1 bounded-anchor falsification",
-        "mode": args.mode,
-        "authority": "approvals row 21; b1_1_preregistration.md",
-        "anchor_digest_sha256": frozen,
-        "anchor_composition": comp,
-        "seeds": seeds,
-        "null_bar": {
-            "sd_multiple": harness.null_bar.sd_multiple,
-            "registered_sha256": harness.null_bar.registered_sha256,
-        },
-        "metrics": per_metric,
-    }
-    out = args.out or (args.evidence_dir / f"b1_1_falsification_{args.mode}.json")
+    result = {**base_result, "scored": True, "metrics": per_metric}
+    if progress is not None:
+        result["lbm_bank_progress"] = progress
     out.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print("WROTE", out)
     print(json.dumps(result, indent=2))
@@ -255,55 +308,126 @@ def _unavailable_is_transient(reason: str) -> bool:
     return any(m in low for m in _TRANSIENT_MARKERS)
 
 
-def resilient_lbm_block(records_64, *, retries: int, backoff_s: float):
-    """Build the LBM block, resuming past transient transport drops.
+def _featurize_resilient(arm, batch_records, *, retries: int, backoff_s: float):
+    """Featurize ONE batch via the unchanged arm, resuming past transient drops.
 
-    The Phase A ``BoltzArm`` is driven UNCHANGED. ``featurize`` never raises for a
-    runner problem -- it returns an UNAVAILABLE ``FeatureBlock`` whose ``reason``
-    carries the classification. We re-issue the (sandbox-cached, so resumable)
-    pass only while that reason is transient and retries remain; a terminal
-    session signal or an exhausted budget is returned as the honest UNAVAILABLE it
-    is. An arm that never folds is NEVER scored and NEVER recorded as a null.
+    ``BoltzArm.featurize`` never raises for a runner problem -- it returns an
+    UNAVAILABLE ``FeatureBlock`` whose ``reason`` carries the classification. We
+    re-issue the (sandbox-cached, so resumable) pass only while that reason is
+    transient and retries remain; a terminal session signal (410 / 401 / 403) or
+    an exhausted budget is returned as the honest UNAVAILABLE it is. A batch that
+    never folds is NEVER scored and NEVER recorded as a null.
     """
-    block = build_lbm_block(records_64)
+    block = arm.featurize(batch_records)
     attempt = 0
     while not block.available and attempt < retries:
         if not _unavailable_is_transient(block.reason or ""):
             print(
-                f"LBM arm UNAVAILABLE (terminal, not retrying): {block.reason}",
+                f"LBM batch UNAVAILABLE (terminal, not retrying): {block.reason}",
                 file=sys.stderr,
             )
             return block
         attempt += 1
         wait = backoff_s * attempt  # linear backoff; bounded by `retries`
         print(
-            f"LBM arm transient drop (attempt {attempt}/{retries}); the sandbox "
+            f"LBM batch transient drop (attempt {attempt}/{retries}); the sandbox "
             f"keeps every banked co-fold, re-issuing the resumable pass in {wait:.0f}s. "
             f"reason: {block.reason}",
             file=sys.stderr,
         )
         time.sleep(wait)
-        block = build_lbm_block(records_64)
+        block = arm.featurize(batch_records)
     if not block.available:
         print(
-            f"LBM arm UNAVAILABLE after {attempt} resume attempt(s): {block.reason}",
+            f"LBM batch UNAVAILABLE after {attempt} resume attempt(s): {block.reason}",
             file=sys.stderr,
         )
     return block
 
 
-def build_lbm_block(records_64):
-    """Assemble the LBM FeatureBlock for the 64 via the unchanged Phase A arm.
+def bank_lbm_block(records_64, selected_order, arm, *, batch_size, retries, backoff_s):
+    """Co-fold the bounded anchor in batches, banking each off the sandbox.
 
-    Wires ``BoltzArm`` exactly as the production pipeline does
-    (``pipeline.build_arms``): the molab-first ``RunnerPolicy`` over the real
-    ledger + ``SpendGuard``, the panel-fingerprinted ``FeatureCache``, and a
+    Drives the UNCHANGED Phase A ``BoltzArm`` over the compounds in the
+    pre-registered hash order (``selected_order``) in fixed-size batches. Each
+    ``featurize`` call writes every row it folds to the local
+    panel-fingerprinted ``FeatureCache`` (``cache.put``) before the batch
+    returns, so a finished batch is persisted off the sandbox *before* the next
+    starts. A terminal session signal stops the pass immediately; whatever was
+    already banked stays on disk, and a later session (``arm`` over the same
+    cache) re-folds only the compounds still missing -- the banked ones are cache
+    hits that cost no GPU.
+
+    Returns ``(block, banked)``:
+
+    * ``block`` is the full available LBM ``FeatureBlock`` over all N compounds
+      iff every one is banked (one final all-cache-hit ``featurize``); otherwise
+      it is the UNAVAILABLE block from the batch that stopped the pass.
+    * ``banked`` is how many of the N compounds are present in the cache now.
+
+    The arm itself is never modified and never imputes a value: an incomplete or
+    unusable runner yields an UNAVAILABLE block (features/lbm.py).
+    """
+    n = len(selected_order)
+    by_compound: dict[str, list] = {}
+    for r in records_64:
+        by_compound.setdefault(r.compound_id, []).append(r)
+
+    def banked_count() -> int:
+        return sum(1 for cid in selected_order if arm.cache.get(cid) is not None)
+
+    last_block = None
+    for start in range(0, n, batch_size):
+        batch_ids = selected_order[start : start + batch_size]
+        batch_records = [r for cid in batch_ids for r in by_compound[cid]]
+        done = banked_count()
+        print(
+            f"LBM batch {start // batch_size + 1}/{(n + batch_size - 1) // batch_size} "
+            f"(compounds {start + 1}-{min(start + batch_size, n)} of {n}; "
+            f"{done} already banked)",
+            file=sys.stderr,
+        )
+        last_block = _featurize_resilient(arm, batch_records, retries=retries, backoff_s=backoff_s)
+        if not last_block.available:
+            # Terminal (or retries exhausted): stop. Everything banked so far is
+            # on disk; a fresh session resumes from the cache.
+            banked = banked_count()
+            print(
+                f"LBM pass stopped at {banked} of {n} banked: {last_block.reason}",
+                file=sys.stderr,
+            )
+            return last_block, banked
+
+    banked = banked_count()
+    if banked >= n:
+        # Every compound is banked -> this featurize is all cache hits, so it is
+        # available and never consults the runner.
+        return arm.featurize(records_64), banked
+    # Defensive: batches all "succeeded" yet something is still missing. Report
+    # it honestly rather than scoring an incomplete arm.
+    from chipsim_transport.features.base import ARM_LBM, FeatureBlock
+
+    return (
+        FeatureBlock.unavailable(
+            ARM_LBM,
+            f"{n - banked} of {n} compound(s) are not banked after the batched pass; "
+            "refusing to score an incomplete arm",
+        ),
+        banked,
+    )
+
+
+def build_lbm_arm():
+    """Construct the Phase A ``BoltzArm`` wired exactly as production does.
+
+    Wires ``BoltzArm`` as ``pipeline.build_arms`` does: the molab-first
+    ``RunnerPolicy`` over the real ledger + ``SpendGuard``, the
+    panel-fingerprinted ``FeatureCache`` under ``.checkpoints/`` (persisted across
+    runs, so a resumed session reuses every banked co-fold), and a
     ``MolabRunner``. The only spike-local knob is the molab execution timeout
-    (``MOLAB_EXEC_TIMEOUT_S``), raised so a single N=64 co-fold pass can fit one
-    session rather than tripping the 6 h default mid-pass; the per-compound
-    cache keeps the pass resumable regardless. Nothing in the arm is modified --
-    if the Boltz co-fold is incomplete or a runner is unusable, the arm returns
-    an UNAVAILABLE block (features/lbm.py); a value is never imputed.
+    (``MOLAB_EXEC_TIMEOUT_S``), raised so a batch co-fold fits one session rather
+    than tripping the 6 h default; the per-compound cache keeps the pass resumable
+    regardless. Nothing in the arm is modified.
     """
     import os
 
@@ -321,11 +445,10 @@ def build_lbm_block(records_64):
         os.environ.get("CHIPSIM_LBM_CACHE", str(MODULE_ROOT / ".checkpoints" / "lbm-features"))
     )
     cache = FeatureCache(cache_dir, panel=panel)
-    exec_timeout_s = float(os.environ.get("MOLAB_EXEC_TIMEOUT_S", 11 * 60 * 60))
+    exec_timeout_s = float(os.environ.get("MOLAB_EXEC_TIMEOUT_S", str(11 * 60 * 60)))
     molab = MolabRunner(exec_timeout_s=exec_timeout_s)
     policy = RunnerPolicy(ledger, SpendGuard(repo_root), molab=molab)
-    arm = BoltzArm(policy, panel, cache)
-    return arm.featurize(records_64)
+    return BoltzArm(policy, panel, cache)
 
 
 if __name__ == "__main__":
