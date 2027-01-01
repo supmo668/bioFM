@@ -22,12 +22,12 @@
     "registered_sha256": "2e0f59e33655061b54169e7fc35a4c1f0fe3ec6a9cf1e50429a841adac3414c2"
   },
   "lbm_bank_progress": {
-    "banked": 16,
+    "banked": 36,
     "N": 64,
     "complete": false
   },
   "lbm_status": "UNAVAILABLE",
-  "lbm_unavailable_reason": "corpus_pass failed on runner 'molab': could not list marimo sessions at sb-c4e9919f00690ae0.sb.molab.run: HTTP 410",
+  "lbm_unavailable_reason": "corpus_pass failed on runner 'molab': could not list marimo sessions at sb-1da8993a72224115.sb.molab.run: HTTP 410",
   "scored": false,
-  "note": "partial progress: 16 of 64 compounds banked locally. The LBM arm did not fold to completion, so NO delta was computed (never a null, never a partial delta). Supply a fresh molab session and re-run --mode full; the banked compounds are cache hits and only the missing ones re-fold."
+  "note": "partial progress: 36 of 64 compounds banked locally. The LBM arm did not fold to completion, so NO delta was computed (never a null, never a partial delta). Supply a fresh molab session and re-run --mode full; the banked compounds are cache hits and only the missing ones re-fold."
 }
