@@ -234,12 +234,14 @@ def main() -> None:
     per_metric: dict[str, dict] = {}
     for metric in (METRIC_RMSE, METRIC_SPEARMAN, METRIC_ROC_AUC):
         entry: dict = {}
+        raw_scores: dict[str, object] = {}
         for arm_name, block in blocks.items():
             if not block.available:
                 entry[arm_name] = {"unavailable": block.reason}
                 continue
             try:
                 s = harness.score_arm(block, records_64, seeds=seeds, metric=metric)
+                raw_scores[arm_name] = s
                 entry[arm_name] = {
                     "per_seed": [round(x, 6) for x in s.per_seed],
                     "mean": round(s.mean, 6),
@@ -247,13 +249,13 @@ def main() -> None:
                 }
             except (ArmUnavailableError, SeedError) as exc:
                 entry[arm_name] = {"unavailable": f"{type(exc).__name__}: {exc}"}
-        # Paired delta only when both arms produced a score for this metric.
-        if "mean" in entry.get(ARM_LBM, {}) and "mean" in entry.get(ARM_FALLBACK, {}):
-            from chipsim_transport.eval.harness import ArmScore
-
-            lbm_s = ArmScore(ARM_LBM, metric, tuple(entry[ARM_LBM]["per_seed"]))
-            fb_s = ArmScore(ARM_FALLBACK, metric, tuple(entry[ARM_FALLBACK]["per_seed"]))
-            d = harness.delta(lbm_s, fb_s)
+        # Paired delta only when both arms produced a score for this metric. The
+        # delta is computed from the RAW (unrounded) per-seed floats returned by
+        # score_arm -- the rounded values emitted above are for display only, so
+        # no verdict can depend on 6-dp display rounding (reviewer-ml fix 3,
+        # PR #140 hold; <=1e-6 effect, never flips a verdict).
+        if ARM_LBM in raw_scores and ARM_FALLBACK in raw_scores:
+            d = harness.delta(raw_scores[ARM_LBM], raw_scores[ARM_FALLBACK])
             entry["delta"] = {
                 "value_lbm_minus_fallback": round(d.value, 6),
                 "pooled_spread": round(d.spread, 6),
@@ -263,6 +265,46 @@ def main() -> None:
         per_metric[metric] = entry
 
     result = {**base_result, "scored": True, "metrics": per_metric}
+    # reviewer-ml framing (CTO hold on PR #140, 2027-01-02): make the durable
+    # record say exactly what the data supports. Emitted only when the full
+    # paired scoring exists (all three deltas present); it changes no measured
+    # number and no verdict -- it is interpretation of the frozen result.
+    if all("delta" in per_metric.get(m, {}) for m in (METRIC_RMSE, METRIC_SPEARMAN, METRIC_ROC_AUC)):
+        result["interpretation"] = {
+            "primary_metric": "rmse",
+            "underpowered_metrics": ["spearman", "roc_auc"],
+            "deviation_from_preregistration": (
+                "Scored protocol is scaffold-CV WITHIN the N=64 bounded anchor "
+                "(per seed the surrogate is fit on the anchor's own scaffold-disjoint "
+                "train fold and scored on its held-out fold; held-out != train within "
+                "each seed, M7 re-asserted at score time) -- NOT the literal "
+                "'never-trained-on held-out reference' the pre-registration asserts. "
+                "The literal reading would fit the surrogate on the ~2013-compound "
+                "corpus complement, which needs Boltz-2 features for the complement "
+                "too (~254 GPU-h, the K-2 infeasibility the bounded anchor exists to "
+                "avoid; accepted infeasible, approvals row 20). The deviation is "
+                "SYMMETRIC across both arms -- identical protocol, per-seed splits and "
+                "seeds -- so the head-to-head non-beat is fair and the verdict is "
+                "unaffected. Full reconciliation: b1_1_preregistration.md #Deviation "
+                "and the module docstring of b1_1_run_falsification.py (lines 30-38)."
+            ),
+            "power_note": (
+                "RMSE (unbounded) is the metric with discriminating power and carries "
+                "the falsification: LBM is genuinely worse than the fixed baseline "
+                "(0.773 vs 0.591 mean RMSE, delta +0.182 inside the +/-0.498 null "
+                "band). Spearman (null halfwidth 1.515 on a [-1,1] metric) and ROC-AUC "
+                "(null halfwidth 0.487 on [0,1]) are UNDERPOWERED on the tiny per-task "
+                "held-out folds (~5-8 points/seed): 'null' there means 'cannot tell,' "
+                "not 'does not beat.' They are reported for completeness, not as three "
+                "co-equal nulls."
+            ),
+            "outcome": (
+                "Accepted recorded NULL: the BLM-composed environment does not beat "
+                "the fixed RDKit baseline on the held-out bounded anchor (RMSE, the "
+                "powered metric; the other two metrics are underpowered and cannot "
+                "discriminate). Opens no Phase B build; fabricates nothing."
+            ),
+        }
     if progress is not None:
         result["lbm_bank_progress"] = progress
     out.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")

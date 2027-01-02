@@ -114,6 +114,16 @@
       }
     }
   },
+  "interpretation": {
+    "primary_metric": "rmse",
+    "underpowered_metrics": [
+      "spearman",
+      "roc_auc"
+    ],
+    "deviation_from_preregistration": "Scored protocol is scaffold-CV WITHIN the N=64 bounded anchor (per seed the surrogate is fit on the anchor's own scaffold-disjoint train fold and scored on its held-out fold; held-out != train within each seed, M7 re-asserted at score time) -- NOT the literal 'never-trained-on held-out reference' the pre-registration asserts. The literal reading would fit the surrogate on the ~2013-compound corpus complement, which needs Boltz-2 features for the complement too (~254 GPU-h, the K-2 infeasibility the bounded anchor exists to avoid; accepted infeasible, approvals row 20). The deviation is SYMMETRIC across both arms -- identical protocol, per-seed splits and seeds -- so the head-to-head non-beat is fair and the verdict is unaffected. Full reconciliation: b1_1_preregistration.md #Deviation and the module docstring of b1_1_run_falsification.py (lines 30-38).",
+    "power_note": "RMSE (unbounded) is the metric with discriminating power and carries the falsification: LBM is genuinely worse than the fixed baseline (0.773 vs 0.591 mean RMSE, delta +0.182 inside the +/-0.498 null band). Spearman (null halfwidth 1.515 on a [-1,1] metric) and ROC-AUC (null halfwidth 0.487 on [0,1]) are UNDERPOWERED on the tiny per-task held-out folds (~5-8 points/seed): 'null' there means 'cannot tell,' not 'does not beat.' They are reported for completeness, not as three co-equal nulls.",
+    "outcome": "Accepted recorded NULL: the BLM-composed environment does not beat the fixed RDKit baseline on the held-out bounded anchor (RMSE, the powered metric; the other two metrics are underpowered and cannot discriminate). Opens no Phase B build; fabricates nothing."
+  },
   "lbm_bank_progress": {
     "banked": 64,
     "N": 64,

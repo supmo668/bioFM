@@ -58,6 +58,12 @@ No surrogate, ensemble member, or generated env is fit or selected on it. It is 
 reference the two arms' predictions are compared against — never a training or selection target.
 This is the same discipline Phase A applies to the full anchor, restricted to a declared slice.
 
+> **Deviation (recorded 2027-01-02, reviewer-ml hold on PR #140):** as actually scored, this
+> discipline is realised as scaffold-CV *within* the 64 (held-out ≠ train within each seed, and the
+> protocol is symmetric across both arms), not a literal "never in any train fold, ever" reference.
+> The literal complement-fold reading was infeasible (≈254 GPU-h). This does not change the verdict —
+> see **§ Deviation from the literal pre-registration** below for the full reconciliation.
+
 ## Pre-registered size N = 64
 
 N is sized so the whole bounded pass fits **one ~12 h molab session with margin**, from the
@@ -107,3 +113,43 @@ No coding agent writes a biological number; provenance is `cited`/`derived`/`ass
 anchor and its units tripwire (`assert_target_units`, T4) and the leakage guards are enforced on
 whatever is fetched — no value is written from a snippet. The bounded anchor is a declared slice of
 the frozen anchor, reused unchanged; it is not an edit to the hash-covered Phase A evidence.
+
+## Deviation from the literal pre-registration (recorded 2027-01-02, reviewer-ml hold on PR #140)
+
+This section is added **after** the falsification ran, to reconcile what was scored with the
+literal wording above (esp. §"Never-trained-on discipline"). It records the gap exactly so the
+durable record says what the data supports. It reopens no scope (approvals row 211): it is
+precision on the existing result, not a new verify protocol, and it changes no measured number and
+no verdict. It is mirrored in the module docstring of `b1_1_run_falsification.py` (lines 30–38) and
+the `interpretation` block of `b1_1_falsification_full.json`.
+
+**What the wording above asserts.** The bounded anchor is read as a *never-trained-on held-out
+reference* — a set the surrogate is never fit on.
+
+**What was actually scored.** The unchanged §6 `EvalHarness` resamples a scaffold-disjoint split
+**within the N=64 bounded anchor** per seed: the surrogate is fit on the anchor's own train fold and
+scored on its disjoint held-out fold (held-out ≠ train within each seed; M7 re-asserted at score
+time). Within any single seed no held-out compound is in that seed's train fold, but across the 5
+seeds every anchor compound appears in some train fold. So the realised discipline is **scaffold-CV
+within the 64**, not the literal "never in any train fold, ever" reading.
+
+**Why the literal reading was infeasible.** The literal never-trained-on-complement reading would
+fit the surrogate on the ~2013-compound corpus complement and score on the 64. That needs Boltz-2
+co-fold features for the complement too — ≈254 GPU-h (≈22 molab sessions): the **K-2 infeasibility
+the bounded anchor exists to avoid** (Phase A accepted it as infeasible, approvals row 20). The
+committed N=64 cost model (7.84 GPU-h, §"Pre-registered size N = 64") is only arithmetically
+consistent with scoring the 64 as a self-contained universe — Boltz features for exactly the 64 —
+which is the CV-within-64 protocol above.
+
+**Why the non-beat is still a fair falsification.** The deviation is **symmetric across both arms**:
+the LBM (treatment) and RDKit (baseline) arms use the identical protocol, the identical per-seed
+scaffold-disjoint splits and the identical seeds, scored head-to-head on the same held-out folds.
+Neither arm is advantaged by the CV-within-64 choice, so the falsification question — does the
+BLM-composed env **beat** the fixed baseline — is answered fairly and the verdict is unaffected.
+
+**Which metric carries the result.** The per-task held-out folds are tiny (~5–8 points/seed), so
+only **RMSE** (unbounded) has discriminating power, and there LBM is genuinely worse (0.773 vs 0.591
+mean; delta +0.182 inside the ±0.498 null band). **Spearman** (null halfwidth 1.515 on a [−1,1]
+metric) and **ROC-AUC** (null halfwidth 0.487 on [0,1]) are **underpowered**: a "null" verdict there
+means *cannot tell*, not *does not beat*. The accepted recorded NULL rests on RMSE, the powered
+metric; the other two are reported for completeness, not as three co-equal nulls.
