@@ -21,13 +21,102 @@
     "sd_multiple": 2.0,
     "registered_sha256": "2e0f59e33655061b54169e7fc35a4c1f0fe3ec6a9cf1e50429a841adac3414c2"
   },
-  "lbm_bank_progress": {
-    "banked": 56,
-    "N": 64,
-    "complete": false
+  "scored": true,
+  "metrics": {
+    "rmse": {
+      "fallback": {
+        "per_seed": [
+          0.833669,
+          0.53953,
+          0.699903,
+          0.273899,
+          0.609378
+        ],
+        "mean": 0.591276,
+        "spread": 0.208739
+      },
+      "lbm": {
+        "per_seed": [
+          0.761144,
+          0.678101,
+          1.009317,
+          0.688668,
+          0.729274
+        ],
+        "mean": 0.773301,
+        "spread": 0.136029
+      },
+      "delta": {
+        "value_lbm_minus_fallback": 0.182025,
+        "pooled_spread": 0.24915,
+        "null_band_halfwidth": 0.4983,
+        "verdict": "null"
+      }
+    },
+    "spearman": {
+      "fallback": {
+        "per_seed": [
+          0.142857,
+          0.5,
+          0.4,
+          0.657143,
+          0.5
+        ],
+        "mean": 0.44,
+        "spread": 0.189898
+      },
+      "lbm": {
+        "per_seed": [
+          -0.392857,
+          -0.9,
+          -0.4,
+          -0.6,
+          1.0
+        ],
+        "mean": -0.258571,
+        "spread": 0.733151
+      },
+      "delta": {
+        "value_lbm_minus_fallback": -0.698571,
+        "pooled_spread": 0.757345,
+        "null_band_halfwidth": 1.51469,
+        "verdict": "null"
+      }
+    },
+    "roc_auc": {
+      "fallback": {
+        "per_seed": [
+          1.0,
+          0.75,
+          1.0,
+          1.0,
+          0.833333
+        ],
+        "mean": 0.916667,
+        "spread": 0.117851
+      },
+      "lbm": {
+        "per_seed": [
+          0.65,
+          0.25,
+          0.75,
+          0.75,
+          0.479167
+        ],
+        "mean": 0.575833,
+        "spread": 0.21312
+      },
+      "delta": {
+        "value_lbm_minus_fallback": -0.340833,
+        "pooled_spread": 0.243534,
+        "null_band_halfwidth": 0.487069,
+        "verdict": "null"
+      }
+    }
   },
-  "lbm_status": "UNAVAILABLE",
-  "lbm_unavailable_reason": "corpus_pass failed on runner 'molab': could not list marimo sessions at sb-b8e784d1fa99c7a4.sb.molab.run: HTTP 410",
-  "scored": false,
-  "note": "partial progress: 56 of 64 compounds banked locally. The LBM arm did not fold to completion, so NO delta was computed (never a null, never a partial delta). Supply a fresh molab session and re-run --mode full; the banked compounds are cache hits and only the missing ones re-fold."
+  "lbm_bank_progress": {
+    "banked": 64,
+    "N": 64,
+    "complete": true
+  }
 }
