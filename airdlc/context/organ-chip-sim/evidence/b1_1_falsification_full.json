@@ -1,0 +1,132 @@
+{
+  "spike": "CONA-309 B1.1 bounded-anchor falsification",
+  "mode": "full",
+  "authority": "approvals row 21; b1_1_preregistration.md",
+  "anchor_digest_sha256": "9f9c40a23f144e72057c268c152ad213ec86fdf31270adb59763c6f638e0f3f8",
+  "anchor_composition": {
+    "N": 64,
+    "permeability_compounds": 28,
+    "efflux_compounds": 37,
+    "shared_both_tasks": 1,
+    "anchor_records": 65
+  },
+  "seeds": [
+    11,
+    23,
+    42,
+    101,
+    2024
+  ],
+  "null_bar": {
+    "sd_multiple": 2.0,
+    "registered_sha256": "2e0f59e33655061b54169e7fc35a4c1f0fe3ec6a9cf1e50429a841adac3414c2"
+  },
+  "scored": true,
+  "metrics": {
+    "rmse": {
+      "fallback": {
+        "per_seed": [
+          0.833669,
+          0.53953,
+          0.699903,
+          0.273899,
+          0.609378
+        ],
+        "mean": 0.591276,
+        "spread": 0.208739
+      },
+      "lbm": {
+        "per_seed": [
+          0.761144,
+          0.678101,
+          1.009317,
+          0.688668,
+          0.729274
+        ],
+        "mean": 0.773301,
+        "spread": 0.136029
+      },
+      "delta": {
+        "value_lbm_minus_fallback": 0.182025,
+        "pooled_spread": 0.24915,
+        "null_band_halfwidth": 0.4983,
+        "verdict": "null"
+      }
+    },
+    "spearman": {
+      "fallback": {
+        "per_seed": [
+          0.142857,
+          0.5,
+          0.4,
+          0.657143,
+          0.5
+        ],
+        "mean": 0.44,
+        "spread": 0.189898
+      },
+      "lbm": {
+        "per_seed": [
+          -0.392857,
+          -0.9,
+          -0.4,
+          -0.6,
+          1.0
+        ],
+        "mean": -0.258571,
+        "spread": 0.733151
+      },
+      "delta": {
+        "value_lbm_minus_fallback": -0.698571,
+        "pooled_spread": 0.757345,
+        "null_band_halfwidth": 1.51469,
+        "verdict": "null"
+      }
+    },
+    "roc_auc": {
+      "fallback": {
+        "per_seed": [
+          1.0,
+          0.75,
+          1.0,
+          1.0,
+          0.833333
+        ],
+        "mean": 0.916667,
+        "spread": 0.117851
+      },
+      "lbm": {
+        "per_seed": [
+          0.65,
+          0.25,
+          0.75,
+          0.75,
+          0.479167
+        ],
+        "mean": 0.575833,
+        "spread": 0.21312
+      },
+      "delta": {
+        "value_lbm_minus_fallback": -0.340833,
+        "pooled_spread": 0.243534,
+        "null_band_halfwidth": 0.487069,
+        "verdict": "null"
+      }
+    }
+  },
+  "interpretation": {
+    "primary_metric": "rmse",
+    "underpowered_metrics": [
+      "spearman",
+      "roc_auc"
+    ],
+    "deviation_from_preregistration": "Scored protocol is scaffold-CV WITHIN the N=64 bounded anchor (per seed the surrogate is fit on the anchor's own scaffold-disjoint train fold and scored on its held-out fold; held-out != train within each seed, M7 re-asserted at score time) -- NOT the literal 'never-trained-on held-out reference' the pre-registration asserts. The literal reading would fit the surrogate on the ~2013-compound corpus complement, which needs Boltz-2 features for the complement too (~254 GPU-h, the K-2 infeasibility the bounded anchor exists to avoid; accepted infeasible, approvals row 20). The deviation is SYMMETRIC across both arms -- identical protocol, per-seed splits and seeds -- so the head-to-head non-beat is fair and the verdict is unaffected. Full reconciliation: b1_1_preregistration.md #Deviation and the module docstring of b1_1_run_falsification.py (lines 30-38).",
+    "power_note": "RMSE (unbounded) is the metric with discriminating power and carries the falsification: LBM is genuinely worse than the fixed baseline (0.773 vs 0.591 mean RMSE, delta +0.182 inside the +/-0.498 null band). Spearman (null halfwidth 1.515 on a [-1,1] metric) and ROC-AUC (null halfwidth 0.487 on [0,1]) are UNDERPOWERED on the tiny per-task held-out folds (~5-8 points/seed): 'null' there means 'cannot tell,' not 'does not beat.' They are reported for completeness, not as three co-equal nulls.",
+    "outcome": "Accepted recorded NULL: the BLM-composed environment does not beat the fixed RDKit baseline on the held-out bounded anchor (RMSE, the powered metric; the other two metrics are underpowered and cannot discriminate). Opens no Phase B build; fabricates nothing."
+  },
+  "lbm_bank_progress": {
+    "banked": 64,
+    "N": 64,
+    "complete": true
+  }
+}
